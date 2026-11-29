@@ -4,15 +4,21 @@ Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publis
 
 ## Foyer 0.30.1
 
-**Fixes (Windows and Android)**
+**New: a Manage alerts page (Windows and Android)**
 
-- A series you requested is announced when its first episodes arrive, no longer for every new batch from then on. Follow a series to hear about each new episode.
-- Only your own requests are announced.
+- The **Manage alerts** button on the Alerts page now opens its own page instead of Settings.
+- Every followed and requested title is listed with its own setting: every episode, once when it starts, when a season is complete, or never. Search to follow or mute any series or movie without opening it.
+- **Select several** to change many at once, **Mute all requests**, and clear the alert history.
+- **Include others' requests** (if your account may see them) and **Anything new on the server**, both off by default.
+
+**Changed**
+
+- **Requested series now alert you *Never* until you choose otherwise.** Set the default at the top of Manage alerts, or set titles one by one. Requested movies alert as before.
+- "Once" means once per request, when its first episodes arrive, instead of every new batch.
+- Only your own requests are announced unless you include others.
+- Requests your server has already marked completed are checked too, so the last arrivals are not missed.
 - Home updates by itself when an alert says something new is in the library, keeping your place.
-
-**New**
-
-- **Settings > Alerts > *Anything new on the server*** (off by default): alerts for every new movie and episode, followed or not.
+- The followed list and the request and issue switches moved from Settings > Alerts to Manage alerts.
 
 ## Foyer 0.30.0
 

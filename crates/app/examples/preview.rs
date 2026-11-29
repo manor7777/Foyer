@@ -131,6 +131,27 @@ fn main() {
         ui.set_notes(slint::ModelRc::new(slint::VecModel::from(rows)));
         ui.set_unread_count(2);
     }
+    if page == "manage-alerts" {
+        use foyer::{AlertRow, AlertsUi};
+        ui.set_seerr_on(true);
+        let g = ui.global::<AlertsUi>();
+        g.set_can_others(true);
+        g.set_selecting(std::env::var("PREVIEW_SELECT").is_ok());
+        let row = |name: &str, detail: &str, choice: &str, picked: bool| AlertRow {
+            key: name.into(),
+            name: name.into(),
+            detail: detail.into(),
+            choices: slint::ModelRc::new(slint::VecModel::from(vec![slint::SharedString::from(choice)])),
+            choice: 0,
+            picked,
+        };
+        g.set_rows(slint::ModelRc::new(slint::VecModel::from(vec![
+            row("Star Trek: Strange New Worlds", "Series · you requested it", "Once, when it starts", true),
+            row("The Mentalist", "Series · requested by Sam", "Season complete", false),
+            row("Severance", "Series", "Every episode", false),
+            row("Avengers: Doomsday", "Movie · you requested it", "When it arrives", true),
+        ])));
+    }
     if page == "recordings" || std::env::var("PREVIEW_PROGRAM").is_ok() {
         use foyer::{DvrRow, DvrUi};
         let g = ui.global::<DvrUi>();

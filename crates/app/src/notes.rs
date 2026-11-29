@@ -244,7 +244,11 @@ impl Ctx {
             return false;
         }
         // Remember what is already there so only genuinely new episodes are announced.
-        self.update_cfg(|c| c.followed.push(Follow { id: id.clone(), name, known: Vec::new() }));
+        self.update_cfg(|c| {
+            c.followed.push(Follow { id: id.clone(), name, known: Vec::new() });
+            // Following replaces any other setting the series had.
+            c.title_rules.retain(|r| r.item != id);
+        });
         if let Some((client, uid)) = self.session() {
             let ctx = self.clone();
             self.rt.spawn(async move {
@@ -259,40 +263,24 @@ impl Ctx {
         true
     }
 
-    /// Settings > Alerts: the series being followed.
-    pub fn sync_followed_rows(&self, ui: &AppWindow) {
-        let rows: Vec<HideRow> = self.st.lock().unwrap().cfg.followed.iter().map(|f| HideRow { id: f.id.clone().into(), name: f.name.clone().into(), cw: false }).collect();
-        ui.set_followed_rows(ModelRc::new(VecModel::from(rows)));
-    }
-
-    /// Stops following a series from the manage list (and clears its bell elsewhere).
-    pub fn unfollow(&self, id: &str) {
-        if self.is_following(id) {
-            self.flip_follow(id, "");
+    /// Starts or stops following a series from the Manage alerts page (and moves its bell elsewhere).
+    pub fn set_following(&self, id: &str, name: &str, on: bool) {
+        if self.is_following(id) != on {
+            self.flip_follow(id, name);
         }
         let Some(ui) = self.ui.upgrade() else { return };
         let m = ui.get_cards();
         for i in 0..m.row_count() {
             if let Some(mut c) = m.row_data(i) {
                 if c.id.as_str() == id {
-                    c.followed = false;
+                    c.followed = on;
                     m.set_row_data(i, c);
                 }
             }
         }
         if ui.get_detail().id.as_str() == id {
-            ui.set_following(false);
+            ui.set_following(on);
         }
-        self.sync_followed_rows(&ui);
-    }
-
-    /// "Manage alerts": the Alerts tab of Settings.
-    pub fn open_alert_settings(&self) {
-        if let Some(ui) = self.ui.upgrade() {
-            ui.global::<SettingsUi>().set_tab(4);
-            ui.global::<SettingsUi>().set_query("".into());
-        }
-        self.navigate(Page::Settings, true);
     }
 
     /// The bell on a series page: start or stop being told about its new episodes.
@@ -359,7 +347,7 @@ impl Ctx {
         }
     }
 
-    /// Settings > Alerts > "Anything new on the server". Turning it on starts from what is there now.
+    /// Manage alerts > "Anything new on the server". Turning it on starts from what is there now.
     pub fn set_notify_anything(&self, on: bool) {
         self.update_cfg(|c| {
             c.notify_anything = on;
@@ -385,12 +373,14 @@ impl Ctx {
         if mark != cfg.new_mark {
             self.update_cfg(|c| c.new_mark = mark);
         }
-        // One notification per movie, and one per series however many episodes arrived. Specials are left out.
+        // One notification per movie, and one per series however many episodes arrived. Specials are left out,
+        // and so is any title that is followed or has its own setting.
         let mut groups: Vec<Vec<&Item>> = Vec::new();
         for i in new {
             let special = i.kind == "Episode" && i.parent_index_number == Some(0);
             let followed = cfg.followed.iter().any(|f| Some(&f.id) == i.series_id.as_ref());
-            if special || followed || hide::hidden(&cfg, i, false) {
+            let chosen = cfg.title_rules.iter().any(|r| !r.item.is_empty() && (r.item == i.id || Some(&r.item) == i.series_id.as_ref()));
+            if special || followed || chosen || hide::hidden(&cfg, i, false) {
                 continue;
             }
             match groups.iter_mut().find(|g| i.series_id.is_some() && g[0].series_id == i.series_id) {
