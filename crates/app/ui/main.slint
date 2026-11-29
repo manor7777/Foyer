@@ -2423,6 +2423,9 @@ export component AppWindow inherits Window {
     property <length> kb: root.virtual-keyboard-size.height;
     /// Space the system (navigation bar, taskbar) takes at the bottom of the window.
     property <length> inset-bottom: root.safe-area-insets.bottom;
+    /// Pages run behind the floating bottom bar; each leaves this much at the end of its content, so the
+    /// last item can still scroll clear of the bar.
+    property <length> under-bar: root.bottom-nav && root.kb <= 1px ? 100px + root.inset-bottom : 0px;
     /// Not enough room for a picture beside the text (phone in portrait, or a very narrow window).
     property <bool> narrow: root.width - root.pane-width < 760px;
     /// The detail page's text column is too narrow for its rows of buttons side by side: stack them.
@@ -3483,7 +3486,7 @@ export component AppWindow inherits Window {
 
     if page != "login" && !full-player: Rectangle {
       HorizontalLayout {
-        padding-bottom: root.kb > 1px ? root.kb : (root.bottom-nav ? 100px + root.inset-bottom : root.inset-bottom);
+        padding-bottom: root.kb > 1px ? root.kb : (root.bottom-nav ? 0px : root.inset-bottom);
         // room for the floating navigation
         Rectangle { width: root.pane-width; }
 
@@ -3523,6 +3526,7 @@ export component AppWindow inherits Window {
                     alignment: start;
                     padding: 24px;
                     spacing: 20px;
+                    padding-bottom: 24px + root.under-bar;
                     for row in rows: VerticalLayout {
                         spacing: 8px;
                         Heading { text: row.title; }
@@ -3552,6 +3556,7 @@ export component AppWindow inherits Window {
                     alignment: start;
                     padding: 24px;
                     spacing: 10px;
+                    padding-bottom: 24px + root.under-bar;
                     Heading { text: "Downloads"; }
                     if DownloadsUi.rows.length == 0: Text {
                         text: "Nothing downloaded yet. Use a title's Options menu (or press and hold / right-click a poster) to download it for offline play or as a file.";
@@ -3636,6 +3641,7 @@ export component AppWindow inherits Window {
                     alignment: start;
                     padding: 24px;
                     spacing: 10px;
+                    padding-bottom: 24px + root.under-bar;
                     // Wide: title and buttons on one line. Narrow: the buttons go under the title.
                     HorizontalLayout {
                         spacing: 10px;
@@ -3853,6 +3859,7 @@ export component AppWindow inherits Window {
                     padding: 24px;
                     padding-top: 4px;
                     spacing: 12px;
+                    padding-bottom: 24px + root.under-bar;
                     if cards.length == 0 && !busy: Text {
                         text: "Nothing here.";
                         color: Palette.foreground;
@@ -3893,6 +3900,7 @@ export component AppWindow inherits Window {
                     alignment: start;
                     padding: 24px;
                     spacing: 14px;
+                    padding-bottom: 24px + root.under-bar;
                     HorizontalLayout {
                         spacing: 8px;
                         search-box := LineEdit {
@@ -3984,6 +3992,7 @@ export component AppWindow inherits Window {
                     alignment: start;
                     padding: 24px;
                     spacing: 14px;
+                    padding-bottom: 24px + root.under-bar;
                     Heading { text: "Server"; }
                     Panel {
                         Text {
@@ -4228,6 +4237,7 @@ export component AppWindow inherits Window {
                     padding-top: 20px;
                     spacing: 8px;
                     alignment: start;
+                    padding-bottom: (Device.touch ? 14px : 28px) + root.under-bar;
                     Text {
                         text: "Settings";
                         font-size: 28px * Scale.text-scale;
@@ -4899,6 +4909,7 @@ export component AppWindow inherits Window {
             if page == "sr-connect": Rectangle {
                 VerticalLayout {
                     alignment: center;
+                    padding-bottom: root.under-bar;
                     HorizontalLayout {
                       alignment: center;
                       Rectangle {
@@ -4976,6 +4987,7 @@ export component AppWindow inherits Window {
                     alignment: start;
                     padding: 24px;
                     spacing: 14px;
+                    padding-bottom: 24px + root.under-bar;
                     HorizontalLayout {
                         spacing: 12px;
                         Heading { text: "Requests"; }
@@ -5071,6 +5083,7 @@ export component AppWindow inherits Window {
                 content-width: self.visible-width;
                 mouse-drag-pan-enabled: true;
                 VerticalLayout {
+                    padding-bottom: root.under-bar;
                     Rectangle {
                         height: root.narrow ? sr-text.y + sr-text.height + 24px : 420px;
                         sr-poster := Rectangle {
@@ -5190,6 +5203,7 @@ export component AppWindow inherits Window {
                     alignment: start;
                     padding: 24px;
                     spacing: 12px;
+                    padding-bottom: 24px + root.under-bar;
                     HorizontalLayout {
                         spacing: 12px;
                         Heading { text: "Requests"; }
@@ -5335,6 +5349,7 @@ export component AppWindow inherits Window {
                     alignment: start;
                     padding: 24px;
                     spacing: 14px;
+                    padding-bottom: 24px + root.under-bar;
                     Heading { text: root.sr-browse-title; }
                     GridLayout {
                         spacing: 14px;
@@ -5371,6 +5386,7 @@ export component AppWindow inherits Window {
                     alignment: start;
                     padding: 24px;
                     spacing: 14px;
+                    padding-bottom: 24px + root.under-bar;
                     HorizontalLayout {
                         spacing: 24px;
                         Rectangle {
@@ -5458,6 +5474,7 @@ export component AppWindow inherits Window {
                     alignment: start;
                     padding: 24px;
                     spacing: 14px;
+                    padding-bottom: 24px + root.under-bar;
                     HorizontalLayout {
                         spacing: 12px;
                         Heading { text: "Requests"; }
@@ -5503,6 +5520,7 @@ export component AppWindow inherits Window {
                     alignment: start;
                     padding: 24px;
                     spacing: 12px;
+                    padding-bottom: 24px + root.under-bar;
                     HorizontalLayout {
                         spacing: 12px;
                         Heading { text: "Requests"; }
@@ -5607,6 +5625,7 @@ export component AppWindow inherits Window {
                     alignment: start;
                     padding: 24px;
                     spacing: 14px;
+                    padding-bottom: 24px + root.under-bar;
                     HorizontalLayout {
                         spacing: 18px;
                         Rectangle {
@@ -5730,6 +5749,7 @@ export component AppWindow inherits Window {
                     alignment: start;
                     padding: 24px;
                     spacing: 12px;
+                    padding-bottom: 24px + root.under-bar;
                     HorizontalLayout {
                         spacing: 12px;
                         Heading { text: "Requests"; }
@@ -5824,6 +5844,7 @@ export component AppWindow inherits Window {
                     padding: 28px;
                     spacing: 8px;
                     alignment: start;
+                    padding-bottom: 28px + root.under-bar;
                     HorizontalLayout {
                         spacing: 14px;
                         RoundIcon {
@@ -5972,6 +5993,7 @@ export component AppWindow inherits Window {
             // ---- live tv guide ----
             if page == "livetv": VerticalLayout {
                 padding: 24px;
+                padding-bottom: root.bottom-nav ? 0px : 24px;
                 spacing: 10px;
                 Heading { text: "Live TV"; }
                 if channels.length == 0 && !busy: Text {
@@ -6021,6 +6043,7 @@ export component AppWindow inherits Window {
                                     }
                                     Tap { clicked => { root.tune(ch.id, ch.name); } }
                                 }
+                                Rectangle { height: root.under-bar; }
                             }
                         }
                     }
@@ -6048,7 +6071,7 @@ export component AppWindow inherits Window {
                             content-x <=> root.guide-x;
                             content-y <=> root.guide-y;
                             content-width: root.guide-width;
-                            content-height: channels.length * 56px;
+                            content-height: channels.length * 56px + root.under-bar;
                             for ch[i] in channels: Rectangle {
                               x: 0px;
                               y: i * 56px;
@@ -6098,6 +6121,7 @@ export component AppWindow inherits Window {
                 content-width: self.visible-width;
                 mouse-drag-pan-enabled: true;
                 VerticalLayout {
+                    padding-bottom: root.under-bar;
                     Rectangle {
                         // Narrow: picture on top, text below, and the box grows to fit the text.
                         height: max(root.narrow ? 0px : 420px, hero-text.y + hero-text.height + 24px);
