@@ -2,6 +2,7 @@
 //! Everything here is behind the "Enable Seerr" setting and stays inert until it is on.
 
 use super::*;
+use foyer_core::alerts::{announces_batch, Alert};
 use seerr_api as sr;
 use seerr_api::{perm, status, Discover, RequestAction, Seerr};
 use std::collections::HashMap;
@@ -239,7 +240,7 @@ fn runtime_label(mins: i32) -> String {
 impl Ctx {
     // ---------------------------------------------------------------- session helpers
 
-    fn sr_session(&self) -> Option<(Seerr, sr::User)> {
+    pub(crate) fn sr_session(&self) -> Option<(Seerr, sr::User)> {
         let s = self.st.lock().unwrap();
         Some((s.sr.client.clone()?, s.sr.user.clone()?))
     }
@@ -293,7 +294,7 @@ impl Ctx {
         self.show_sr_connect();
     }
 
-    fn sr_error(&self, my: u64, e: sr::Error) {
+    pub(crate) fn sr_error(&self, my: u64, e: sr::Error) {
         let ctx = self.clone();
         self.post(my, move |ui| {
             ui.set_busy(false);
@@ -1019,7 +1020,7 @@ impl Ctx {
     }
 
     /// Looks up (and caches) titles and posters for a set of (kind, tmdb id).
-    async fn sr_fill_titles(&self, seerr: &Seerr, keys: Vec<(String, i64)>) {
+    pub(crate) async fn sr_fill_titles(&self, seerr: &Seerr, keys: Vec<(String, i64)>) {
         let missing: Vec<(String, i64)> = {
             let s = self.st.lock().unwrap();
             let mut seen = std::collections::HashSet::new();
@@ -1721,6 +1722,10 @@ fn save_seen(s: &Seen) {
     }
 }
 
+/// How many of the newest requests are watched for alerts and listed on the Manage alerts page.
+// shortcut: one page; page through the rest if people with more requests than this miss alerts.
+pub const WATCHED_REQUESTS: u32 = 100;
+
 pub const NOTIFY_INTERVALS: [u64; 4] = [5, 10, 30, 60];
 
 /// Notifications still being put together, so a background check can wait for them.
@@ -1828,24 +1833,37 @@ impl Ctx {
         });
     }
 
+    /// A requested title's setting and whether it was chosen for this title. Also notes the library id
+    /// on a choice made before the title arrived.
+    fn request_alert_for(&self, tv: bool, tmdb: i64, item: &str) -> (Alert, bool) {
+        let (alert, chosen, unplaced) = {
+            let s = self.st.lock().unwrap();
+            let rule = s.cfg.title_rules.iter().find(|r| r.is(tv, tmdb, item));
+            (rule.map_or_else(|| s.cfg.request_default(tv), |r| r.alert), rule.is_some(), rule.is_some_and(|r| r.item.is_empty()))
+        };
+        if unplaced {
+            self.update_cfg(|c| c.title_rules.iter_mut().filter(|r| r.is(tv, tmdb, "")).for_each(|r| r.item = item.to_string()));
+        }
+        (alert, chosen)
+    }
+
     /// Compares what is in the library with what the user has already been told about.
     /// Seerr only announces whole movies / seasons; a new series can have one or two episodes
     /// ready long before that, so this watches the library directly, episode by episode.
     pub(crate) async fn sr_check_available(&self) {
         let Some((seerr, user)) = self.sr_session() else { return };
         let Some((client, uid)) = self.session() else { return };
-        let (movies_on, eps_on, mode) = {
-            let s = self.st.lock().unwrap();
-            (s.cfg.notify_movies, s.cfg.notify_episodes, s.cfg.notify_mode)
-        };
-        let Ok((reqs, _)) = seerr.requests("all", 50, 0, Some(user.id)).await else { return };
+        let cfg = self.st.lock().unwrap().cfg.clone();
+        let others = cfg.notify_others;
+        let Ok((reqs, _)) = seerr.requests("all", WATCHED_REQUESTS, 0, (!others).then_some(user.id)).await else { return };
         self.sr_fill_titles(&seerr, reqs.iter().filter_map(|r| r.media.as_ref().map(|m| (m.media_type.clone(), m.tmdb_id.unwrap_or(0)))).collect()).await;
         let mut seen = load_seen();
         let mut notes: Vec<(String, String, Option<String>)> = Vec::new();
         dlog(&format!("notifier: checking {} requests", reqs.len()));
 
-        // Seerr is asked for this user's requests only; check again so nobody else's can slip through.
-        for r in reqs.iter().filter(|r| r.status == status::REQ_APPROVED && r.requested_by.as_ref().is_none_or(|u| u.id == user.id)) {
+        // Seerr is asked for the right requests; check again so nobody else's can slip through.
+        let approved = |r: &&sr::Request| matches!(r.status, status::REQ_APPROVED | status::REQ_COMPLETED);
+        for r in reqs.iter().filter(approved).filter(|r| others || r.requested_by.as_ref().is_none_or(|u| u.id == user.id)) {
             let Some(m) = &r.media else { continue };
             let Some(tmdb) = m.tmdb_id else { continue };
             let title = self.st.lock().unwrap().sr.titles.get(&(m.media_type.clone(), tmdb)).map(|t| t.title.clone()).unwrap_or_else(|| format!("#{tmdb}"));
@@ -1855,19 +1873,21 @@ impl Ctx {
                 .as_deref()
                 .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
                 .is_some_and(|d| chrono::Utc::now().signed_duration_since(d).num_days() <= 14);
-
+            // What is in the library is recorded whatever the setting, so changing it later replays nothing.
             if m.media_type == "movie" {
-                if !movies_on || seen.movies.contains(&tmdb) {
+                if seen.movies.contains(&tmdb) {
                     continue;
                 }
                 if let Some(item_id) = client.find_by_tmdb(&uid, "movie", tmdb).await {
                     seen.movies.push(tmdb);
-                    if recent {
+                    let (alert, chosen) = self.request_alert_for(false, tmdb, &item_id);
+                    if (recent || chosen) && alert != Alert::Never {
                         notes.push((format!("{title} is ready"), "Your requested movie is now available to watch.".into(), Some(item_id)));
                     }
                 }
-            } else if m.media_type == "tv" && eps_on {
+            } else if m.media_type == "tv" {
                 let Some(series_id) = client.find_by_tmdb(&uid, "tv", tmdb).await else { continue };
+                let (alert, chosen) = self.request_alert_for(true, tmdb, &series_id);
                 // A failed look must not be recorded as "no episodes yet".
                 let Ok(eps) = client.series_episodes(&uid, &series_id).await else { continue };
                 let wanted: Vec<i32> = r.seasons.iter().map(|s| s.season_number).collect();
@@ -1881,24 +1901,25 @@ impl Ctx {
                 let key = tmdb.to_string();
                 let known = seen.series.get(&key).cloned();
                 let new: Vec<&Item> = present.iter().copied().filter(|e| known.as_ref().is_none_or(|k| !k.contains(&e.id))).collect();
-                let baseline = known.is_none() && (!recent || m.status == status::MEDIA_AVAILABLE);
+                // A title given its own setting is announced however old the request is.
+                let baseline = known.is_none() && !chosen && (!recent || m.status == status::MEDIA_AVAILABLE);
                 let mut ids = known.unwrap_or_default();
                 ids.extend(new.iter().map(|e| e.id.clone()));
-                if !new.is_empty() && !baseline {
-                    if mode == 0 {
-                        // Only the first arrival: later episodes are what following a series is for.
-                        if new.len() == present.len() {
-                            notes.push((format!("New episodes of {title}"), describe_eps(&new), Some(new[0].id.clone())));
-                        }
-                    } else if let Ok(d) = seerr.tv(tmdb).await {
-                        // Only when a whole requested season is in.
-                        for s in d.seasons.iter().filter(|s| s.season_number > 0 && (wanted.is_empty() || wanted.contains(&s.season_number))) {
-                            let have = present.iter().filter(|e| e.parent_index_number == Some(s.season_number)).count() as i32;
-                            let marker = format!("season:{}", s.season_number);
-                            if s.episode_count.is_some_and(|t| t > 0 && have >= t) && !ids.contains(&marker) {
-                                ids.push(marker);
-                                let first = present.iter().find(|e| e.parent_index_number == Some(s.season_number)).map(|e| e.id.clone());
-                                notes.push((format!("{title}: season {} is ready", s.season_number), format!("All {have} episodes are available."), first));
+                // A followed series announces its own episodes.
+                if !new.is_empty() && !baseline && !self.is_following(&series_id) {
+                    if announces_batch(alert, new.len(), present.len()) {
+                        notes.push((format!("New episodes of {title}"), describe_eps(&new), Some(new[0].id.clone())));
+                    } else if alert == Alert::Season {
+                        if let Ok(d) = seerr.tv(tmdb).await {
+                            // Only a requested season that these episodes complete.
+                            for s in d.seasons.iter().filter(|s| s.season_number > 0 && new.iter().any(|e| e.parent_index_number == Some(s.season_number))) {
+                                let have = present.iter().filter(|e| e.parent_index_number == Some(s.season_number)).count() as i32;
+                                let marker = format!("season:{}", s.season_number);
+                                if s.episode_count.is_some_and(|t| t > 0 && have >= t) && !ids.contains(&marker) {
+                                    ids.push(marker);
+                                    let first = present.iter().find(|e| e.parent_index_number == Some(s.season_number)).map(|e| e.id.clone());
+                                    notes.push((format!("{title}: season {} is ready", s.season_number), format!("All {have} episodes are available."), first));
+                                }
                             }
                         }
                     }

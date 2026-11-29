@@ -81,6 +81,7 @@ mod platform;
 mod update;
 mod seerr;
 mod notes;
+mod alerts;
 mod hide;
 mod cardmenu;
 mod cast;
@@ -619,6 +620,7 @@ enum Page {
     SeerrUsers,
     SeerrUser { id: i64 },
     Notifications,
+    ManageAlerts,
     Downloads,
     Recordings,
 }
@@ -660,6 +662,7 @@ struct State {
     sr: SeerrState,
     /// Log of every notification Foyer has shown, newest first.
     notes: Vec<NoteRec>,
+    alerts: alerts::PageState,
     /// The Mine tab's favourites and which sub-tab (TV / Movies / Other) is showing.
     fav_items: Vec<Item>,
     fav_sub: usize,
@@ -739,6 +742,7 @@ impl Ctx {
                 lib: LibView::default(),
                 sr: SeerrState::default(),
                 notes: notes::load_notes(),
+                alerts: Default::default(),
                 fav_items: Vec::new(),
                 fav_sub: 0,
                 fav_query: String::new(),
@@ -1085,6 +1089,7 @@ impl Ctx {
             }
             Page::SeerrUser { id } => self.show_sr_user(id),
             Page::Notifications => self.show_notifications(),
+            Page::ManageAlerts => self.show_manage_alerts(),
             Page::Downloads => self.show_downloads(),
         }
     }
@@ -1840,7 +1845,6 @@ impl Ctx {
         ui.set_seerr_on(s.cfg.seerr_enabled);
         ui.set_notify_enabled(s.cfg.notify_enabled);
         ui.set_notify_movies(s.cfg.notify_movies);
-        ui.set_notify_episodes(s.cfg.notify_episodes);
         ui.set_notify_windows(s.cfg.notify_windows);
         ui.set_notify_issues(s.cfg.notify_issues);
         ui.set_notify_my_issues(s.cfg.notify_my_issues);
@@ -1848,7 +1852,6 @@ impl Ctx {
         ui.set_update_check_on(s.cfg.update_check);
         ui.set_update_install_on(s.cfg.update_install);
         ui.set_app_version(update::current_version().into());
-        ui.set_notify_mode(s.cfg.notify_mode as i32);
         ui.set_notify_interval(s.cfg.notify_interval as i32);
         ui.set_debug_logging(s.cfg.debug_logging);
         ui.set_close_to_tray(s.cfg.close_to_tray);
@@ -1880,7 +1883,6 @@ impl Ctx {
         if let Some(ui) = self.ui.upgrade() {
             ui.set_busy(false);
             self.sync_settings(&ui);
-            self.sync_followed_rows(&ui);
             ui.set_page("settings".into());
         }
     }
@@ -5007,11 +5009,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let c = ctx.clone();
     ui.on_set_notify_movies(move |v| c.update_cfg(|cfg| cfg.notify_movies = v));
     let c = ctx.clone();
-    ui.on_set_notify_episodes(move |v| c.update_cfg(|cfg| cfg.notify_episodes = v));
-    let c = ctx.clone();
     ui.on_set_notify_windows(move |v| c.update_cfg(|cfg| cfg.notify_windows = v));
-    let c = ctx.clone();
-    ui.on_set_notify_mode(move |i| c.update_cfg(|cfg| cfg.notify_mode = i.max(0) as usize));
     let c = ctx.clone();
     ui.on_set_notify_interval(move |i| c.update_cfg(|cfg| cfg.notify_interval = i.max(0) as usize));
     let c = ctx.clone();
@@ -5024,9 +5022,26 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let c = ctx.clone();
     ui.on_open_notifications(move || c.navigate(Page::Notifications, true));
     let c = ctx.clone();
-    ui.on_open_alert_settings(move || c.open_alert_settings());
+    ui.on_open_manage_alerts(move || c.navigate(Page::ManageAlerts, true));
     let c = ctx.clone();
-    ui.on_unfollow(move |id| c.unfollow(id.as_str()));
+    let alerts = ui.global::<AlertsUi>();
+    alerts.on_search(move |q| c.alerts_search(q.to_string()));
+    let c = ctx.clone();
+    alerts.on_choose(move |key, i| c.alerts_choose(&key, i));
+    let c = ctx.clone();
+    alerts.on_pick(move |key, on| c.alerts_pick(&key, on));
+    let c = ctx.clone();
+    alerts.on_pick_all(move |on| c.alerts_pick_all(on));
+    let c = ctx.clone();
+    alerts.on_apply(move |i| c.alerts_apply(i));
+    let c = ctx.clone();
+    alerts.on_set_filter_tab(move |i| c.alerts_filter(i));
+    let c = ctx.clone();
+    alerts.on_set_default(move |i| c.alerts_series_default(i));
+    let c = ctx.clone();
+    alerts.on_include_others(move |v| c.alerts_include_others(v));
+    let c = ctx.clone();
+    alerts.on_mute_requests(move || c.alerts_mute_requests());
     let c = ctx.clone();
     ui.on_note_delete(move |id| c.note_delete(id.as_str()));
     let c = ctx.clone();

@@ -48,6 +48,8 @@ pub mod status {
     pub const REQ_PENDING: i32 = 1;
     pub const REQ_APPROVED: i32 = 2;
     pub const REQ_DECLINED: i32 = 3;
+    /// Newer servers move a request here once everything asked for is available.
+    pub const REQ_COMPLETED: i32 = 5;
     pub const ISSUE_OPEN: i32 = 1;
     pub const ISSUE_RESOLVED: i32 = 2;
 }
