@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Teach cargo-apk's manifest writer the `supports_picture_in_picture` activity attribute.
+"""Teach cargo-apk's manifest writer the `supports_picture_in_picture` and `allow_backup` attributes.
 
 cargo-apk 0.10 cannot emit android:supportsPictureInPicture, which Android requires before an
 activity may enter picture-in-picture. Usage: patch-cargo-apk.py <ndk-build source dir> <cargo-apk source dir>
@@ -19,6 +19,14 @@ s = s.replace(field, field + '''    #[serde(rename(serialize = "android:supports
 dflt = "            always_retain_task_state: None,\n"
 assert dflt in s, "ndk-build Activity::default changed"
 s = s.replace(dflt, dflt + "            supports_picture_in_picture: None,\n", 1)
+# And `allow_backup` on the application, so the saved sign-in token stays out of Android's cloud backups.
+cleartext = '''    #[serde(rename(serialize = "android:usesCleartextTraffic"))]
+    pub uses_cleartext_traffic: Option<bool>,
+'''
+assert cleartext in s, "ndk-build Application changed"
+s = s.replace(cleartext, cleartext + '''    #[serde(rename(serialize = "android:allowBackup"))]
+    pub allow_backup: Option<bool>,
+''', 1)
 m.write_text(s)
 
 # Ship the helper classes as a normal classes.dex inside the APK (FOYER_CLASSES_DEX points at it), so

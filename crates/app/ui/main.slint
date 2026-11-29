@@ -7779,13 +7779,16 @@ export component AppWindow inherits Window {
         TouchArea { }
         VerticalLayout {
             alignment: center;
+            HorizontalLayout {
+            alignment: center;
             Rectangle {
-                width: 680px;
-                height: 520px;
+                // Never larger than the screen: the player is only about 390px tall on a phone.
+                width: min(680px, root.width - 16px);
+                height: min(520px, root.height - 16px);
                 background: Palette.alternate-background;
                 border-radius: 8px;
                 VerticalLayout {
-                    padding: 20px;
+                    padding: root.narrow || root.height < 520px ? 12px : 20px;
                     spacing: 10px;
                     Text {
                         text: "Find subtitles";
@@ -7860,6 +7863,7 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
+            }
             }
         }
     }

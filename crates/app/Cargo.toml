@@ -40,7 +40,7 @@ slint = { version = "1.18", default-features = false, features = ["std", "compat
 
 [target.'cfg(windows)'.dependencies]
 tray-icon = "0.19"
-windows-sys = { version = "0.59", features = ["Win32_System_Registry", "Win32_Foundation", "Win32_System_Power", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse"] }
+windows-sys = { version = "0.59", features = ["Win32_System_Registry", "Win32_Foundation", "Win32_System_Power", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_Security_Cryptography"] }
 windows = { version = "0.62", features = ["Foundation", "Media", "Data_Xml_Dom", "UI_Notifications", "Win32_Foundation", "Win32_System_WinRT"] }
 
 [target.'cfg(not(target_os = "android"))'.dev-dependencies]
@@ -69,6 +69,8 @@ icon = "@mipmap/ic_launcher"
 theme = "@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
 # The APK carries a classes.dex (the media-session helper), added by the patched cargo-apk.
 has_code = true
+# Keeps config.json (the sign-in token) out of cloud backups. Needs the patched cargo-apk.
+allow_backup = false
 
 [package.metadata.android.application.activity]
 config_changes = "orientation|keyboardHidden|screenSize|screenLayout|smallestScreenSize|uiMode|density"

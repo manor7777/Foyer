@@ -2,6 +2,28 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.29.16
+
+**Security (Windows and Android)**
+
+- **The Windows video engine is now one fixed, checked build.** First launch used to take whatever was newest in a third party's releases and load it unchecked. It now downloads one named build (mpv `bcde6b93cc`, 12 November 2026) and refuses it unless its SHA-256 matches the one built into Foyer. Copies that already have an engine keep it.
+- Your Emby / Jellyfin access key is only added to addresses on your own server. Subtitle and live TV addresses that point somewhere else (an IPTV provider, say) no longer get it.
+- Plex access tokens are blanked from the player log, exported log files are blanked too (even while something is playing), and network error messages no longer include the address (which carried the token).
+- **Windows:** the saved sign-in tokens and Seerr cookie are encrypted for your Windows account. If you go back to an older Foyer, you sign in again.
+- **Android:** Foyer's data, including the sign-in token, is left out of cloud backups.
+- The player no longer loads mpv scripts or calls yt-dlp. An `mpv.conf` can switch them back on.
+- File names built from what the server sends can't leave the downloads folder.
+
+**Fixes**
+
+- **Android 8 and 9:** *Download as file* and *Export logs* work. They save to Foyer's own folder (`Android/data/app.foyer.player/files/Download/Foyer`), because the shared Downloads folder needs a permission there.
+- **Android:** a video saved as a file is labelled as a video, not as text.
+- **Windows:** saving a download never replaces an existing file; it is saved as `name (2)`.
+- Removing an offline copy no longer deletes the half-finished *Download as file* of the same title, and removing a failed file download clears its partial file.
+- The subtitle search window fits the screen on phones.
+- The picture cache is trimmed to 500 MB when Foyer starts.
+- No new permissions, no new libraries.
+
 ## Foyer 0.29.15
 
 **Windows: updates restart properly**

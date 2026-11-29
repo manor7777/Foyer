@@ -134,13 +134,14 @@ pub fn set_keep_screen_on(on: bool) -> Result<(), String> {
     })
 }
 
-/// Copies a file into the public Downloads/Foyer folder as `name`.
-pub fn save_to_downloads(path: &str, name: &str) -> Result<(), String> {
+/// Copies a file into the Downloads/Foyer folder as `name` (before Android 10, Foyer's own Download
+/// folder, which needs no permission). Returns where it went.
+pub fn save_to_downloads(path: &str, name: &str) -> Result<String, String> {
     with_env(|env, act| {
         let class = helper_class(env, act, "app.foyer.player.Export")?;
         let (p, n) = (env.new_string(path)?, env.new_string(name)?);
-        env.call_static_method(class, "save", "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)V", &[JValue::Object(act), JValue::Object(&p), JValue::Object(&n)])?;
-        Ok(())
+        let s = env.call_static_method(class, "save", "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[JValue::Object(act), JValue::Object(&p), JValue::Object(&n)])?.l()?;
+        Ok(env.get_string(&s.into())?.into())
     })
 }
 

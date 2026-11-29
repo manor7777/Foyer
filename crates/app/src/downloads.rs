@@ -58,7 +58,7 @@ pub fn offline_path(id: &str) -> Option<PathBuf> {
 
 /// The item's details saved with an offline copy (so it can play with no server).
 pub fn offline_item(id: &str) -> Option<Item> {
-    serde_json::from_slice(&std::fs::read(dir().join(format!("{id}.json"))).ok()?).ok()
+    serde_json::from_slice(&std::fs::read(dir().join(format!("{}.json", file_part(id)))).ok()?).ok()
 }
 
 /// Something is waiting or downloading right now (not a good moment to restart Foyer).
@@ -88,14 +88,20 @@ fn safe_name(s: &str) -> String {
     if reserved { format!("_{s}") } else { s }
 }
 
-/// Deletes every file Foyer keeps for `id` (video, details, poster), including partial ones.
-fn remove_files(id: &str) {
-    let prefix = format!("{id}.");
-    for d in [dir(), dir().join("tmp")] {
-        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
-            if e.file_name().to_string_lossy().starts_with(&prefix) {
-                let _ = std::fs::remove_file(e.path());
-            }
+/// Server ids and container names become file names: keep only characters that can't leave the folder.
+fn file_part(s: &str) -> String {
+    s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect()
+}
+
+/// Deletes what Foyer keeps for one download, including partial files: an offline copy (video, details,
+/// poster), or the half-fetched file of a "save as file". The two are separate, so removing one leaves
+/// the other running.
+fn remove_files(id: &str, offline: bool) {
+    let prefix = format!("{}.", file_part(id));
+    let d = if offline { dir() } else { dir().join("tmp") };
+    for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+        if e.file_name().to_string_lossy().starts_with(&prefix) {
+            let _ = std::fs::remove_file(e.path());
         }
     }
 }
@@ -123,17 +129,18 @@ async fn fetch_one(client: &Client, uid: &str, id: &str, offline: bool, ctx: &Ct
     let item: Item = serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
     let d = dir();
     std::fs::create_dir_all(d.join("tmp")).map_err(|e| e.to_string())?;
-    let ext = item.media_sources.first().and_then(|m| m.container.clone()).and_then(|c| c.split(',').next().map(str::to_string)).filter(|c| !c.is_empty()).unwrap_or_else(|| "mkv".into());
+    let ext = item.media_sources.first().and_then(|m| m.container.clone()).and_then(|c| c.split(',').next().map(str::to_string)).filter(|c| !c.is_empty()).map(|c| file_part(&c)).unwrap_or_else(|| "mkv".into());
+    let stem = file_part(id);
     if offline {
-        let _ = std::fs::write(d.join(format!("{id}.json")), raw.to_string());
+        let _ = std::fs::write(d.join(format!("{stem}.json")), raw.to_string());
         if let Some(u) = client.image_url(&item, ImageKind::Primary, 300) {
             if let Ok(b) = client.fetch_bytes(&u).await {
-                let _ = std::fs::write(d.join(format!("{id}.jpg")), b);
+                let _ = std::fs::write(d.join(format!("{stem}.jpg")), b);
             }
         }
     }
     let url = client.download_url(id).ok_or("This server doesn't allow downloads")?;
-    let path = if offline { d.join(format!("{id}.{ext}")) } else { d.join("tmp").join(format!("{id}.{ext}")) };
+    let path = if offline { d.join(format!("{stem}.{ext}")) } else { d.join("tmp").join(format!("{stem}.{ext}")) };
     let k = key(id, offline);
     let last = Mutex::new(Instant::now());
     let (idc, c2) = (id.to_string(), ctx.clone());
@@ -362,11 +369,10 @@ impl Ctx {
             (l.len() < before).then_some(file)
         };
         if let Some(file) = gone {
-            if offline {
-                remove_files(&id);
-                if let Some(f) = file.filter(|f| !f.is_empty()) {
-                    let _ = std::fs::remove_file(f);
-                }
+            remove_files(&id, offline);
+            // A saved file belongs to the user: only offline copies are deleted with their entry.
+            if let Some(f) = file.filter(|f| offline && !f.is_empty()) {
+                let _ = std::fs::remove_file(f);
             }
             persist();
         }
@@ -383,5 +389,19 @@ impl Ctx {
     /// Whether a finished offline copy of this item exists (for the card menu).
     pub fn dl_has(&self, id: &str) -> bool {
         offline_path(id).is_some()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn server_values_cannot_leave_the_folder() {
+        assert_eq!(file_part("a1b2-C_3"), "a1b2-C_3");
+        for bad in ["../../evil", "..\\..\\evil", "C:evil", "x/y"] {
+            let safe = file_part(bad);
+            assert!(!safe.contains(['.', '/', '\\', ':']), "{safe}");
+        }
     }
 }

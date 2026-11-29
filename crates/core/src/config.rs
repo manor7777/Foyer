@@ -312,6 +312,40 @@ pub struct SavedServer {
 }
 
 
+/// The platform's way of locking a secret to this user account: (seal, open). None where there is none.
+type Seal = fn(&str) -> Option<String>;
+static SEALER: OnceLock<(Seal, Seal)> = OnceLock::new();
+
+/// Called once at start-up, before the config is read.
+pub fn set_secret_sealer(seal: Seal, open: Seal) {
+    let _ = SEALER.set((seal, open));
+}
+
+const SEALED: &str = "sealed:";
+
+fn secrets(c: &mut Config) -> impl Iterator<Item = &mut String> {
+    [&mut c.token, &mut c.seerr_cookie].into_iter().chain(c.servers.iter_mut().map(|s| &mut s.token))
+}
+
+/// Anything that can't be sealed stays as it is, so a sign-in is never lost.
+fn seal_secrets(c: &mut Config, seal: impl Fn(&str) -> Option<String>) {
+    for s in secrets(c).filter(|s| !s.is_empty() && !s.starts_with(SEALED)) {
+        if let Some(x) = seal(s) {
+            *s = format!("{SEALED}{x}");
+        }
+    }
+}
+
+/// A value that can't be opened (another user or PC) is left sealed: the server rejects it and Foyer
+/// asks to sign in again, and nothing is overwritten meanwhile.
+fn open_secrets(c: &mut Config, open: impl Fn(&str) -> Option<String>) {
+    for s in secrets(c) {
+        if let Some(plain) = s.strip_prefix(SEALED).and_then(&open) {
+            *s = plain;
+        }
+    }
+}
+
 pub fn load_config() -> Config {
     let path = data_dir().join("config.json");
     let mut c: Config = match std::fs::read_to_string(&path) {
@@ -326,6 +360,9 @@ pub fn load_config() -> Config {
         },
         Err(_) => Config::default(),
     };
+    if let Some((_, open)) = SEALER.get() {
+        open_secrets(&mut c, open);
+    }
     if c.device_id.is_empty() {
         c.device_id = uuid::Uuid::new_v4().simple().to_string();
         save_config(&c);
@@ -333,10 +370,13 @@ pub fn load_config() -> Config {
     c
 }
 
-// shortcut: token is stored in plain JSON under %APPDATA%; move to Windows Credential Manager.
 pub fn save_config(c: &Config) {
     let _ = std::fs::create_dir_all(data_dir());
-    if let Ok(s) = serde_json::to_string_pretty(c) {
+    let mut c = c.clone();
+    if let Some((seal, _)) = SEALER.get() {
+        seal_secrets(&mut c, seal);
+    }
+    if let Ok(s) = serde_json::to_string_pretty(&c) {
         // Write to a temp file and rename, so a crash mid-write can't leave a truncated config.
         let tmp = data_dir().join("config.json.tmp");
         if std::fs::write(&tmp, s).is_ok() {
@@ -372,6 +412,23 @@ pub fn home_order(cfg: &Config) -> Vec<String> {
 mod tests {
     use super::*;
 
+
+    #[test]
+    fn secrets_are_sealed_and_never_lost() {
+        let mut c = Config { token: "t".into(), seerr_cookie: "k".into(), ..Default::default() };
+        c.servers.push(SavedServer { kind: emby_api::Kind::Emby, url: "u".into(), user_id: "i".into(), user_name: "n".into(), token: "s".into() });
+        let seal = |s: &str| Some(s.chars().rev().collect::<String>() + "!");
+        let open = |s: &str| s.strip_suffix('!').map(|s| s.chars().rev().collect::<String>());
+        seal_secrets(&mut c, seal);
+        assert_eq!((c.token.as_str(), c.seerr_cookie.as_str(), c.servers[0].token.as_str()), ("sealed:t!", "sealed:k!", "sealed:s!"));
+        seal_secrets(&mut c, seal); // never twice
+        open_secrets(&mut c, |_| None); // can't be opened here: kept
+        assert_eq!(c.token, "sealed:t!");
+        open_secrets(&mut c, open);
+        assert_eq!((c.token.as_str(), c.seerr_cookie.as_str(), c.servers[0].token.as_str()), ("t", "k", "s"));
+        seal_secrets(&mut c, |_| None); // sealing failed: stays readable
+        assert_eq!(c.token, "t");
+    }
 
     #[test]
     fn old_config_without_new_fields_still_loads() {

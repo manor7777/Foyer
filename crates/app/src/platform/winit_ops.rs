@@ -78,6 +78,21 @@ pub fn drag_resize(w: &slint::Window, dir: i32) {
     });
 }
 
+/// `name` in `dir`, or `name (2)` and so on if that is taken: a download never replaces a file.
+fn free_path(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((s, e)) if !s.is_empty() => (s, format!(".{e}")),
+        _ => (name, String::new()),
+    };
+    let mut path = dir.join(name);
+    let mut n = 2;
+    while path.exists() {
+        path = dir.join(format!("{stem} ({n}){ext}"));
+        n += 1;
+    }
+    path
+}
+
 /// Moves a finished download into the user's Downloads\Foyer folder. Returns where it went.
 pub fn save_to_downloads(src: &std::path::Path, name: &str, custom_dir: &str) -> Result<String, String> {
     let dir = if custom_dir.trim().is_empty() {
@@ -87,7 +102,7 @@ pub fn save_to_downloads(src: &std::path::Path, name: &str, custom_dir: &str) ->
         std::path::PathBuf::from(custom_dir.trim())
     };
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let dest = dir.join(name);
+    let dest = free_path(&dir, name);
     if std::fs::rename(src, &dest).is_err() {
         std::fs::copy(src, &dest).map_err(|e| e.to_string())?;
         let _ = std::fs::remove_file(src);
@@ -155,3 +170,17 @@ pub fn move_to_back() {}
 /// Android only; Windows keeps the display on from the player thread (keep_display_on in lib.rs).
 #[allow(dead_code)]
 pub fn keep_screen_on(_on: bool) {}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_taken_name_gets_a_number() {
+        let dir = std::env::temp_dir().join(format!("foyer-free-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(super::free_path(&dir, "Dune.mkv"), dir.join("Dune.mkv"));
+        std::fs::write(dir.join("Dune.mkv"), b"a").unwrap();
+        std::fs::write(dir.join("Dune (2).mkv"), b"b").unwrap();
+        assert_eq!(super::free_path(&dir, "Dune.mkv"), dir.join("Dune (3).mkv"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

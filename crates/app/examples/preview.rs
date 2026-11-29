@@ -63,6 +63,15 @@ fn main() {
         ui.set_player_pos(1680.0);
         ui.set_player_dur(2849.0);
     }
+    if page == "player" && std::env::var("PREVIEW_SUBS").is_ok() {
+        let row = |t: &str, d: &str| foyer::SubResult { id: "x".into(), title: t.into(), detail: d.into() };
+        ui.set_sub_results(slint::ModelRc::new(slint::VecModel::from(vec![
+            row("Star.Trek.Discovery.S01E07.1080p.WEB.H264-GROUP", "OpenSubtitles · srt · 12,431 downloads"),
+            row("Star Trek Discovery 1x07", "OpenSubtitles · srt · 2,004 downloads"),
+        ])));
+        ui.set_sub_status("2 subtitles found".into());
+        ui.set_sub_dialog_open(true);
+    }
     if page == "player" && std::env::var("PREVIEW_CAST").is_ok() {
         use foyer::CastUi;
         let g = ui.global::<CastUi>();
