@@ -20,6 +20,38 @@ pub fn os_version() -> String {
         .unwrap_or_default()
 }
 
+/// Runs `bytes` through Windows' per-user data protection (DPAPI), which ties them to this account.
+fn dpapi(bytes: &[u8], protect: bool) -> Option<Vec<u8>> {
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
+    let input = CRYPT_INTEGER_BLOB { cbData: bytes.len() as u32, pbData: bytes.as_ptr() as *mut u8 };
+    let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
+    // SAFETY: `input` points at `bytes` and is only read; on success Windows allocates `out`, freed below.
+    unsafe {
+        let ok = if protect {
+            CryptProtectData(&input, std::ptr::null(), std::ptr::null(), std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut out)
+        } else {
+            CryptUnprotectData(&input, std::ptr::null_mut(), std::ptr::null(), std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut out)
+        };
+        if ok == 0 {
+            return None;
+        }
+        let data = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
+        LocalFree(out.pbData.cast());
+        Some(data)
+    }
+}
+
+/// A secret as hex text that only this Windows account can turn back.
+pub fn seal_secret(plain: &str) -> Option<String> {
+    Some(dpapi(plain.as_bytes(), true)?.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+pub fn open_secret(sealed: &str) -> Option<String> {
+    let bytes = (0..sealed.len()).step_by(2).map(|i| u8::from_str_radix(sealed.get(i..i + 2)?, 16).ok()).collect::<Option<Vec<_>>>()?;
+    String::from_utf8(dpapi(&bytes, false)?).ok()
+}
+
 pub fn open_folder(dir: &Path) {
     let _ = std::process::Command::new("explorer").arg(dir).spawn();
 }
@@ -210,4 +242,15 @@ pub fn export_logs(dir: &Path) -> Result<String, String> {
         std::fs::copy(e.path(), std::path::Path::new(&target).join(e.file_name())).map_err(|e| e.to_string())?;
     }
     Ok(format!("Saved to {target}"))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_sealed_secret_opens_again() {
+        let sealed = super::seal_secret("token-123").expect("DPAPI is available");
+        assert!(!sealed.contains("token-123"));
+        assert_eq!(super::open_secret(&sealed).as_deref(), Some("token-123"));
+        assert_eq!(super::open_secret("not hex"), None);
+    }
 }

@@ -14,13 +14,20 @@ pub use plex::PlexServer;
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("network error: {0}")]
-    Http(#[from] reqwest::Error),
+    Http(reqwest::Error),
     #[error(transparent)]
     Io(#[from] std::io::Error),
     #[error("not signed in")]
     NoSession,
     #[error("{0}")]
     Other(String),
+}
+
+/// The address is dropped from the message: stream and picture URLs carry the access token.
+impl From<reqwest::Error> for Error {
+    fn from(e: reqwest::Error) -> Self {
+        Error::Http(e.without_url())
+    }
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -552,6 +559,18 @@ impl Client {
         }
     }
 
+    /// `abs` plus the access token, which is only added for this server: delivery and live TV URLs
+    /// can point at third parties (an IPTV provider, say).
+    fn authed(&self, rel: String, token: &str) -> String {
+        let mut url = self.abs(rel);
+        let ours = matches!((reqwest::Url::parse(&self.base), reqwest::Url::parse(&url)), (Ok(a), Ok(b)) if a.origin() == b.origin());
+        if ours && !url.contains("api_key=") {
+            url.push_str(if url.contains('?') { "&" } else { "?" });
+            url.push_str(&format!("api_key={token}"));
+        }
+        url
+    }
+
     pub fn kind(&self) -> Kind {
         self.kind
     }
@@ -991,12 +1010,7 @@ impl Client {
             .delivery_url
             .clone()
             .unwrap_or_else(|| format!("/Videos/{item_id}/{source_id}/Subtitles/{}/Stream.{ext}", st.index));
-        let mut url = self.abs(rel);
-        if !url.contains("api_key=") {
-            url.push_str(if url.contains('?') { "&" } else { "?" });
-            url.push_str(&format!("api_key={token}"));
-        }
-        Some(url)
+        Some(self.authed(rel, token))
     }
 
     // ---- Live TV
@@ -1079,11 +1093,7 @@ impl Client {
             .clone()
             .or_else(|| src.transcoding_url.clone())
             .ok_or_else(|| Error::Other("server offered no stream URL".into()))?;
-        let mut url = self.abs(rel);
-        if !url.contains("api_key=") {
-            url.push_str(if url.contains('?') { "&" } else { "?" });
-            url.push_str(&format!("api_key={token}"));
-        }
+        let url = self.authed(rel, token);
         Ok(LiveStream { url, source_id: src.id, live_stream_id: src.live_stream_id })
     }
 
@@ -1473,6 +1483,16 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn token_only_goes_to_our_own_server() {
+        let c = Client::new("http://nas:8096", "dev");
+        assert_eq!(c.authed("/Videos/1/s.srt".into(), "T"), "http://nas:8096/emby/Videos/1/s.srt?api_key=T");
+        assert_eq!(c.authed("http://nas:8096/x?a=1".into(), "T"), "http://nas:8096/x?a=1&api_key=T");
+        for other in ["http://iptv.example/live.ts", "http://nas:9999/x", "https://nas:8096/x", "http://nas:8096.evil.example/x"] {
+            assert_eq!(c.authed(other.into(), "T"), other);
+        }
+    }
 
     #[test]
     fn reads_intro_and_credits_markers() {

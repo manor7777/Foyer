@@ -831,6 +831,9 @@ pub const DEFAULT_OPTIONS: &[(&str, &str)] = &[
     ("opengl-pbo", "no"),
     ("keep-open", "no"),
     ("osc", "no"), // the host draws the controls
+    // Foyer only plays server streams: no user scripts, and never hand a URL (with its token) to yt-dlp.
+    ("load-scripts", "no"),
+    ("ytdl", "no"),
     ("osd-level", "0"),
     ("input-default-bindings", "no"),
     ("input-vo-keyboard", "no"),
@@ -1170,15 +1173,17 @@ pub fn redact_log(path: &str) {
     // Bytes, not read_to_string: a stray invalid byte must not make the redaction silently skip the file.
     let Ok(bytes) = std::fs::read(path) else { return };
     let text = String::from_utf8_lossy(&bytes);
-    if !text.contains("api_key=") {
+    // Emby / Jellyfin put the token in `api_key`, Plex in `X-Plex-Token`.
+    const KEYS: [&str; 2] = ["api_key=", "X-Plex-Token="];
+    if !KEYS.iter().any(|k| text.contains(k)) {
         return;
     }
     let mut out = String::with_capacity(text.len());
     for line in text.lines() {
         let mut rest = line;
-        while let Some(i) = rest.find("api_key=") {
-            out.push_str(&rest[..i + 8]);
-            let tail = &rest[i + 8..];
+        while let Some(i) = KEYS.iter().filter_map(|k| rest.find(k).map(|i| i + k.len())).min() {
+            out.push_str(&rest[..i]);
+            let tail = &rest[i..];
             let end = tail.find(|c: char| c == '&' || c.is_whitespace() || c == '"' || c == '\'').unwrap_or(tail.len());
             out.push_str("REDACTED");
             rest = &tail[end..];
@@ -1267,3 +1272,17 @@ pub fn set_java_vm(vm: *mut c_void) {
 
 #[cfg(not(target_os = "android"))]
 pub fn set_java_vm(_vm: *mut c_void) {}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn redacts_every_kind_of_token() {
+        let path = std::env::temp_dir().join(format!("foyer-redact-{}.log", std::process::id()));
+        let line = "open http://s/v?api_key=abc123&x=1 then http://p/f?X-Plex-Token=zzz999 \"http://s/?api_key=q\"";
+        std::fs::write(&path, line).unwrap();
+        super::redact_log(&path.to_string_lossy());
+        let out = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(out.trim_end(), "open http://s/v?api_key=REDACTED&x=1 then http://p/f?X-Plex-Token=REDACTED \"http://s/?api_key=REDACTED\"");
+    }
+}

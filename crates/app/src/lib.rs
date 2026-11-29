@@ -112,6 +112,21 @@ fn logs_dir() -> PathBuf {
     data_dir().join("logs")
 }
 
+/// Copies of the logs to hand out, with access tokens blanked: mpv.log still holds them while
+/// something is playing, and the live file can't be rewritten under mpv.
+fn redacted_log_copies() -> PathBuf {
+    let to = data_dir().join("logs-export");
+    let _ = std::fs::remove_dir_all(&to);
+    let _ = std::fs::create_dir_all(&to);
+    for e in std::fs::read_dir(logs_dir()).into_iter().flatten().flatten() {
+        let copy = to.join(e.file_name());
+        if std::fs::copy(e.path(), &copy).is_ok() {
+            player::redact_log(&copy.to_string_lossy());
+        }
+    }
+    to
+}
+
 /// Extensive diagnostics, written only when switched on in Settings. Never receives passwords,
 /// tokens or cookies.
 fn dlog(msg: &str) {
@@ -290,7 +305,7 @@ fn images_dir() -> PathBuf {
 
 /// Picture bytes from the disk cache, else from the network (and stored). Only pictures are
 /// cached, never lists, so content stays fresh; Emby's URLs carry the image tag, so a changed
-/// picture is a new URL. shortcut: no size cap, files older than 30 days are pruned at start.
+/// picture is a new URL. Old and excess files are pruned at start.
 async fn cached_image(client: &Client, url: &str) -> Result<Vec<u8>, emby_api::Error> {
     let key = url.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
     let path = images_dir().join(format!("{key:016x}"));
@@ -303,13 +318,53 @@ async fn cached_image(client: &Client, url: &str) -> Result<Vec<u8>, emby_api::E
     Ok(bytes)
 }
 
+/// The most the picture cache keeps from one start to the next.
+const IMAGE_CACHE_BYTES: u64 = 500 * 1024 * 1024;
+
 fn prune_image_cache() {
-    let Ok(rd) = std::fs::read_dir(images_dir()) else { return };
-    let cutoff = std::time::SystemTime::now() - Duration::from_secs(30 * 86400);
-    for e in rd.flatten() {
-        if e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < cutoff) {
-            let _ = std::fs::remove_file(e.path());
+    prune_dir(&images_dir(), Duration::from_secs(30 * 86400), IMAGE_CACHE_BYTES);
+}
+
+/// Removes files older than `max_age`, then the oldest ones until the rest fit in `max_bytes`.
+fn prune_dir(dir: &std::path::Path, max_age: Duration, max_bytes: u64) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let cutoff = std::time::SystemTime::now() - max_age;
+    let mut files: Vec<_> = rd
+        .flatten()
+        .filter_map(|e| {
+            let m = e.metadata().ok()?;
+            Some((m.modified().ok()?, m.len(), e.path()))
+        })
+        .collect();
+    files.sort_by(|a, b| b.0.cmp(&a.0)); // newest first
+    let mut kept = 0;
+    for (modified, len, path) in files {
+        kept += len;
+        if modified < cutoff || kept > max_bytes {
+            let _ = std::fs::remove_file(path);
         }
+    }
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+
+    #[test]
+    fn prunes_the_oldest_pictures_over_the_cap() {
+        let dir = std::env::temp_dir().join(format!("foyer-prune-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let now = std::time::SystemTime::now();
+        for (name, age) in [("new", 1), ("mid", 100), ("old", 200)] {
+            let f = std::fs::File::create(dir.join(name)).unwrap();
+            f.set_len(10).unwrap();
+            f.set_modified(now - Duration::from_secs(age)).unwrap();
+        }
+        prune_dir(&dir, Duration::from_secs(3600), 25);
+        assert!(dir.join("new").exists() && dir.join("mid").exists() && !dir.join("old").exists());
+        prune_dir(&dir, Duration::from_secs(50), 1000);
+        assert!(dir.join("new").exists() && !dir.join("mid").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
@@ -3958,6 +4013,7 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
 /// Starts the app. Shared by the desktop `main` and the Android activity entry point.
 pub fn run() -> Result<(), slint::PlatformError> {
     foyer_core::set_data_base(platform::data_base());
+    foyer_core::set_secret_sealer(platform::seal_secret, platform::open_secret);
     platform::register_app_identity();
     // Android: new installs follow Material You when the phone has it (Windows keeps its own default).
     if cfg!(target_os = "android") && platform::system_accent().is_some() {
@@ -4698,10 +4754,14 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let c = ctx.clone();
     ui.on_export_logs(move || {
         let c = c.clone();
-        std::thread::spawn(move || match platform::export_logs(&logs_dir()) {
-            Err(e) if e == "No folder chosen." => {}
-            Ok(m) => c.sr_notify("Logs saved", &m),
-            Err(e) => c.sr_notify("Couldn't save logs", &e),
+        std::thread::spawn(move || {
+            let copies = redacted_log_copies();
+            match platform::export_logs(&copies) {
+                Err(e) if e == "No folder chosen." => {}
+                Ok(m) => c.sr_notify("Logs saved", &m),
+                Err(e) => c.sr_notify("Couldn't save logs", &e),
+            }
+            let _ = std::fs::remove_dir_all(&copies);
         });
     });
     ui.on_clear_logs(move || {

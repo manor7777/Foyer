@@ -29,7 +29,7 @@ Foyer is a from-scratch replacement for the old Windows desktop theatre apps: on
 - **Notifications.** New episodes the moment the *first one or two* are available (Seerr only tells you about whole seasons), new issues, replies, and Windows toasts.
 - **Remote control.** Shows up in your Emby server's dashboard as a controllable player: pause, stop, send messages.
 - **Self-updating, safely.** Updates are checked on start and installed automatically (Foyer then restarts itself once nothing is playing or downloading, back to the tray if it was hidden there). Every release is signed (ECDSA P-256); an unsigned or tampered download is refused.
-- **Private by design.** Debug logging is off by default and never records passwords, tokens or cookies.
+- **Private by design.** Debug logging is off by default and never records passwords, tokens or cookies. On Windows the saved sign-in is encrypted for your account.
 
 ## Install
 
@@ -37,7 +37,7 @@ Foyer is a from-scratch replacement for the old Windows desktop theatre apps: on
 
 1. Download **`Foyer.exe`** from the [latest release](https://github.com/manor7777/Foyer/releases/latest).
 2. Put it anywhere you can write to (not Program Files) and run it.
-3. First launch downloads the mpv video engine once (about 30 MB, from the LGPL builds at [zhongfly/mpv-winbuild](https://github.com/zhongfly/mpv-winbuild)). If you'd rather bring your own, drop `libmpv-2.dll` (or `mpv-1.dll`) next to `Foyer.exe`.
+3. First launch downloads the mpv video engine once (about 30 MB): a fixed LGPL build from [zhongfly/mpv-winbuild](https://github.com/zhongfly/mpv-winbuild), checked against a SHA-256 built into Foyer. If you'd rather bring your own, drop `libmpv-2.dll` (or `mpv-1.dll`) next to `Foyer.exe`.
 4. Enter your Emby server address, sign in, and you're in. Use **Find servers** to discover one on your network. Needs an Emby server.
 
 Requires Windows 10 or 11 and a working GPU driver.
@@ -47,7 +47,7 @@ Requires Windows 10 or 11 and a working GPU driver.
 1. Download **`Foyer.apk`** from the [latest release](https://github.com/manor7777/Foyer/releases/latest) on the device (or sideload it to a TV with a tool such as Downloader or `adb install`).
 2. Allow your browser or file manager to install apps when Android asks.
 3. One APK covers phones, tablets, and Android TV / Google TV / Chromecast with Google TV (64-bit ARM). The video engine is bundled, with hardware decoding through MediaCodec. On a TV, use the remote's arrows to move, **Select** to activate and **Back** to go back.
-4. Updates: *Settings → About → Check for updates* downloads the new APK, checks its signature and opens Android's installer. Updates only install over a copy signed with the same key, so use the APK from this project's releases.
+4. Updates: *Settings → About → Check for updates*, then *Download update*, opens the new APK in your browser; open the downloaded file to install it. Updates only install over a copy signed with the same key, so use the APK from this project's releases.
 
 Android support is new and has had limited testing on real devices. Please report problems with the device model and Android version.
 
@@ -97,4 +97,4 @@ The Android video engine (an LGPL build of libmpv and FFmpeg for arm64 and 32-bi
 
 ## Licence
 
-[MIT](LICENSE). Playback is by [mpv](https://mpv.io/) (LGPL build). On Windows it is downloaded at runtime and not redistributed here. The Android APK bundles LGPL builds of libmpv and FFmpeg as separate shared libraries; the exact source revisions are listed in `SOURCES.txt` in the *libmpv for Android* workflow output, and the build recipe is `.github/workflows/libmpv-android.yml`.
+[MIT](LICENSE). Playback is by [mpv](https://mpv.io/) (LGPL build). On Windows it is downloaded at runtime: an unmodified build by [zhongfly/mpv-winbuild](https://github.com/zhongfly/mpv-winbuild), with a copy attached to this repository's `engine-20261112` pre-release (mpv source: [commit `bcde6b93cc`](https://github.com/mpv-player/mpv/commit/bcde6b93cc)). The Android APK bundles LGPL builds of libmpv and FFmpeg as separate shared libraries; the exact source revisions are listed in `SOURCES.txt` in the *libmpv for Android* workflow output, and the build recipe is `.github/workflows/libmpv-android.yml`.
