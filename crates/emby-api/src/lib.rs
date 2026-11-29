@@ -1,6 +1,8 @@
 //! Emby REST client: discovery, authentication, browsing, search, playback URLs
 //! and playback reporting. Talks only to the user's own server.
 
+mod connect;
+mod dvr;
 pub mod remote;
 
 use serde::{Deserialize, Deserializer, Serialize};
@@ -9,6 +11,8 @@ use std::time::Duration;
 use tokio::net::UdpSocket;
 
 mod plex;
+pub use connect::{connect_server, connect_sign_in, ConnectAccount, ConnectServer};
+pub use dvr::{SeriesTimer, Timer};
 pub use plex::PlexServer;
 
 #[derive(Debug, thiserror::Error)]
@@ -189,6 +193,11 @@ impl User {
     pub fn can_download(&self) -> bool {
         self.policy.as_ref().is_some_and(|p| p.enable_content_downloading)
     }
+
+    /// The server's "Allow Live TV recording management" permission for this user.
+    pub fn can_record(&self) -> bool {
+        self.policy.as_ref().is_some_and(|p| p.enable_live_tv_management)
+    }
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -196,6 +205,7 @@ impl User {
 pub struct Policy {
     pub is_administrator: bool,
     pub enable_content_downloading: bool,
+    pub enable_live_tv_management: bool,
 }
 
 // ---- server administration types
@@ -396,6 +406,11 @@ pub struct Item {
     pub channel_id: Option<String>,
     pub channel_name: Option<String>,
     pub episode_title: Option<String>,
+    /// Live TV programs: set when a recording (or a series rule) covers it.
+    #[serde(deserialize_with = "de_opt_id")]
+    pub timer_id: Option<String>,
+    #[serde(deserialize_with = "de_opt_id")]
+    pub series_timer_id: Option<String>,
     pub people: Vec<Person>,
     pub provider_ids: HashMap<String, String>,
     #[serde(deserialize_with = "de_opt_id")]

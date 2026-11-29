@@ -26,6 +26,9 @@ pub use foyer_core::Follow;
 
 const MAX_NOTES: usize = 200;
 
+/// One round of checks at a time, whoever asks: the in-app timers or Android's background job.
+pub static CHECKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Ids of followed series, so cards (built without access to the config) can show a filled bell.
 static FOLLOWED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
@@ -325,12 +328,33 @@ impl Ctx {
             tokio::time::sleep(Duration::from_secs(60)).await;
             loop {
                 if let Some((client, uid)) = ctx.session() {
+                    let _one = CHECKING.lock().await;
                     ctx.check_followed(&client, &uid).await;
                     ctx.check_server_update(&client).await;
                 }
                 tokio::time::sleep(Duration::from_secs(15 * 60)).await;
             }
         });
+    }
+
+    /// Everything Foyer watches for, once, returning when the notifications it raised have been shown.
+    #[cfg(target_os = "android")]
+    pub async fn check_now(&self) {
+        let _one = CHECKING.lock().await;
+        if let Some((client, uid)) = self.session() {
+            self.check_followed(&client, &uid).await;
+            self.check_server_update(&client).await;
+        }
+        let seerr_on = self.st.lock().unwrap().cfg.seerr_enabled;
+        if seerr_on {
+            self.sr_check_available().await;
+        }
+        for _ in 0..90 {
+            if seerr::pending_notes() == 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
     }
 
     /// Tell an admin once per server version when Emby reports a newer release.

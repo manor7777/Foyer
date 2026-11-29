@@ -1,8 +1,9 @@
 name: Android
 
 # Runs on every push and pull request to main (and the android branch) so a change that breaks the
-# Android build is caught straight away, and is called by the Release workflow to produce Foyer.apk.
-# One universal APK covers phones, tablets and Android TV / Google TV / Chromecast with Google TV.
+# Android build is caught straight away, and is called by the Release workflow to produce the APKs.
+# Foyer.apk (64- and 32-bit ARM) covers phones, tablets and Android TV / Google TV / Chromecast with
+# Google TV; Foyer-x86.apk (x86_64) covers Chromebooks and emulators.
 on:
   push:
     branches: [main, android]
@@ -41,6 +42,10 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(inputs.armv7_only && '["arm"]' || '["arm","x86"]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -54,11 +59,14 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi
+          targets: ${{ matrix.variant == 'x86' && 'x86_64-linux-android' || 'aarch64-linux-android,armv7-linux-androideabi' }}
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.variant }}
 
       - name: Test (shared code, Linux)
+        if: matrix.variant == 'arm'
         run: |
           sudo apt-get update
           sudo apt-get install -y libfontconfig1-dev libxkbcommon-dev
@@ -72,6 +80,7 @@ jobs:
           OVERRIDE_URL: ${{ vars.ANDROID_LIBMPV_URL }}
           RELEASE: ${{ inputs.release }}
           ARMV7_ONLY: ${{ inputs.armv7_only }}
+          VARIANT: ${{ matrix.variant }}
         run: |
           mkdir -p crates/app/android/libs
           # One zip per CPU type (arm64 = 64-bit, armv7 = 32-bit-only devices such as many Android TVs).
@@ -92,6 +101,7 @@ jobs:
           }
           cpus="arm64 armv7"
           if [ "$ARMV7_ONLY" = "true" ]; then cpus=armv7; fi
+          if [ "$VARIANT" = "x86" ]; then cpus=x86_64; fi
           for cpu in $cpus; do
             if [ -n "$OVERRIDE_URL" ] && [ "$cpu" = arm64 ]; then
               curl -fsSL "$OVERRIDE_URL" -o libmpv-arm64.zip
@@ -156,6 +166,7 @@ jobs:
         working-directory: crates/app
         env:
           ARMV7_ONLY: ${{ inputs.armv7_only }}
+          VARIANT: ${{ matrix.variant }}
           CARGO_PROFILE_RELEASE_STRIP: ${{ inputs.symbols && 'false' || 'true' }}
           CARGO_PROFILE_RELEASE_DEBUG: ${{ inputs.symbols && 'line-tables-only' || '0' }}
           FOYER_CLASSES_DEX: ${{ github.workspace }}/crates/app/android/mediacb.dex
@@ -164,12 +175,16 @@ jobs:
             sed -i 's/^build_targets = .*/build_targets = ["armv7-linux-androideabi"]/' Cargo.toml
             grep -n '^build_targets' Cargo.toml
           fi
+          if [ "$VARIANT" = "x86" ]; then
+            sed -i 's/^build_targets = .*/build_targets = ["x86_64-linux-android"]/' Cargo.toml
+            grep -n '^build_targets' Cargo.toml
+          fi
           export ANDROID_HOME=/usr/local/lib/android/sdk
           export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME" ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           cargo apk build --release --lib
 
       - uses: actions/upload-artifact@v4
-        if: ${{ inputs.symbols && !inputs.armv7_only }}
+        if: ${{ inputs.symbols && !inputs.armv7_only && matrix.variant == 'arm' }}
         with:
           name: libfoyer-arm64-symbols
           path: target/aarch64-linux-android/release/libfoyer.so
@@ -179,10 +194,21 @@ jobs:
         run: cp target/release/apk/Foyer.apk Foyer.apk
 
       - uses: actions/upload-artifact@v4
-        if: ${{ !inputs.armv7_only }}
+        if: ${{ !inputs.armv7_only && matrix.variant == 'arm' }}
         with:
           name: Foyer-apk
           path: Foyer.apk
+          if-no-files-found: error
+
+      - name: Name the x86 APK
+        if: matrix.variant == 'x86'
+        run: mv Foyer.apk Foyer-x86.apk
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.variant == 'x86'
+        with:
+          name: Foyer-x86-apk
+          path: Foyer-x86.apk
           if-no-files-found: error
 
       - name: Name the 32-bit APK

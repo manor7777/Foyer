@@ -352,6 +352,24 @@ impl Ctx {
         });
     }
 
+    /// The saved Seerr session, restored in place (a background check has no window to wait for).
+    #[cfg(target_os = "android")]
+    pub async fn sr_restore_now(&self) {
+        let (enabled, url, cookie) = {
+            let s = self.st.lock().unwrap();
+            (s.cfg.seerr_enabled, s.cfg.seerr_url.clone(), s.cfg.seerr_cookie.clone())
+        };
+        if !enabled || url.is_empty() || cookie.is_empty() {
+            return;
+        }
+        let client = Seerr::new(&url).with_cookie(cookie);
+        if let Ok(user) = client.me().await {
+            let mut s = self.st.lock().unwrap();
+            s.sr.client = Some(client);
+            s.sr.user = Some(user);
+        }
+    }
+
     pub fn show_sr_connect(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
         let (url, emby) = {
@@ -1705,6 +1723,29 @@ fn save_seen(s: &Seen) {
 
 pub const NOTIFY_INTERVALS: [u64; 4] = [5, 10, 30, 60];
 
+/// Notifications still being put together, so a background check can wait for them.
+static PENDING_NOTES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(target_os = "android")]
+pub fn pending_notes() -> usize {
+    PENDING_NOTES.load(Ordering::SeqCst)
+}
+
+struct PendingNote;
+
+impl PendingNote {
+    fn new() -> Self {
+        PENDING_NOTES.fetch_add(1, Ordering::SeqCst);
+        PendingNote
+    }
+}
+
+impl Drop for PendingNote {
+    fn drop(&mut self) {
+        PENDING_NOTES.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// "S1 E1-E3, E5" style summary of newly arrived episodes.
 pub fn describe_eps(eps: &[&Item]) -> String {
     let mut by_season: std::collections::BTreeMap<i32, Vec<i32>> = std::collections::BTreeMap::new();
@@ -1775,7 +1816,10 @@ impl Ctx {
                     (s.cfg.seerr_enabled && s.cfg.notify_enabled, NOTIFY_INTERVALS[s.cfg.notify_interval.min(NOTIFY_INTERVALS.len() - 1)])
                 };
                 if on && ctx.sr_session().is_some() && ctx.session().is_some() {
-                    ctx.sr_check_available().await;
+                    {
+                        let _one = notes::CHECKING.lock().await;
+                        ctx.sr_check_available().await;
+                    }
                     tokio::time::sleep(Duration::from_secs(interval * 60)).await;
                 } else {
                     tokio::time::sleep(Duration::from_secs(30)).await;
@@ -1787,7 +1831,7 @@ impl Ctx {
     /// Compares what is in the library with what the user has already been told about.
     /// Seerr only announces whole movies / seasons; a new series can have one or two episodes
     /// ready long before that, so this watches the library directly, episode by episode.
-    async fn sr_check_available(&self) {
+    pub(crate) async fn sr_check_available(&self) {
         let Some((seerr, user)) = self.sr_session() else { return };
         let Some((client, uid)) = self.session() else { return };
         let (movies_on, eps_on, mode) = {
@@ -2158,7 +2202,9 @@ impl Ctx {
         // Look up the poster and whether it can be played, then show the picture and the system
         // notification (which needs the picture).
         let ctx = self.clone();
+        let pending = PendingNote::new();
         self.rt.spawn(async move {
+            let _pending = pending;
             let (image_url, play) = ctx.note_look_up(&target).await;
             let bytes = match (&image_url, ctx.session()) {
                 (Some(u), Some((client, _))) => cached_image(&client, u).await.ok(),

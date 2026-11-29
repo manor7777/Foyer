@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Teach cargo-apk's manifest writer the `supports_picture_in_picture` and `allow_backup` attributes.
+"""Teach cargo-apk's manifest writer `supports_picture_in_picture`, `allow_backup` and `service`.
 
 cargo-apk 0.10 cannot emit android:supportsPictureInPicture, which Android requires before an
 activity may enter picture-in-picture. Usage: patch-cargo-apk.py <ndk-build source dir> <cargo-apk source dir>
@@ -26,6 +26,31 @@ cleartext = '''    #[serde(rename(serialize = "android:usesCleartextTraffic"))]
 assert cleartext in s, "ndk-build Application changed"
 s = s.replace(cleartext, cleartext + '''    #[serde(rename(serialize = "android:allowBackup"))]
     pub allow_backup: Option<bool>,
+''', 1)
+m.write_text(s)
+
+# And services, for the job that checks for notifications while Foyer is closed.
+service_field = '''    #[serde(default)]
+    pub activity: Activity,
+}
+'''
+assert service_field in s, "ndk-build Application end changed"
+s = s.replace(service_field, '''    #[serde(default)]
+    pub activity: Activity,
+    #[serde(default)]
+    pub service: Vec<Service>,
+}
+
+/// Android service element.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub struct Service {
+    #[serde(rename(serialize = "android:name"))]
+    pub name: String,
+    #[serde(rename(serialize = "android:permission"))]
+    pub permission: Option<String>,
+    #[serde(rename(serialize = "android:exported"))]
+    pub exported: Option<bool>,
+}
 ''', 1)
 m.write_text(s)
 

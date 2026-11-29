@@ -2,12 +2,42 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
-## Foyer 0.29.17
+## Foyer 0.30.0
 
-**Android: pages show behind the bottom bar**
+**New: a Windows installer**
 
-- The flat strip under the floating bottom bar is gone: pages now run to the bottom of the screen and show around and behind the bar. Each page still scrolls far enough for its last item to clear the bar.
-- Windows and TV are unchanged (they use the side menu). No new permissions.
+- **`Foyer.msi`** installs Foyer for your account (no administrator prompt) with a Start menu shortcut. A first install shows one page: desktop shortcut, and start at sign-in. If you already use `Foyer.exe`, that page is skipped: your settings and choices are kept, and nothing new is switched on. `Foyer.exe` is still published, and both keep updating themselves.
+
+**New: alerts while Foyer is closed**
+
+- **Android** checks for new episodes, requests and issues in the background, every 15 to 60 minutes (later when the device is saving power). Switch it off under Settings > Alerts. After restarting the device, open Foyer once.
+- **Windows** can start with you, in the notification area: Settings > Alerts > *Start Foyer when I sign in*.
+
+**New: Live TV recording** (Emby and Jellyfin, if your account may manage recordings)
+
+- Choose a programme in the guide to watch the channel, record it or its series, or stop and cancel. Scheduled programmes carry a red dot.
+- A new **Recordings** page lists what is recording, scheduled, set to record as a series, and recorded, with Play, Stop, Cancel and Delete.
+
+**New: sign in with Emby Connect**
+
+- Pick **Emby Connect** on the sign-in page, sign in with your Connect email or user name, and choose one of your servers.
+
+**New: game controllers, TV remotes and refresh rate**
+
+- **Controllers** work on Windows (Xbox-style) and Android: D-pad or left stick to move, **A** select, **B** back. During playback: **Start** pause, **LB** / **RB** skip back / forward, **X** subtitles, **Y** audio (the last four on Windows; on Android, left / right skip).
+- **HDMI-CEC on Windows**, through a Pulse-Eight USB-CEC adapter and its software (Settings > Advanced). Android TV already passes its remote to Foyer.
+- **Match the screen's refresh rate** (Settings > Playback, off by default): on Windows while a video plays full screen, on Android where the screen offers a suitable rate.
+
+**New: x86 Android**
+
+- **`Foyer-x86.apk`** for Chromebooks and emulators (x86_64). Phones, tablets and TVs keep using `Foyer.apk`.
+- Mouse-wheel and trackpad scrolling no longer crashes the app on Android.
+
+**Android**
+
+- The flat strip under the floating bottom bar is gone: pages show behind and below the bar, and still scroll clear of it.
+
+**New on Android: a background service** (it only runs Foyer's alert check). No new permissions.
 
 ## Foyer 0.29.16
 

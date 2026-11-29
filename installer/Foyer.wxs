@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Foyer.msi: a per-user install (no administrator prompt) into %LOCALAPPDATA%\Programs\Foyer, so
+  Foyer's own updater can keep replacing Foyer.exe afterwards.
+
+  A first install shows one page of options. Anyone who already has Foyer settings (a portable
+  Foyer.exe or an earlier install) doesn't see it: their choices are kept as they are.
+
+  Unattended: msiexec /i Foyer.msi /qn [DESKTOPSHORTCUT=1] [STARTATSIGNIN=1]
+
+  Built by .github/workflows/release.yml with WiX 5:
+    wix build installer/Foyer.wxs -arch x64 -d Version=1.2.3 -d Exe=path\to\foyer.exe -d Icon=crates\app\assets\app.ico
+      -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -o Foyer.msi
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Package Name="Foyer" Manufacturer="Foyer" Version="$(var.Version)" Scope="perUser"
+           UpgradeCode="6B0E2F0C-4C3B-4E55-9D0B-6C2C7B7E8A41">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Foyer is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="Foyer.ico" SourceFile="$(var.Icon)" />
+    <Property Id="ARPPRODUCTICON" Value="Foyer.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/manor7777/Foyer" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <!-- What this person already has. -->
+    <Property Id="EXISTINGSETTINGS" Secure="yes">
+      <DirectorySearch Id="SettingsFolder" Path="[AppDataFolder]Foyer" Depth="0">
+        <FileSearch Id="SettingsFile" Name="config.json" />
+      </DirectorySearch>
+    </Property>
+    <Property Id="SIGNINVALUE" Secure="yes">
+      <RegistrySearch Id="SignInSearch" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="Foyer" Type="raw" />
+    </Property>
+    <Property Id="SAVEDDESKTOP" Secure="yes">
+      <RegistrySearch Id="DesktopSearch" Root="HKCU" Key="Software\Foyer\Installer" Name="DesktopShortcut" Type="raw" />
+    </Property>
+
+    <!-- The options, worked out once (in the window's pass when there is one, so what is ticked there
+         isn't overwritten when the installation itself starts). -->
+    <Property Id="DESKTOPSHORTCUT" Secure="yes" />
+    <Property Id="STARTATSIGNIN" Secure="yes" />
+    <Property Id="DEFAULTSDONE" Secure="yes" />
+    <SetProperty Action="DefaultDesktop" Id="DESKTOPSHORTCUT" Value="1" After="AppSearch" Sequence="both"
+                 Condition="NOT DEFAULTSDONE AND (SAVEDDESKTOP OR NOT EXISTINGSETTINGS)" />
+    <SetProperty Action="DefaultSignIn" Id="STARTATSIGNIN" Value="1" After="DefaultDesktop" Sequence="both"
+                 Condition="NOT DEFAULTSDONE AND SIGNINVALUE" />
+    <SetProperty Action="DefaultsDone" Id="DEFAULTSDONE" Value="1" After="DefaultSignIn" Sequence="both" Condition="NOT DEFAULTSDONE" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Foyer" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="DesktopFolder" />
+
+    <Feature Id="Main">
+      <Component Id="Program" Directory="INSTALLFOLDER" Guid="1B6B5D0A-7C5F-4C2E-8B0F-2F5B8B6F9C11">
+        <File Id="FoyerExe" Source="$(var.Exe)" Name="Foyer.exe" />
+        <RegistryValue Root="HKCU" Key="Software\Foyer\Installer" Name="Folder" Value="[INSTALLFOLDER]" Type="string" KeyPath="yes" />
+        <!-- left beside the program by Foyer's updater -->
+        <RemoveFile Id="OldCopies" Name="Foyer.exe.old*" On="uninstall" />
+        <RemoveFile Id="NewCopy" Name="Foyer.exe.new" On="uninstall" />
+        <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+        <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
+      </Component>
+      <Component Id="StartMenu" Directory="ProgramMenuFolder" Guid="3E2E5C44-0B8B-4B0E-9C6E-0A6B5A0B4D22">
+        <Shortcut Id="StartMenuShortcut" Name="Foyer" Target="[INSTALLFOLDER]Foyer.exe" WorkingDirectory="INSTALLFOLDER" Icon="Foyer.ico">
+          <ShortcutProperty Key="System.AppUserModel.ID" Value="Foyer.Foyer" />
+        </Shortcut>
+        <RegistryValue Root="HKCU" Key="Software\Foyer\Installer" Name="StartMenu" Value="1" Type="integer" KeyPath="yes" />
+      </Component>
+      <Component Id="Desktop" Directory="DesktopFolder" Guid="9A4C1F5B-2D1E-4E39-A1C7-5B7E3D2C6F33" Condition="DESKTOPSHORTCUT">
+        <Shortcut Id="DesktopShortcutFile" Name="Foyer" Target="[INSTALLFOLDER]Foyer.exe" WorkingDirectory="INSTALLFOLDER" Icon="Foyer.ico" />
+        <RegistryValue Root="HKCU" Key="Software\Foyer\Installer" Name="DesktopShortcut" Value="1" Type="integer" KeyPath="yes" />
+      </Component>
+      <!-- The same value Foyer's "Start Foyer when I sign in" switch writes. -->
+      <Component Id="SignIn" Directory="INSTALLFOLDER" Guid="C7D2A9E8-5F34-4A1B-B6D9-8E1F0C3A7B44" Condition="STARTATSIGNIN">
+        <RegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="Foyer"
+                       Value="&quot;[INSTALLFOLDER]Foyer.exe&quot; --startup" Type="string" KeyPath="yes" />
+      </Component>
+    </Feature>
+
+    <!-- A running Foyer (it may be sitting in the tray) would keep the file in use. -->
+    <util:CloseApplication Id="CloseFoyer" Target="Foyer.exe" TerminateProcess="0" RebootPrompt="no" />
+
+    <!-- Uninstalling also removes a sign-in entry Foyer itself added. -->
+    <SetProperty Action="SetRemoveSignIn" Id="RemoveSignIn" Before="RemoveSignIn" Sequence="execute"
+                 Value="&quot;[System64Folder]reg.exe&quot; delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v Foyer /f"
+                 Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    <CustomAction Id="RemoveSignIn" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="LaunchFoyer" FileRef="FoyerExe" ExeCommand="" Return="asyncNoWait" />
+    <InstallExecuteSequence>
+      <Custom Action="RemoveSignIn" After="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Start Foyer" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+
+    <UI Id="FoyerUI">
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+
+      <Dialog Id="OptionsDlg" Width="370" Height="270" Title="[ProductName] Setup">
+        <Control Id="Heading" Type="Text" X="20" Y="15" Width="330" Height="16" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Bigger}Options" />
+        <Control Id="Intro" Type="Text" X="20" Y="40" Width="330" Height="30" NoPrefix="yes" Text="You can change both later. Signing in to your media server happens in Foyer." />
+        <Control Id="DesktopBox" Type="CheckBox" X="20" Y="82" Width="330" Height="18" Property="DESKTOPSHORTCUT" CheckBoxValue="1" Text="Add a shortcut to the desktop" />
+        <Control Id="SignInBox" Type="CheckBox" X="20" Y="108" Width="330" Height="18" Property="STARTATSIGNIN" CheckBoxValue="1" Text="Start Foyer when I sign in to Windows" />
+        <Control Id="SignInNote" Type="Text" X="33" Y="128" Width="317" Height="28" NoPrefix="yes" Text="It starts in the notification area, so alerts about new episodes and requests arrive without opening it." />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="&amp;Back">
+          <Publish Event="NewDialog" Value="WelcomeDlg" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="&amp;Next">
+          <Publish Event="NewDialog" Value="VerifyReadyDlg" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="Cancel">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <DialogRef Id="CancelDlg" />
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="ExitDialog" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MaintenanceTypeDlg" />
+      <DialogRef Id="MaintenanceWelcomeDlg" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+      <DialogRef Id="VerifyReadyDlg" />
+      <DialogRef Id="WelcomeDlg" />
+
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="OptionsDlg" Condition="NOT Installed AND NOT EXISTINGSETTINGS" />
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Condition="NOT Installed AND EXISTINGSETTINGS" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="OptionsDlg" Order="1" Condition="NOT Installed AND NOT EXISTINGSETTINGS" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="2" Condition="NOT Installed AND EXISTINGSETTINGS" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="3" Condition="Installed" />
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchFoyer" Order="1"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+    </UI>
+    <UIRef Id="WixUI_Common" />
+  </Package>
+</Wix>

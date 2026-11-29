@@ -15,7 +15,7 @@ Rules:
 
 ## Android
 
-Foyer ships for Windows (`Foyer.exe`) and Android phones, tablets and TV (`Foyer.apk`, one universal APK) from this one codebase, and every release publishes both. **Android is not a side project: it is a first-class target of `main`.**
+Foyer ships for Windows (`Foyer.exe` and the `Foyer.msi` installer) and Android: phones, tablets and TV (`Foyer.apk`, both ARM kinds) plus Chromebooks and emulators (`Foyer-x86.apk`), all from this one codebase, and every release publishes all of them. **Android is not a side project: it is a first-class target of `main`.**
 
 ### Every feature works on both, and lands on `main`
 
@@ -34,6 +34,10 @@ Foyer ships for Windows (`Foyer.exe`) and Android phones, tablets and TV (`Foyer
 - Disk in cloud sessions is limited: build with `CARGO_INCREMENTAL=0` and delete `target/debug/incremental` if the disk fills.
 
 - The Android media-session helper (`crates/app/android/java`) is compiled to `crates/app/android/mediacb.dex` by `.github/scripts/build-mediacb.sh` (needs a JDK and the Android SDK); the Android build embeds it. The APK is built with a patched cargo-apk (`.github/scripts/patch-cargo-apk.py`) so the manifest can declare picture-in-picture and `allowBackup=false`.
+- Keep the asset name `Foyer.apk`: installed copies only look for that name when checking for updates (the x86 build looks for `Foyer-x86.apk`).
+- Android alerts while closed come from `NotifyJob.java` (a JobScheduler service declared through the patched cargo-apk) calling into Rust (`background_check` in `lib.rs`). It adds no permission; do not add `RECEIVE_BOOT_COMPLETED` or similar without saying so (Play Protect).
+- Controller sticks and the mouse wheel on Android need the patched `vendor/i-slint-backend-android-activity` (see its `FOYER_PATCH.md`).
+- The installer is `installer/Foyer.wxs` (WiX 5, per-user so self-update works); CI installs and uninstalls it with `.github/scripts/test-msi.ps1`.
 - The Windows video engine is pinned (tag, file name and SHA-256 in `crates/app/src/engine.rs`). To move to a newer one, change those and attach the same archive to a new `engine-YYYYMMDD` **pre-release** here (never a normal release: the app updater reads the latest one).
 
 ### Google Play Protect: no install permission, updates download in the browser
