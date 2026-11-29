@@ -137,12 +137,13 @@ pub struct Config {
     #[serde(default = "yes")]
     pub notify_movies: bool,
     #[serde(default = "yes")]
-    pub notify_episodes: bool,
-    #[serde(default = "yes")]
     pub notify_windows: bool,
-    /// Requested series: 0 = when the first episodes arrive, 1 = only when a whole season is ready.
-    #[serde(default)]
-    pub notify_mode: usize,
+    /// What a requested series alerts about unless it has its own setting (movies: `notify_movies`).
+    pub request_alert: crate::alerts::Alert,
+    /// Other people's requests are listed and alerted like your own.
+    pub notify_others: bool,
+    /// Titles given their own setting on the Manage alerts page.
+    pub title_rules: Vec<crate::alerts::TitleRule>,
     /// Index into seerr::NOTIFY_INTERVALS (minutes).
     #[serde(default = "default_notify_interval")]
     pub notify_interval: usize,
@@ -288,9 +289,10 @@ impl Default for Config {
             row_order: Vec::new(),
             notify_enabled: true,
             notify_movies: true,
-            notify_episodes: true,
             notify_windows: true,
-            notify_mode: 0,
+            request_alert: Default::default(),
+            notify_others: false,
+            title_rules: Vec::new(),
             notify_interval: default_notify_interval(),
             notify_issues: true,
             notify_my_issues: true,
@@ -425,6 +427,18 @@ pub fn home_order(cfg: &Config) -> Vec<String> {
     out
 }
 
+
+impl Config {
+    /// The setting a requested title has until it is given its own.
+    pub fn request_default(&self, tv: bool) -> crate::alerts::Alert {
+        use crate::alerts::Alert;
+        match tv {
+            true => self.request_alert,
+            false if self.notify_movies => Alert::Once,
+            false => Alert::Never,
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {

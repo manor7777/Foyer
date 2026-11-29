@@ -811,6 +811,39 @@ export struct HideRow {
     cw: bool,
 }
 
+/// One title on the Manage alerts page, with the choices that work for it.
+export struct AlertRow {
+    key: string,
+    name: string,
+    detail: string,
+    choices: [string],
+    choice: int,
+    picked: bool,
+}
+
+export global AlertsUi {
+    in property <[AlertRow]> rows;
+    /// Titles left off the list because it is long.
+    in property <int> hidden;
+    in property <int> picked;
+    in property <int> filter;
+    in-out property <string> query;
+    in-out property <bool> selecting;
+    in-out property <int> series-default;
+    in-out property <bool> others;
+    in property <bool> can-others;
+    in-out property <int> bulk: 3;
+    callback search(string);
+    callback choose(string, int);
+    callback pick(string, bool);
+    callback pick-all(bool);
+    callback apply(int);
+    callback set-filter-tab(int);
+    callback set-default(int);
+    callback include-others(bool);
+    callback mute-requests();
+}
+
 export struct InfoRow {
     head: bool,
     label: string,
@@ -2666,10 +2699,8 @@ export component AppWindow inherits Window {
     in property <[NoteRow]> notes;
     in property <int> unread-count: 0;
     callback open-notifications();
-    callback open-alert-settings();
+    callback open-manage-alerts();
     callback note-delete(string);
-    in property <[HideRow]> followed-rows;
-    callback unfollow(string);
     callback note-click(string, string);
     callback note-mark-read(string);
     callback notes-mark-all-read();
@@ -2835,9 +2866,7 @@ export component AppWindow inherits Window {
     // ---- notifications, home rows, debug logging
     in-out property <bool> notify-enabled: true;
     in-out property <bool> notify-movies: true;
-    in-out property <bool> notify-episodes: true;
     in-out property <bool> notify-windows: true;
-    in-out property <int> notify-mode: 0;
     in-out property <int> notify-interval: 1;
     in-out property <[HomeRowCfg]> home-rows;
     callback move-home-row(string, int);
@@ -2856,9 +2885,7 @@ export component AppWindow inherits Window {
     in property <string> note-item;
     callback set-notify-enabled(bool);
     callback set-notify-movies(bool);
-    callback set-notify-episodes(bool);
     callback set-notify-windows(bool);
-    callback set-notify-mode(int);
     callback set-notify-interval(int);
     callback set-home-row(string, bool);
     callback set-debug-logging(bool);
@@ -3696,7 +3723,7 @@ export component AppWindow inherits Window {
                         if !root.narrow: PillButton {
                             text: "Manage alerts";
                             icon: @image-url("icons/settings.svg");
-                            clicked => { root.open-alert-settings(); }
+                            clicked => { root.open-manage-alerts(); }
                         }
                         if !root.narrow && root.unread-count > 0: PillButton {
                             text: "Mark all read";
@@ -3715,7 +3742,7 @@ export component AppWindow inherits Window {
                         PillButton {
                             text: "Manage alerts";
                             icon: @image-url("icons/settings.svg");
-                            clicked => { root.open-alert-settings(); }
+                            clicked => { root.open-manage-alerts(); }
                         }
                     }
                     if root.narrow && root.notes.length > 0: HorizontalLayout {
@@ -3816,6 +3843,188 @@ export component AppWindow inherits Window {
                             size: 32px;
                             tint: Palette.foreground;
                             clicked => { root.note-mark-read(n.id); }
+                        }
+                    }
+                }
+            }
+
+            // ---- manage alerts ----
+            if page == "manage-alerts": ScrollView {
+                content-y <=> PageScroll.y;
+                changed content-height => { PageScroll.range = self.content-height - self.height; }
+                content-width: self.visible-width;
+                mouse-drag-pan-enabled: true;
+                VerticalLayout {
+                    alignment: start;
+                    padding: 24px;
+                    padding-bottom: 24px + root.under-bar;
+                    spacing: 10px;
+                    Heading { text: "Manage alerts"; }
+                    SettingGroup {
+                        label: "What alerts you";
+                        SettingRow {
+                            title: "Show alerts";
+                            description: "Master switch for every alert.";
+                            ToggleSwitch {
+                                checked <=> root.notify-enabled;
+                                toggled(c) => { root.set-notify-enabled(c); }
+                            }
+                        }
+                        if root.seerr-on: SettingRow {
+                            title: "Requested series alert me";
+                            description: "Applies to every requested series you haven't set below.";
+                            Dropdown {
+                                width: 220px;
+                                model: ["Never", "Once, when it starts", "When a season is complete"];
+                                current-index <=> AlertsUi.series-default;
+                                selected => { AlertsUi.set-default(self.current-index); }
+                            }
+                        }
+                        if root.seerr-on: SettingRow {
+                            title: "Requested movies";
+                            description: "When a requested movie is available.";
+                            ToggleSwitch {
+                                checked <=> root.notify-movies;
+                                toggled(c) => { root.set-notify-movies(c); AlertsUi.set-filter-tab(AlertsUi.filter); }
+                            }
+                        }
+                        if root.seerr-on && AlertsUi.can-others: SettingRow {
+                            title: "Include others' requests";
+                            description: "List and alert for what other people request too, with the same settings.";
+                            ToggleSwitch {
+                                checked <=> AlertsUi.others;
+                                toggled(c) => { AlertsUi.include-others(c); }
+                            }
+                        }
+                        SettingRow {
+                            title: "Anything new on the server";
+                            description: "Every new movie and episode, requested or not, except titles you have set below.";
+                            divider: false;
+                            ToggleSwitch {
+                                checked <=> root.notify-anything;
+                                toggled(c) => { root.set-notify-anything(c); }
+                            }
+                        }
+                    }
+                    SectionLabel { text: "Titles"; }
+                    LineEdit {
+                        placeholder-text: "Search for a series or movie";
+                        text <=> AlertsUi.query;
+                        edited => { AlertsUi.search(AlertsUi.query); }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        for name[i] in ["All", "Following", "Requested", "Muted"]: SettingsTab {
+                            label: name;
+                            selected: AlertsUi.filter == i;
+                            clicked => { AlertsUi.set-filter-tab(i); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        PillButton {
+                            text: AlertsUi.selecting ? "Done" : "Select several";
+                            clicked => {
+                                AlertsUi.selecting = !AlertsUi.selecting;
+                                AlertsUi.pick-all(false);
+                            }
+                        }
+                        if AlertsUi.selecting: PillButton {
+                            text: "Select all";
+                            clicked => { AlertsUi.pick-all(true); }
+                        }
+                    }
+                    if AlertsUi.selecting: SettingCard {
+                        SettingRow {
+                            title: AlertsUi.picked + " selected";
+                            description: "Set them all to:";
+                            divider: false;
+                            Dropdown {
+                                width: 190px;
+                                model: ["Every episode", "Once, when it starts", "Season complete", "Never", "The default"];
+                                current-index <=> AlertsUi.bulk;
+                            }
+                            PillButton {
+                                text: "Apply";
+                                primary: true;
+                                enabled: AlertsUi.picked > 0;
+                                clicked => { AlertsUi.apply(AlertsUi.bulk); }
+                            }
+                        }
+                    }
+                    if AlertsUi.rows.length == 0 && !root.busy: Text {
+                        text: "Nothing here. Search above to follow or mute a series or movie.";
+                        color: Palette.foreground;
+                        opacity: 0.6;
+                        wrap: word-wrap;
+                    }
+                    if AlertsUi.rows.length > 0: SettingCard {
+                        for r[i] in AlertsUi.rows: SettingRow {
+                            title: r.name;
+                            description: r.detail;
+                            divider: i < AlertsUi.rows.length - 1;
+                            if !AlertsUi.selecting: Dropdown {
+                                width: 190px;
+                                model: r.choices;
+                                current-index: r.choice;
+                                selected => { AlertsUi.choose(r.key, self.current-index); }
+                            }
+                            if AlertsUi.selecting: ToggleSwitch {
+                                checked: r.picked;
+                                toggled(c) => { AlertsUi.pick(r.key, c); }
+                            }
+                        }
+                    }
+                    if AlertsUi.hidden > 0: Text {
+                        text: AlertsUi.hidden + " more: search to find them.";
+                        color: Palette.foreground;
+                        opacity: 0.6;
+                    }
+                    SectionLabel { text: "Other alerts"; }
+                    SettingCard {
+                        if root.seerr-on: SettingRow {
+                            title: "Issues reported";
+                            description: "If you manage issues: when someone reports a problem.";
+                            ToggleSwitch {
+                                checked <=> root.notify-issues;
+                                toggled(c) => { root.set-notify-issues(c); }
+                            }
+                        }
+                        if root.seerr-on: SettingRow {
+                            title: "Replies on my issues";
+                            description: "When an issue you reported is resolved or gets a reply.";
+                            ToggleSwitch {
+                                checked <=> root.notify-my-issues;
+                                toggled(c) => { root.set-notify-my-issues(c); }
+                            }
+                        }
+                        SettingRow {
+                            title: "Foyer updates";
+                            description: "Check for a new version of Foyer on start, and say when there is one.";
+                            divider: false;
+                            ToggleSwitch {
+                                checked <=> root.update-check-on;
+                                toggled(c) => { root.set-update-check-on(c); }
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        if root.seerr-on: PillButton {
+                            text: "Mute all requests";
+                            clicked => { AlertsUi.mute-requests(); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        if root.notes.length > 0: PillButton {
+                            text: "Clear alert history";
+                            icon: @image-url("icons/delete.svg");
+                            clicked => { root.notes-clear(); }
                         }
                     }
                 }
@@ -4743,38 +4952,31 @@ export component AppWindow inherits Window {
                         }
                     }
                     if SettingsUi.shows(4): SettingGroup {
-                        label: "Followed series";
-                        if root.followed-rows.length == 0: SettingRow {
-                            title: "Not following any series";
-                            description: "Tap the bell on a series to be told when new episodes arrive. They will be listed here.";
-                            divider: false;
-                        }
-                        for f[i] in root.followed-rows: SettingRow {
-                            title: f.name;
-                            description: "Alerts for new episodes";
-                            divider: i < root.followed-rows.length - 1;
-                            Button {
-                                text: "Stop alerts";
-                                clicked => { root.unfollow(f.id); }
-                            }
-                        }
-                    }
-                    if SettingsUi.shows(4): SettingGroup {
                         label: "Alerts";
                         SettingRow {
                             title: "Show alerts";
-                            description: "Master switch for every alert below, including new episodes of series you follow.";
+                            description: "Master switch for every alert, including new episodes of series you follow.";
                             ToggleSwitch {
                                 checked <=> root.notify-enabled;
                                 toggled(c) => { root.set-notify-enabled(c); }
                             }
                         }
                         SettingRow {
-                            title: "Anything new on the server";
-                            description: "Also alert for every new movie and episode, followed or not.";
-                            ToggleSwitch {
-                                checked <=> root.notify-anything;
-                                toggled(c) => { root.set-notify-anything(c); }
+                            title: "What alerts you";
+                            description: "Followed series, requested series and movies, issues, replies and anything new on the server.";
+                            Button {
+                                text: "Manage alerts";
+                                clicked => { root.open-manage-alerts(); }
+                            }
+                        }
+                        SettingRow {
+                            title: "Check requests every";
+                            description: "How often requests and issues are looked at.";
+                            Dropdown {
+                                width: 260px;
+                                model: ["5 minutes", "10 minutes", "30 minutes", "1 hour"];
+                                current-index <=> root.notify-interval;
+                                selected => { root.set-notify-interval(self.current-index); }
                             }
                         }
                         SettingRow {
@@ -4801,60 +5003,6 @@ export component AppWindow inherits Window {
                             ToggleSwitch {
                                 checked <=> root.start-at-login;
                                 toggled(c) => { root.set-start-at-login(c); }
-                            }
-                        }
-                    }
-                    if SettingsUi.shows(4) && root.seerr-on: SettingGroup {
-                        label: "Requests and issues";
-                        SettingRow {
-                            title: "Movies";
-                            description: "When a requested movie is available.";
-                            ToggleSwitch {
-                                checked <=> root.notify-movies;
-                                toggled(c) => { root.set-notify-movies(c); }
-                            }
-                        }
-                        SettingRow {
-                            title: "Requested series";
-                            description: "When a series you requested starts to arrive. For every episode after that, follow the series.";
-                            ToggleSwitch {
-                                checked <=> root.notify-episodes;
-                                toggled(c) => { root.set-notify-episodes(c); }
-                            }
-                        }
-                        SettingRow {
-                            title: "Alert me";
-                            description: "When to tell you about a requested series.";
-                            Dropdown {
-                                width: 260px;
-                                model: ["When the first episodes arrive", "Only when a season is complete"];
-                                current-index <=> root.notify-mode;
-                                selected => { root.set-notify-mode(self.current-index); }
-                            }
-                        }
-                        SettingRow {
-                            title: "Check every";
-                            Dropdown {
-                                width: 260px;
-                                model: ["5 minutes", "10 minutes", "30 minutes", "1 hour"];
-                                current-index <=> root.notify-interval;
-                                selected => { root.set-notify-interval(self.current-index); }
-                            }
-                        }
-                        SettingRow {
-                            title: "Issues reported";
-                            description: "If you manage issues: when someone reports a problem.";
-                            ToggleSwitch {
-                                checked <=> root.notify-issues;
-                                toggled(c) => { root.set-notify-issues(c); }
-                            }
-                        }
-                        SettingRow {
-                            title: "Replies on my issues";
-                            description: "When an issue you reported is resolved or gets a reply.";
-                            ToggleSwitch {
-                                checked <=> root.notify-my-issues;
-                                toggled(c) => { root.set-notify-my-issues(c); }
                             }
                         }
                     }
@@ -6860,7 +7008,7 @@ export component AppWindow inherits Window {
                     label: "Alerts";
                     icon: @image-url("icons/bell.svg");
                     badge: root.unread-count;
-                    selected: root.page == "notifications";
+                    selected: root.page == "notifications" || root.page == "manage-alerts";
                     clicked => {
                         root.nav-open = false;
                         root.open-notifications();
@@ -6919,7 +7067,7 @@ export component AppWindow inherits Window {
                         { label: "Alerts", icon: @image-url("icons/bell.svg"), badge: root.unread-count },
                     ];
                     selected: root.page == "home" ? 0 : root.page == "search" ? 1
-                        : (root.page == "grid" && root.fav-tabs.length > 0) ? 2 : root.page == "notifications" ? 3 : -1;
+                        : (root.page == "grid" && root.fav-tabs.length > 0) ? 2 : (root.page == "notifications" || root.page == "manage-alerts") ? 3 : -1;
                     activate(i) => {
                         root.nav-open = false;
                         if i == 0 { root.go-home(); }
