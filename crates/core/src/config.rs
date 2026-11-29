@@ -185,6 +185,13 @@ pub struct Config {
     pub watchlist_autoremove: bool,
     /// Last Emby server version we announced an update for.
     pub server_update_seen: String,
+    /// Switch the screen to a refresh rate that suits the video while it plays full screen.
+    pub match_refresh: bool,
+    /// Windows: take remote presses from a Pulse-Eight USB-CEC adapter.
+    pub cec: bool,
+    /// Android: keep checking for notifications while Foyer is closed.
+    #[serde(default = "yes")]
+    pub background_notify: bool,
     /// Titles hidden from every list.
     pub hidden_items: Vec<Hide>,
     /// Movies, series and seasons removed from Continue Watching / Next Up.
@@ -295,6 +302,9 @@ impl Default for Config {
             desc_icon: false,
             watchlist_autoremove: false,
             server_update_seen: String::new(),
+            match_refresh: false,
+            cec: false,
+            background_notify: true,
             hidden_items: Vec::new(),
             cw_hidden: Vec::new(),
         }

@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::runtime::Handle;
 use tokio::sync::Semaphore;
+use foyer_core::remote::Action;
 
 slint::include_modules!();
 
@@ -84,6 +85,7 @@ mod hide;
 mod cardmenu;
 mod cast;
 mod downloads;
+mod dvr;
 mod tvnav;
 mod sysmedia;
 #[cfg(windows)]
@@ -277,6 +279,9 @@ const PX_PER_MIN: f32 = 6.0;
 
 struct ProgData {
     id: String,
+    channel: String,
+    timer: String,
+    series_timer: String,
     title: String,
     sub: String,
     x: f32,
@@ -577,6 +582,7 @@ enum Page {
     SeerrUser { id: i64 },
     Notifications,
     Downloads,
+    Recordings,
 }
 
 struct State {
@@ -600,6 +606,8 @@ struct State {
     remote: Option<tokio::task::JoinHandle<()>>,
     /// Plex sign-in waiting for a server choice: the plex.tv client, the user and the choices.
     plex_pending: Option<(Client, User, Vec<emby_api::PlexServer>)>,
+    /// Emby Connect sign-in waiting for a server choice.
+    connect_pending: Option<emby_api::ConnectAccount>,
     last_move: Instant,
     last_click: Option<Instant>,
     click_gen: u64,
@@ -657,9 +665,57 @@ struct Ctx {
     now: Arc<Mutex<NowPlaying>>,
     bandwidth: Arc<Mutex<Option<(Instant, f64)>>>,
     restart: Arc<Mutex<Option<f64>>>,
+    /// No window: a background notification check in a process Android started for it.
+    headless: bool,
 }
 
 impl Ctx {
+    fn new(ui: Weak<AppWindow>, rt: Handle, surface: player::Surface, cfg: Config, headless: bool) -> Ctx {
+        Ctx {
+            ui,
+            rt,
+            st: Arc::new(Mutex::new(State {
+                client: None,
+                user: None,
+                cfg,
+                nav: Vec::new(),
+                nav_scroll: Vec::new(),
+                restore_scroll: None,
+                playing: false,
+                block_back_until: Instant::now(),
+                series_id: None,
+                season_ids: Vec::new(),
+                hide_target: None,
+                audio_streams: Vec::new(),
+                sub_streams: Vec::new(),
+                player_tx: None,
+                remote: None,
+                plex_pending: None,
+                connect_pending: None,
+                last_move: Instant::now(),
+                last_click: None,
+                click_gen: 0,
+                pip_saved: None,
+                pip_dir: None,
+                pip_width: None,
+                lib: LibView::default(),
+                sr: SeerrState::default(),
+                notes: notes::load_notes(),
+                fav_items: Vec::new(),
+                fav_sub: 0,
+                fav_query: String::new(),
+            })),
+            gen: Arc::new(AtomicU64::new(0)),
+            detect_gen: Arc::new(AtomicU64::new(0)),
+            sem: Arc::new(Semaphore::new(6)),
+            surface,
+            now: Arc::new(Mutex::new(NowPlaying::default())),
+            bandwidth: Arc::new(Mutex::new(None)),
+            restart: Arc::new(Mutex::new(None)),
+            headless,
+        }
+    }
+
     fn session(&self) -> Option<(Client, String)> {
         let s = self.st.lock().unwrap();
         Some((s.client.clone()?, s.user.as_ref()?.id.clone()))
@@ -964,6 +1020,7 @@ impl Ctx {
             Page::Genre { name, kind } => self.show_genre(name, kind),
             Page::Search(t) => self.show_search(t),
             Page::LiveTv => self.show_guide(),
+            Page::Recordings => self.show_recordings(),
             Page::Server => self.load_server(true),
             Page::Settings => self.show_settings(),
             Page::SeerrConnect => self.show_sr_connect(),
@@ -1299,8 +1356,11 @@ impl Ctx {
                 if w < 4.0 {
                     continue;
                 }
-                by_channel.entry(cid).or_default().push(ProgData {
+                by_channel.entry(cid.clone()).or_default().push(ProgData {
                     id: p.id.clone(),
+                    channel: cid,
+                    timer: p.timer_id.clone().unwrap_or_default(),
+                    series_timer: p.series_timer_id.clone().unwrap_or_default(),
                     title: p.name.clone(),
                     sub: p.episode_title.clone().unwrap_or_else(|| format!("{} – {}", clock(st), clock(en))),
                     x,
@@ -1343,7 +1403,7 @@ impl Ctx {
                         progs: ModelRc::new(VecModel::from(
                             c.progs
                                 .into_iter()
-                                .map(|p| Prog { id: p.id.into(), title: p.title.into(), sub: p.sub.into(), x: p.x, w: p.w, now: p.now })
+                                .map(|p| Prog { id: p.id.into(), title: p.title.into(), sub: p.sub.into(), x: p.x, w: p.w, now: p.now, channel: p.channel.into(), timer: p.timer.into(), series_timer: p.series_timer.into() })
                                 .collect::<Vec<_>>(),
                         )),
                     })
@@ -1677,6 +1737,10 @@ impl Ctx {
         ui.set_material_index(s.cfg.material as i32);
         ui.set_nav_pinned(s.cfg.nav_pinned);
         ui.set_hover_backdrop(s.cfg.hover_backdrop);
+        ui.set_match_refresh(s.cfg.match_refresh);
+        ui.set_cec_on(s.cfg.cec);
+        ui.set_background_notify(s.cfg.background_notify);
+        ui.set_start_at_login(platform::start_at_login());
         let shown = |n: &str| !s.cfg.hidden_rows.iter().any(|h| h == n);
         let _ = shown;
         ui.set_home_rows(home_rows_model(&s.cfg));
@@ -1734,9 +1798,16 @@ impl Ctx {
 
     fn update_cfg(&self, f: impl FnOnce(&mut Config)) {
         let mut s = self.st.lock().unwrap();
+        // A background check changes the file as it is now, never a copy taken before the app saved.
+        if self.headless {
+            s.cfg = load_config();
+        }
         f(&mut s.cfg);
         save_config(&s.cfg);
         notes::sync_followed(&s.cfg.followed);
+        if !self.headless {
+            platform::schedule_background_checks(background_minutes(&s.cfg));
+        }
     }
 
     // ---- server administration
@@ -2376,8 +2447,10 @@ impl Ctx {
                 None => s.cfg.servers.push(entry),
             }
             save_config(&s.cfg);
+            ui.global::<DvrUi>().set_can_record(user.can_record() && client.kind() != emby_api::Kind::Plex);
             s.client = Some(client);
             s.user = Some(user.clone());
+            platform::schedule_background_checks(background_minutes(&s.cfg));
         }
         let _ = server;
         self.start_remote();
@@ -2392,7 +2465,68 @@ impl Ctx {
         self.go_home();
     }
 
+    /// Emby Connect: sign in to the emby.media account, then pick one of its servers.
+    fn connect_login(&self, user: String, pass: String) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        if user.trim().is_empty() || pass.is_empty() {
+            ui.set_login_error("Enter your Emby Connect email or user name and password.".into());
+            return;
+        }
+        ui.set_busy(true);
+        ui.set_login_error("".into());
+        let ctx = self.clone();
+        self.rt.spawn(async move {
+            let res = emby_api::connect_sign_in(user.trim(), &pass).await;
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = ctx.ui.upgrade() else { return };
+                ui.set_busy(false);
+                match res {
+                    Ok(a) if a.servers.is_empty() => ui.set_login_error("No servers are linked to that Emby Connect account.".into()),
+                    Ok(a) => {
+                        let names: Vec<SharedString> = a.servers.iter().map(|s| format!("{}{}", s.name, if s.user_type == "Guest" { "  (shared with you)" } else { "" }).into()).collect();
+                        let only = a.servers.len() == 1;
+                        ctx.st.lock().unwrap().connect_pending = Some(a);
+                        ui.set_plex_servers(ModelRc::new(VecModel::from(names)));
+                        ui.set_plex_picking(true);
+                        if only {
+                            ctx.pick_plex_server(0);
+                        }
+                    }
+                    Err(e) => ui.set_login_error(login_error(&e).into()),
+                }
+            });
+        });
+    }
+
+    fn connect_to_server(&self, account: String, server: emby_api::ConnectServer) {
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_busy(true);
+            ui.set_login_error("".into());
+        }
+        let device = self.st.lock().unwrap().cfg.device_id.clone();
+        let ctx = self.clone();
+        self.rt.spawn(async move {
+            let res = emby_api::connect_server(&account, &server, &device).await;
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = ctx.ui.upgrade() else { return };
+                ui.set_busy(false);
+                match res {
+                    Ok((client, user)) => {
+                        ui.set_plex_picking(false);
+                        ctx.st.lock().unwrap().connect_pending = None;
+                        ctx.after_login(&ui, client, user, "");
+                    }
+                    Err(e) => ui.set_login_error(login_error(&e).into()),
+                }
+            });
+        });
+    }
+
     fn login(&self, server: String, user: String, pass: String, kind: i32) {
+        // The fourth choice on the sign-in page, after Emby, Jellyfin and Plex.
+        if kind as usize == emby_api::Kind::ALL.len() {
+            return self.connect_login(user, pass);
+        }
         let kind = emby_api::Kind::ALL.get(kind as usize).copied().unwrap_or_default();
         let plex = kind == emby_api::Kind::Plex;
         if (!plex && server.trim().is_empty()) || user.trim().is_empty() {
@@ -2486,7 +2620,15 @@ impl Ctx {
         });
     }
 
+    /// A server picked from the list a Plex or Emby Connect sign-in showed.
     fn pick_plex_server(&self, i: i32) {
+        let connect = self.st.lock().unwrap().connect_pending.clone();
+        if let Some(a) = connect {
+            if let Some(srv) = a.servers.get(i as usize).cloned() {
+                self.connect_to_server(a.user_id, srv);
+            }
+            return;
+        }
         let pending = self.st.lock().unwrap().plex_pending.clone();
         if let Some((acct, user, servers)) = pending {
             if let Some(srv) = servers.get(i as usize).cloned() {
@@ -2496,7 +2638,11 @@ impl Ctx {
     }
 
     fn cancel_plex_pick(&self) {
-        self.st.lock().unwrap().plex_pending = None;
+        {
+            let mut s = self.st.lock().unwrap();
+            s.plex_pending = None;
+            s.connect_pending = None;
+        }
         if let Some(ui) = self.ui.upgrade() {
             ui.set_plex_picking(false);
             ui.set_login_error("".into());
@@ -2517,7 +2663,7 @@ impl Ctx {
         }
         let ctx = self.clone();
         self.rt.spawn(async move {
-            let client = Client::new(&cfg.server, cfg.device_id.clone()).with_kind(cfg.kind).with_token(cfg.token.clone());
+            let client = saved_client(&cfg);
             let res = client.validate(&cfg.user_id).await;
             let _ = slint::invoke_from_event_loop(move || {
                 let Some(ui) = ctx.ui.upgrade() else { return };
@@ -3248,6 +3394,7 @@ impl Ctx {
             let last_id = source.id().to_string();
             let ctx2 = ctx.clone();
             applog("play: play thread finished, handing back to the UI");
+            VIDEO_FPS.store(0, Ordering::Relaxed);
             let _ = slint::invoke_from_event_loop(move || {
                 applog("ui: leaving the player");
                 {
@@ -3911,6 +4058,7 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
             if let Some(d) = &t.diag {
                 applog(&format!("mpv {d}"));
             }
+            VIDEO_FPS.store(if t.fps > 0.0 { t.fps.to_bits() } else { 0 }, Ordering::Relaxed);
             env.push_state(&t);
             keep_display_on(!t.paused && !t.eof);
             if !is_live {
@@ -4006,6 +4154,140 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
         },
         player::Outcome::Failed(m) => PlayResult::Failed(m),
     }
+}
+
+/// The signed-in server as saved in the settings.
+fn saved_client(cfg: &Config) -> Client {
+    Client::new(&cfg.server, cfg.device_id.clone()).with_kind(cfg.kind).with_token(cfg.token.clone())
+}
+
+/// How often Android should check while Foyer is closed, in minutes (0: not at all).
+fn background_minutes(cfg: &Config) -> u64 {
+    let on = cfg.notify_enabled && cfg.background_notify && cfg.notify_windows && !cfg.token.is_empty();
+    if on {
+        seerr::NOTIFY_INTERVALS[cfg.notify_interval.min(seerr::NOTIFY_INTERVALS.len() - 1)].max(15)
+    } else {
+        0
+    }
+}
+
+// ---------------------------------------------------------------- game controllers, CEC remotes, refresh rate
+
+/// A press from a game controller or a CEC remote, delivered as the key it stands for.
+fn remote_action(ui: &AppWindow, action: Action) {
+    use slint::platform::{Key, WindowEvent};
+    ui.global::<DpadNav>().set_pad(true);
+    let playing = ui.get_full_player();
+    let command = match action {
+        Action::Rewind => Some("back10"),
+        Action::Forward => Some("fwd30"),
+        Action::Subtitles => Some("subs"),
+        Action::Audio => Some("audio"),
+        Action::PlayPause => Some("pause"),
+        _ => None,
+    };
+    if let Some(command) = command {
+        if playing {
+            ui.invoke_player_key(command.into());
+        }
+        return;
+    }
+    let w = ui.window();
+    // Nothing focused yet: the first press only shows where the focus is.
+    if !playing && action != Action::Back && !tvnav::has_focus(w) {
+        tvnav::focus_start(w, false);
+        return;
+    }
+    let key = match action {
+        Action::Up => Key::UpArrow,
+        Action::Down => Key::DownArrow,
+        Action::Left => Key::LeftArrow,
+        Action::Right => Key::RightArrow,
+        Action::Select => Key::Return,
+        _ => Key::Back,
+    };
+    let text: SharedString = key.into();
+    w.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+    w.dispatch_event(WindowEvent::KeyReleased { text });
+}
+
+/// A handler for the platform's controller and CEC threads.
+fn remote_handler(weak: Weak<AppWindow>) -> impl Fn(Action) + Send + 'static {
+    move |action| {
+        let weak = weak.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                remote_action(&ui, action);
+            }
+        });
+    }
+}
+
+/// Frames per second of what is playing, as f64 bits (0 when nothing is).
+static VIDEO_FPS: AtomicU64 = AtomicU64::new(0);
+
+impl Ctx {
+    /// Matches the screen's refresh rate to the video while it plays full screen, and puts it back after.
+    /// Called about once a second on the UI thread; it only acts when what is wanted changes.
+    fn refresh_tick(&self, ui: &AppWindow, applied: &std::cell::Cell<u64>) {
+        let on = self.st.lock().unwrap().cfg.match_refresh;
+        // On a desktop a windowed video shares the screen with everything else, so only full screen counts.
+        let full = ui.get_full_player() && !ui.get_pip() && (!cfg!(windows) || ui.window().is_fullscreen());
+        let want = if on && full { VIDEO_FPS.load(Ordering::Relaxed) } else { 0 };
+        if applied.replace(want) == want {
+            return;
+        }
+        let w = ui.window();
+        platform::set_display_mode(w, None);
+        if want == 0 {
+            return;
+        }
+        let fps = f64::from_bits(want);
+        if let Some((now, modes)) = platform::display_modes(w) {
+            let rates: Vec<f64> = modes.iter().map(|m| m.1).collect();
+            if let Some(i) = foyer_core::refresh::best_refresh(fps, now, &rates) {
+                applog(&format!("refresh rate: {now} Hz -> {} Hz for {fps:.3} fps", modes[i].1));
+                platform::set_display_mode(w, Some(modes[i].0));
+            }
+        }
+    }
+}
+
+/// The running app, so Android's background job uses it rather than a second copy of the settings.
+#[cfg(target_os = "android")]
+static LIVE: Mutex<Option<Ctx>> = Mutex::new(None);
+
+/// One round of notification checks for Android's scheduled job, with or without the app running.
+#[cfg(target_os = "android")]
+pub(crate) fn background_check() {
+    let live = LIVE.lock().unwrap().clone();
+    if let Some(ctx) = live {
+        ctx.rt.block_on(ctx.check_now());
+        return;
+    }
+    foyer_core::set_data_base(platform::data_base());
+    foyer_core::set_log(applog);
+    let cfg = load_config();
+    if background_minutes(&cfg) == 0 {
+        return;
+    }
+    DEBUG.store(cfg.debug_logging, Ordering::Relaxed);
+    let Ok(rt) = tokio::runtime::Runtime::new() else { return };
+    let ctx = Ctx::new(Weak::default(), rt.handle().clone(), player::Surface::new(|| {}), cfg.clone(), true);
+    rt.block_on(async {
+        let client = saved_client(&cfg);
+        let Ok(mut user) = client.validate(&cfg.user_id).await else { return };
+        if cfg.kind == emby_api::Kind::Plex {
+            user.name = cfg.user_name.clone();
+        }
+        {
+            let mut s = ctx.st.lock().unwrap();
+            s.client = Some(client);
+            s.user = Some(user);
+        }
+        ctx.sr_restore_now().await;
+        ctx.check_now().await;
+    });
 }
 
 // ---------------------------------------------------------------- main
@@ -4163,54 +4445,68 @@ pub fn run() -> Result<(), slint::PlatformError> {
             eprintln!("video unavailable: {e}");
         }
     }
-    let ctx = Ctx {
-        ui: ui.as_weak(),
-        rt: rt.handle().clone(),
-        st: Arc::new(Mutex::new(State {
-            client: None,
-            user: None,
-            cfg: {
-                let cfg = load_config();
-                *SUB_PREF.lock().unwrap() = cfg.sub_pref.clone();
-                cfg
-            },
-            nav: Vec::new(),
-            nav_scroll: Vec::new(),
-            restore_scroll: None,
-            playing: false,
-            block_back_until: Instant::now(),
-            series_id: None,
-            season_ids: Vec::new(),
-            hide_target: None,
-            audio_streams: Vec::new(),
-            sub_streams: Vec::new(),
-            player_tx: None,
-            remote: None,
-            plex_pending: None,
-            last_move: Instant::now(),
-            last_click: None,
-            click_gen: 0,
-            pip_saved: None,
-            pip_dir: None,
-            pip_width: None,
-            lib: LibView::default(),
-            sr: SeerrState::default(),
-            notes: notes::load_notes(),
-            fav_items: Vec::new(),
-            fav_sub: 0,
-            fav_query: String::new(),
-        })),
-        gen: Arc::new(AtomicU64::new(0)),
-        detect_gen: Arc::new(AtomicU64::new(0)),
-        sem: Arc::new(Semaphore::new(6)),
-        surface,
-        now: Arc::new(Mutex::new(NowPlaying::default())),
-        bandwidth: Arc::new(Mutex::new(None)),
-        restart: Arc::new(Mutex::new(None)),
-    };
+    let cfg = load_config();
+    *SUB_PREF.lock().unwrap() = cfg.sub_pref.clone();
+    let ctx = Ctx::new(ui.as_weak(), rt.handle().clone(), surface, cfg, false);
+    #[cfg(target_os = "android")]
+    {
+        *LIVE.lock().unwrap() = Some(ctx.clone());
+    }
 
     ui.set_rows(ModelRc::new(VecModel::<Row>::default()));
 
+    {
+        let dvr = ui.global::<DvrUi>();
+        let c = ctx.clone();
+        dvr.on_open(move || c.navigate(Page::Recordings, true));
+        let c = ctx.clone();
+        dvr.on_record(move |id, series| c.dvr_record(id.to_string(), series));
+        let c = ctx.clone();
+        dvr.on_cancel(move |id, series| c.dvr_cancel(id.to_string(), series));
+        let c = ctx.clone();
+        dvr.on_remove(move |id| c.dvr_delete(id.to_string()));
+    }
+    let c = ctx.clone();
+    ui.on_set_match_refresh(move |v| c.update_cfg(|cfg| cfg.match_refresh = v));
+    let c = ctx.clone();
+    ui.on_set_background_notify(move |v| c.update_cfg(|cfg| cfg.background_notify = v));
+    let c = ctx.clone();
+    ui.on_set_start_at_login(move |v| {
+        if let Err(e) = platform::set_start_at_login(v) {
+            if let Some(ui) = c.ui.upgrade() {
+                ui.set_start_at_login(platform::start_at_login());
+                c.show_toast(&ui, e);
+            }
+        }
+    });
+    let c = ctx.clone();
+    ui.on_set_cec(move |v| {
+        let Some(ui) = c.ui.upgrade() else { return };
+        match platform::set_cec(v, remote_handler(ui.as_weak())) {
+            Ok(()) => c.update_cfg(|cfg| cfg.cec = v),
+            Err(e) => {
+                ui.set_cec_on(false);
+                c.update_cfg(|cfg| cfg.cec = false);
+                c.show_toast(&ui, e);
+            }
+        }
+    });
+    platform::watch_controllers(remote_handler(ui.as_weak()));
+    if ctx.st.lock().unwrap().cfg.cec {
+        if let Err(e) = platform::set_cec(true, remote_handler(ui.as_weak())) {
+            applog(&format!("CEC: {e}"));
+        }
+    }
+    let refresh_timer = slint::Timer::default();
+    {
+        let (c, weak) = (ctx.clone(), ui.as_weak());
+        let applied = std::cell::Cell::new(0);
+        refresh_timer.start(slint::TimerMode::Repeated, Duration::from_secs(1), move || {
+            if let Some(ui) = weak.upgrade() {
+                c.refresh_tick(&ui, &applied);
+            }
+        });
+    }
     let c = ctx.clone();
     ui.on_login(move |s, u, p, k| c.login(s.to_string(), u.to_string(), p.to_string(), k));
     let c = ctx.clone();
@@ -5194,7 +5490,12 @@ Place libmpv-2.dll (or mpv-1.dll) next to foyer.exe and restart."));
     }
     // An automatic update restart of a copy that was hidden in the tray comes back hidden too (needs the tray, or the
     // window could never be reached).
-    let start_hidden = std::env::args().any(|a| a == "--hidden") && ctx.st.lock().unwrap().cfg.close_to_tray;
+    // Started by Windows at sign-in: stay in the tray (which is then needed to reach the window).
+    let at_sign_in = cfg!(windows) && std::env::args().any(|a| a == "--startup");
+    if at_sign_in {
+        notes::set_tray(true);
+    }
+    let start_hidden = at_sign_in || (std::env::args().any(|a| a == "--hidden") && ctx.st.lock().unwrap().cfg.close_to_tray);
     if !start_hidden {
         let _ = ui.show();
     }
@@ -5261,6 +5562,8 @@ Place libmpv-2.dll (or mpv-1.dll) next to foyer.exe and restart."));
         applog("shutdown: still running 3 s after the window closed; ending the process");
         std::process::exit(0);
     });
+    // cec-client must not outlive Foyer.
+    let _ = platform::set_cec(false, |_| {});
     // Remove the tray icon explicitly; otherwise Windows can leave a dead one behind.
     notes::set_tray(false);
     drop(window_timer);
@@ -5268,6 +5571,7 @@ Place libmpv-2.dll (or mpv-1.dll) next to foyer.exe and restart."));
     drop(hide_timer);
     drop(media_timer);
     drop(accent_timer);
+    drop(refresh_timer);
     rt.shutdown_timeout(Duration::from_secs(2));
     applog("shutdown: done");
     result

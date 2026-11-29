@@ -6,10 +6,12 @@ members = ["crates/core", "crates/emby-api", "crates/seerr-api", "crates/player"
 [patch.crates-io]
 # One-line fix to Slint's drag handling; see vendor/i-slint-core/FOYER_PATCH.md.
 i-slint-core = { path = "vendor/i-slint-core" }
+# Controller sticks and the mouse wheel on Android; see vendor/i-slint-backend-android-activity/FOYER_PATCH.md.
+i-slint-backend-android-activity = { path = "vendor/i-slint-backend-android-activity" }
 
 [workspace.package]
 edition = "2021"
-version = "0.29.17"
+version = "0.30.0"
 
 [profile.release]
 opt-level = 3
