@@ -2,6 +2,18 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.30.1
+
+**Fixes (Windows and Android)**
+
+- A series you requested is announced when its first episodes arrive, no longer for every new batch from then on. Follow a series to hear about each new episode.
+- Only your own requests are announced.
+- Home updates by itself when an alert says something new is in the library, keeping your place.
+
+**New**
+
+- **Settings > Alerts > *Anything new on the server*** (off by default): alerts for every new movie and episode, followed or not.
+
 ## Foyer 0.30.0
 
 **New: a Windows installer**

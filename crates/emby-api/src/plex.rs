@@ -292,6 +292,7 @@ impl Client {
             parent_backdrop_item_id: series_id_for_art(m),
             parent_backdrop_image_tags: s(m, "grandparentArt").or_else(|| s(m, "parentArt")).into_iter().collect(),
             premiere_date: s(m, "originallyAvailableAt"),
+            date_created: n(m, "addedAt").map(|t| format!("{t:020}")),
             chapters,
             ..Default::default()
         }
@@ -373,6 +374,17 @@ impl Client {
     pub(crate) async fn plex_latest(&self, parent: &str) -> Result<Vec<Item>> {
         let Some(key) = section_key(parent) else { return Ok(vec![]) };
         Ok(self.plist(&format!("/library/sections/{key}/all"), &[("sort", "addedAt:desc")], 0, 20).await?.0)
+    }
+
+    pub(crate) async fn plex_recently_added(&self) -> Result<Vec<Item>> {
+        let mut all = Vec::new();
+        for (key, ty, _) in self.plex_sections().await? {
+            let kind = if ty == "movie" { "1" } else { "4" }; // movies, or episodes
+            all.extend(self.plist(&format!("/library/sections/{key}/all"), &[("type", kind), ("sort", "addedAt:desc")], 0, 100).await?.0);
+        }
+        all.sort_by(|a, b| b.date_created.cmp(&a.date_created));
+        all.truncate(100);
+        Ok(all)
     }
 
     pub(crate) async fn plex_children(&self, parent: &str, limit: u32) -> Result<Vec<Item>> {
