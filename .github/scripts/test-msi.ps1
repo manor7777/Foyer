@@ -47,6 +47,8 @@ Write-Host '--- someone already using Foyer.exe: their choices are kept'
 Remove-Item 'HKCU:\Software\Foyer' -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force (Split-Path $settings) | Out-Null
 Set-Content $settings '{"token":"keep-me"}' -Encoding utf8
+# A clean machine has no Run key once the uninstall above has removed its only value.
+if (-not (Test-Path $run)) { New-Item $run -Force | Out-Null }
 New-ItemProperty $run -Name Foyer -Value '"C:\portable\Foyer.exe" --startup' -PropertyType String -Force | Out-Null
 Invoke-Msi @('/i', "`"$msiPath`"")
 Assert ((Get-SignIn) -eq "`"$program`" --startup") 'start at sign-in stays on, now pointing at the installed program'
