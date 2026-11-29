@@ -203,27 +203,33 @@ pub fn keep_screen_on(on: bool) {
 /// Windows registers its toast identity here; nothing to do elsewhere.
 pub fn register_app_identity() {}
 
+/// Android keeps app data private to Foyer (and out of backups), so secrets are stored as they are.
+pub fn seal_secret(_plain: &str) -> Option<String> {
+    None
+}
+pub fn open_secret(_sealed: &str) -> Option<String> {
+    None
+}
+
 /// Copies the log files to Downloads/Foyer. Returns where they went.
 pub fn export_logs(dir: &Path) -> Result<String, String> {
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
-    let mut n = 0;
+    let mut saved = None;
     for e in std::fs::read_dir(dir).map_err(|e| e.to_string())?.flatten() {
         let p = e.path();
         let Some(name) = p.file_name().and_then(|f| f.to_str()) else { continue };
-        android_media::save_to_downloads(&p.to_string_lossy(), &format!("foyer-{stamp}-{name}"))?;
-        n += 1;
+        saved = Some(android_media::save_to_downloads(&p.to_string_lossy(), &format!("foyer-{stamp}-{name}"))?);
     }
-    if n == 0 {
-        return Err("There are no log files yet.".into());
-    }
-    Ok("Saved to the Downloads/Foyer folder on this device.".into())
+    let saved = saved.ok_or("There are no log files yet.")?;
+    let folder = saved.rsplit_once('/').map_or(saved.as_str(), |(dir, _)| dir);
+    Ok(format!("Saved to {folder} on this device."))
 }
 
-/// Moves a finished download into the public Downloads/Foyer folder.
+/// Moves a finished download into the Downloads/Foyer folder. Returns where it went.
 pub fn save_to_downloads(src: &Path, name: &str, _custom_dir: &str) -> Result<String, String> {
-    android_media::save_to_downloads(&src.to_string_lossy(), name)?;
+    let saved = android_media::save_to_downloads(&src.to_string_lossy(), name)?;
     let _ = std::fs::remove_file(src);
-    Ok("Downloads/Foyer".into())
+    Ok(saved)
 }
 
 pub const CUSTOM_RESIZE: bool = false;
