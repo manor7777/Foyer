@@ -113,6 +113,8 @@ pub struct Tick {
     pub muted: bool,
     /// Display aspect ratio of the video (0 = unknown).
     pub aspect: f64,
+    /// Frames per second the file was made at (0 = unknown).
+    pub fps: f64,
     pub audio: String,
     pub subtitle: String,
     pub audio_delay: f64,
@@ -1106,6 +1108,7 @@ fn play_inner(url: &str, opts: &Options, controls: &Receiver<Control>, surface: 
                     volume: read_str("volume").and_then(|s| s.parse().ok()).unwrap_or(100.0),
                     muted: read_str("mute").as_deref() == Some("yes"),
                     aspect: read_str("video-params/aspect").and_then(|s| s.parse().ok()).unwrap_or(0.0),
+                    fps: read_str("container-fps").and_then(|s| s.parse().ok()).unwrap_or(0.0),
                     audio: track_label(&read_str, "audio"),
                     subtitle: track_label(&read_str, "sub"),
                     audio_delay: read_str("audio-delay").and_then(|s| s.parse().ok()).unwrap_or(0.0),

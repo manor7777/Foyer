@@ -131,6 +131,29 @@ fn main() {
         ui.set_notes(slint::ModelRc::new(slint::VecModel::from(rows)));
         ui.set_unread_count(2);
     }
+    if page == "recordings" || std::env::var("PREVIEW_PROGRAM").is_ok() {
+        use foyer::{DvrRow, DvrUi};
+        let g = ui.global::<DvrUi>();
+        g.set_can_record(true);
+        let row = |t: &str, d: &str, kind: i32| DvrRow { id: "x".into(), title: t.into(), detail: d.into(), kind };
+        g.set_rows(slint::ModelRc::new(slint::VecModel::from(vec![
+            row("Doctor Who: The Star Beast", "BBC One · 29 Nov 18:30 – 19:30", 0),
+            row("Match of the Day", "BBC One · 29 Nov 22:30 – 23:50", 1),
+            row("Taskmaster", "Channel 4", 2),
+            row("Planet Earth III: Oceans", "BBC One · 24 Nov 18:15", 3),
+        ])));
+        if std::env::var("PREVIEW_PROGRAM").is_ok() {
+            g.set_program(foyer::Prog { id: "p".into(), title: "Doctor Who: The Star Beast".into(), sub: "6:30 PM – 7:30 PM".into(), now: true, channel: "c".into(), timer: "t".into(), ..Default::default() });
+            g.set_channel_name("BBC One HD".into());
+            g.set_sheet(true);
+        }
+    }
+    if page == "login" && std::env::var("PREVIEW_CONNECT").is_ok() {
+        ui.set_login_kind(3);
+    }
+    if let Some(tab) = std::env::var("PREVIEW_TAB").ok().and_then(|t| t.parse().ok()) {
+        ui.global::<foyer::SettingsUi>().set_tab(tab);
+    }
     if page == "sr-discover" {
         ui.set_sr_quota("Movies: unlimited  ·  Series: unlimited".into());
         {

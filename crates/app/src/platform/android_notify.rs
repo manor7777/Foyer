@@ -32,9 +32,7 @@ pub fn system_notify_rich(n: &RichNote) {
             let perm = env.new_string("android.permission.POST_NOTIFICATIONS")?;
             let granted = env.call_method(act, "checkSelfPermission", "(Ljava/lang/String;)I", &[JValue::Object(&perm)])?.i()?;
             if granted != 0 {
-                let string_class = env.find_class("java/lang/String")?;
-                let list = env.new_object_array(1, &string_class, &perm)?;
-                env.call_method(act, "requestPermissions", "([Ljava/lang/String;I)V", &[JValue::Object(&list), JValue::Int(1)])?;
+                super::request_permission(env, act, &perm)?;
                 return Ok(());
             }
         }

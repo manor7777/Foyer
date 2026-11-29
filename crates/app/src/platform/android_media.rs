@@ -145,6 +145,41 @@ pub fn save_to_downloads(path: &str, name: &str) -> Result<String, String> {
     })
 }
 
+/// (current rate, [(mode id, rate)]) at the current resolution.
+pub fn display_modes(_w: &slint::Window) -> Option<(f64, Vec<(i32, f64)>)> {
+    let text: String = with_env(|env, act| {
+        let class = helper_class(env, act, "app.foyer.player.Refresh")?;
+        let s = env.call_static_method(class, "modes", "(Landroid/app/Activity;)Ljava/lang/String;", &[JValue::Object(act)])?.l()?;
+        Ok(env.get_string(&s.into())?.into())
+    })
+    .ok()?;
+    let (now, list) = text.split_once(';')?;
+    let modes = list.split(',').filter_map(|m| m.split_once(':')).filter_map(|(i, hz)| Some((i.parse().ok()?, hz.parse().ok()?))).collect();
+    Some((now.parse().ok()?, modes))
+}
+
+/// Asks for a display mode while a video plays (None: back to the system's choice).
+pub fn set_display_mode(_w: &slint::Window, id: Option<i32>) {
+    if let Err(e) = with_env(|env, act| {
+        let class = helper_class(env, act, "app.foyer.player.Refresh")?;
+        env.call_static_method(class, "set", "(Landroid/app/Activity;I)V", &[JValue::Object(act), JValue::Int(id.unwrap_or(0))])?;
+        Ok(())
+    }) {
+        eprintln!("display mode change failed: {e}");
+    }
+}
+
+/// Has Android check for notifications every `minutes` while Foyer is closed (0: stop).
+pub fn schedule_background_checks(minutes: u64) {
+    if let Err(e) = with_env(|env, act| {
+        let class = helper_class(env, act, "app.foyer.player.NotifyJob")?;
+        env.call_static_method(class, "schedule", "(Landroid/content/Context;J)V", &[JValue::Object(act), JValue::Long(minutes as i64)])?;
+        Ok(())
+    }) {
+        eprintln!("scheduling background checks failed: {e}");
+    }
+}
+
 /// Opens the update's APK link in the browser (the dex helper `Updater`), which downloads it.
 pub fn update_open(url: &str) -> Result<(), String> {
     with_env(|env, act| {

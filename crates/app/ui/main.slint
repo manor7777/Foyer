@@ -14,6 +14,8 @@ export global Device {
 
 /// TV remote: Up / Down inside a text field must move focus on instead of moving the text cursor.
 export global DpadNav {
+    /// A game controller or CEC remote has been used: navigate with it as on TV.
+    in-out property <bool> pad: false;
     /// 0 up, 1 right, 2 down, 3 left (see tvnav.rs).
     callback step(int);
     /// The focused control is in the navigation rail; set from Rust. On TV the rail opens with its labels then.
@@ -159,8 +161,8 @@ component LineEdit inherits FocusScope {
     /// Hides the on-screen keyboard, which also commits any text the keyboard is still composing.
     public function dismiss() { ti.clear-focus(); }
     capture-key-pressed(e) => {
-        if Device.tv && e.text == Key.UpArrow { DpadNav.step(0); return accept; }
-        if Device.tv && e.text == Key.DownArrow { DpadNav.step(2); return accept; }
+        if (Device.tv || DpadNav.pad) && e.text == Key.UpArrow { DpadNav.step(0); return accept; }
+        if (Device.tv || DpadNav.pad) && e.text == Key.DownArrow { DpadNav.step(2); return accept; }
         // The remote's Select is Return: on an empty field it must not submit the form (it signed in with
         // a blank password); bring the keyboard back up instead.
         if Device.tv && e.text == Key.Return && ti.text == "" { ti.clear-focus(); ti.focus(); return accept; }
@@ -911,6 +913,37 @@ export struct Prog {
     x: length,
     w: length,
     now: bool,
+    channel: string,
+    /// Set when a recording (or a series rule) covers this programme.
+    timer: string,
+    series-timer: string,
+}
+
+export struct DvrRow {
+    id: string,
+    title: string,
+    detail: string,
+    /// 0 recording now, 1 scheduled, 2 series rule, 3 recorded.
+    kind: int,
+}
+
+/// Live TV recording, for users the server lets manage it.
+export global DvrUi {
+    in property <bool> can-record;
+    in property <[DvrRow]> rows;
+    /// The programme sheet opened from the guide.
+    in-out property <bool> sheet;
+    in-out property <Prog> program;
+    in-out property <string> channel-name;
+    callback open();
+    callback record(string, bool);
+    callback cancel(string, bool);
+    callback remove(string);
+    public function show(p: Prog, channel: string) {
+        self.program = p;
+        self.channel-name = channel;
+        self.sheet = true;
+    }
 }
 
 export struct Chan {
@@ -2562,6 +2595,8 @@ export component AppWindow inherits Window {
     in property <[ActivityRow]> activity;
     in-out property <bool> confirm-open;
     in-out property <string> confirm-kind;
+    /// The recording to delete when that is what is being confirmed.
+    in-out property <string> confirm-target;
     callback open-server();
     callback refresh-server();
     callback session-cmd(string, string);
@@ -2608,8 +2643,8 @@ export component AppWindow inherits Window {
     callback app-background();
     /// Something is open over the page; on TV the remote's focus moves into it (dpad 5).
     property <bool> any-modal: root.confirm-open || root.sr-report-open || root.sr-request-open || CastUi.open
-        || (CastUi.sheet && CastUi.active != "") || root.play-error != "" || root.sub-dialog-open;
-    changed any-modal => { if Device.tv { root.dpad(5); } }
+        || (CastUi.sheet && CastUi.active != "") || root.play-error != "" || root.sub-dialog-open || DvrUi.sheet;
+    changed any-modal => { if Device.tv || DpadNav.pad { root.dpad(5); } }
     /// Changing this puts the remote's focus on the player's play / pause button.
     in-out property <int> player-focus-req: 0;
     in-out property <bool> nav-pinned: false;
@@ -2655,6 +2690,14 @@ export component AppWindow inherits Window {
     in property <string> series-play-label;
     in-out property <bool> close-to-tray: false;
     callback set-close-to-tray(bool);
+    in-out property <bool> match-refresh;
+    callback set-match-refresh(bool);
+    in-out property <bool> background-notify: true;
+    callback set-background-notify(bool);
+    in-out property <bool> start-at-login;
+    callback set-start-at-login(bool);
+    in-out property <bool> cec-on;
+    callback set-cec(bool);
     in-out property <int> card-scale-index: 2;
     callback set-card-scale(int);
     in-out property <bool> card-auto: false;
@@ -3026,7 +3069,7 @@ export component AppWindow inherits Window {
     changed full-player => { root.sub-lift(root.controls-op * 170px / max(root.height, 1px)); }
     // TV: when the controls fade, the remote's focus must not stay on a button that is no longer there.
     changed controls-on => {
-        if Device.tv && !root.controls-on && root.full-player { root-focus.focus(); }
+        if (Device.tv || DpadNav.pad) && !root.controls-on && root.full-player { root-focus.focus(); }
     }
 
     // quick fade between pages: drop the opacity on change, a one-shot timer then fades it back up
@@ -3069,6 +3112,7 @@ export component AppWindow inherits Window {
             // Back / Escape closes whatever is open over the page first (the remote has no other way out).
             if e.text == Key.Back || e.text == Key.Escape {
                 if root.confirm-open { root.confirm-open = false; return accept; }
+                if DvrUi.sheet { DvrUi.sheet = false; return accept; }
                 if root.sr-report-open { root.sr-report-open = false; return accept; }
                 if root.sr-request-open { root.sr-request-open = false; return accept; }
                 if CastUi.sheet && CastUi.active != "" { CastUi.sheet = false; return accept; }
@@ -3078,15 +3122,15 @@ export component AppWindow inherits Window {
             if root.full-player {
                 if root.sub-dialog-open {
                     if e.text == Key.Escape || e.text == Key.Back { root.close-sub-search(); }
-                    else if Device.tv && e.text == Key.UpArrow { root.dpad(0); }
-                    else if Device.tv && e.text == Key.RightArrow { root.dpad(1); }
-                    else if Device.tv && e.text == Key.DownArrow { root.dpad(2); }
-                    else if Device.tv && e.text == Key.LeftArrow { root.dpad(3); }
+                    else if (Device.tv || DpadNav.pad) && e.text == Key.UpArrow { root.dpad(0); }
+                    else if (Device.tv || DpadNav.pad) && e.text == Key.RightArrow { root.dpad(1); }
+                    else if (Device.tv || DpadNav.pad) && e.text == Key.DownArrow { root.dpad(2); }
+                    else if (Device.tv || DpadNav.pad) && e.text == Key.LeftArrow { root.dpad(3); }
                     return accept;
                 }
                 // TV remote. With a control focused the arrows move between the controls and Back hides them;
                 // otherwise Left / Right skip, Select pauses, Up / Down bring up the controls.
-                if Device.tv && !root-focus.has-focus {
+                if (Device.tv || DpadNav.pad) && !root-focus.has-focus {
                     if e.text == Key.UpArrow { root.dpad(0); root.poke-controls(); return accept; }
                     if e.text == Key.RightArrow { root.dpad(1); root.poke-controls(); return accept; }
                     if e.text == Key.DownArrow { root.dpad(2); root.poke-controls(); return accept; }
@@ -3097,7 +3141,7 @@ export component AppWindow inherits Window {
                         return accept;
                     }
                 }
-                if Device.tv && (e.text == Key.UpArrow || e.text == Key.DownArrow) {
+                if (Device.tv || DpadNav.pad) && (e.text == Key.UpArrow || e.text == Key.DownArrow) {
                     root.poke-controls();
                     root.player-focus-req += 1;
                     return accept;
@@ -3132,13 +3176,14 @@ export component AppWindow inherits Window {
                 root.go-back();
                 return accept;
             }
-            if Device.tv && !root.full-player {
+            // Arrows move between controls with a TV remote, a controller or a keyboard on a phone / tablet.
+            if (Device.tv || Device.touch || DpadNav.pad) && !root.full-player {
                 if e.text == Key.UpArrow { root.dpad(0); return accept; }
                 if e.text == Key.RightArrow { root.dpad(1); return accept; }
                 if e.text == Key.DownArrow { root.dpad(2); return accept; }
                 if e.text == Key.LeftArrow { root.dpad(3); return accept; }
                 // Back on a top-level page: first to the navigation rail, then out of the app.
-                if e.text == Key.Back && !DpadNav.in-nav { root.dpad(4); return accept; }
+                if Device.tv && e.text == Key.Back && !DpadNav.in-nav { root.dpad(4); return accept; }
             }
             // Nothing left to go back to: hide the app. Letting Android close it left it unable to reopen.
             if e.text == Key.Back && !root.full-player {
@@ -3323,7 +3368,7 @@ export component AppWindow inherits Window {
                 Rectangle { height: 6px; }
                 if !root.plex-picking: VerticalLayout {
                 spacing: 12px;
-                server-edit := LineEdit {
+                if root.login-kind != 3: LineEdit {
                     placeholder-text: root.login-kind == 2 ? "Server address (optional, you can choose after signing in)" : "Server (e.g. 192.168.1.10:8096)";
                     text <=> root.server-text;
                     edited(t) => { root.detect-server(t); }
@@ -3331,7 +3376,7 @@ export component AppWindow inherits Window {
                 HorizontalLayout {
                     spacing: 10px;
                     Dropdown {
-                        model: ["Emby", "Jellyfin", "Plex"];
+                        model: ["Emby", "Jellyfin", "Plex", "Emby Connect"];
                         current-index <=> root.login-kind;
                     }
                     Text {
@@ -3344,13 +3389,13 @@ export component AppWindow inherits Window {
                         overflow: elide;
                     }
                 }
-                if discovered.length > 0: Text {
+                if discovered.length > 0 && root.login-kind != 3: Text {
                     text: "Found on your network";
                     color: white;
                     opacity: 0.6;
                     font-size: 12px * Scale.text-scale;
                 }
-                for s in discovered: Rectangle {
+                for s in (root.login-kind == 3 ? [] : discovered): Rectangle {
                     height: 34px;
                     border-radius: 17px;
                     background: dta.has-hover ? #ffffff30 : #ffffff1c;
@@ -3365,11 +3410,11 @@ export component AppWindow inherits Window {
                     }
                     dta := Tap { clicked => { root.server-text = s; root.detect-server(s); } }
                 }
-                user-edit := LineEdit { placeholder-text: root.login-kind == 2 ? "Plex email or user name" : "User name"; }
+                user-edit := LineEdit { placeholder-text: root.login-kind == 2 ? "Plex email or user name" : root.login-kind == 3 ? "Emby Connect email or user name" : "User name"; }
                 pass-edit := LineEdit {
                     placeholder-text: "Password";
                     input-type: password;
-                    accepted => { root.login(server-edit.text, user-edit.text, pass-edit.text, root.login-kind); }
+                    accepted => { root.login(root.server-text, user-edit.text, pass-edit.text, root.login-kind); }
                 }
                 if login-error != "": Text {
                     text: login-error;
@@ -3387,7 +3432,7 @@ export component AppWindow inherits Window {
                 Rectangle { height: 4px; }
                 HorizontalLayout {
                     spacing: 10px;
-                    if root.login-kind != 2: Rectangle {
+                    if root.login-kind < 2: Rectangle {
                         min-width: 150px;
                         height: 40px;
                         border-radius: 20px;
@@ -3422,14 +3467,14 @@ export component AppWindow inherits Window {
                         primary: true;
                         enabled: !busy;
                         horizontal-stretch: 1;
-                        clicked => { root.login(server-edit.text, user-edit.text, pass-edit.text, root.login-kind); }
+                        clicked => { root.login(root.server-text, user-edit.text, pass-edit.text, root.login-kind); }
                     }
                 }
                 }
                 if root.plex-picking: VerticalLayout {
                     spacing: 8px;
                     Text {
-                        text: "Choose a Plex server";
+                        text: root.login-kind == 3 ? "Choose a server" : "Choose a Plex server";
                         color: white;
                         font-size: 14px * Scale.text-scale;
                         font-weight: 600;
@@ -4316,6 +4361,14 @@ export component AppWindow inherits Window {
                             }
                         }
                         SettingRow {
+                            title: "Match the screen's refresh rate";
+                            description: Device.desktop ? "While a video plays full screen, switches the screen to a rate that suits it (such as 24 Hz for films) and puts it back after. The screen may blink." : "While a video plays, asks the screen for a refresh rate that suits it, where the device offers one. A TV may blink.";
+                            ToggleSwitch {
+                                checked <=> root.match-refresh;
+                                toggled(c) => { root.set-match-refresh(c); }
+                            }
+                        }
+                        SettingRow {
                             title: "Skip intros automatically";
                             description: "Jumps past the intro when your server has marked one. Otherwise a Skip intro button appears (Space presses it).";
                             ToggleSwitch {
@@ -4708,7 +4761,7 @@ export component AppWindow inherits Window {
                         label: "Alerts";
                         SettingRow {
                             title: "Show alerts";
-                            description: "Master switch for every alert below, including new episodes of series you follow. Works while Foyer is open.";
+                            description: "Master switch for every alert below, including new episodes of series you follow.";
                             ToggleSwitch {
                                 checked <=> root.notify-enabled;
                                 toggled(c) => { root.set-notify-enabled(c); }
@@ -4717,10 +4770,27 @@ export component AppWindow inherits Window {
                         SettingRow {
                             title: Device.desktop ? "Windows notifications" : "System notifications";
                             description: Device.desktop ? "Also show a Windows notification, not just the banner inside Foyer." : "Also show an Android notification, not just the banner inside Foyer.";
-                            divider: false;
                             ToggleSwitch {
                                 checked <=> root.notify-windows;
                                 toggled(c) => { root.set-notify-windows(c); }
+                            }
+                        }
+                        if !Device.desktop: SettingRow {
+                            title: "Check while Foyer is closed";
+                            description: "Android checks every 15 to 60 minutes (following the check interval), later when saving power. Needs system notifications. After restarting the device, open Foyer once.";
+                            divider: false;
+                            ToggleSwitch {
+                                checked <=> root.background-notify;
+                                toggled(c) => { root.set-background-notify(c); }
+                            }
+                        }
+                        if Device.desktop: SettingRow {
+                            title: "Start Foyer when I sign in";
+                            description: "Starts in the notification area, so alerts arrive without opening the window.";
+                            divider: false;
+                            ToggleSwitch {
+                                checked <=> root.start-at-login;
+                                toggled(c) => { root.set-start-at-login(c); }
                             }
                         }
                     }
@@ -4794,6 +4864,14 @@ export component AppWindow inherits Window {
                     }
                     if SettingsUi.shows(6): SettingGroup {
                         label: "Advanced";
+                        if Device.desktop: SettingRow {
+                            title: "TV remote over HDMI (CEC)";
+                            description: "Control Foyer with your TV's remote through a Pulse-Eight USB-CEC adapter and its software. Game controllers work without any setting.";
+                            ToggleSwitch {
+                                checked <=> root.cec-on;
+                                toggled(c) => { root.set-cec(c); }
+                            }
+                        }
                         SettingRow {
                             title: "Extensive debug logging";
                             description: "Writes detailed diagnostics (network timings, player, audio and video stats, and mpv's own log) to your Foyer logs folder. Turn it on if you hit problems like crackly audio, then share the files. Passwords, tokens and cookies are never written.";
@@ -5995,7 +6073,14 @@ export component AppWindow inherits Window {
                 padding: 24px;
                 padding-bottom: root.bottom-nav ? 0px : 24px;
                 spacing: 10px;
-                Heading { text: "Live TV"; }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Heading { text: "Live TV"; horizontal-stretch: 1; vertical-alignment: center; }
+                    if DvrUi.can-record: PillButton {
+                        text: "Recordings";
+                        clicked => { DvrUi.open(); }
+                    }
+                }
                 if channels.length == 0 && !busy: Text {
                     text: "No channels found.";
                     color: Palette.foreground;
@@ -6106,8 +6191,62 @@ export component AppWindow inherits Window {
                                         overflow: elide;
                                     }
                                 }
-                                pta := Tap { clicked => { root.tune(ch.id, ch.name); } }
+                                if p.timer != "" || p.series-timer != "": Rectangle {
+                                    x: parent.width - 14px;
+                                    y: 6px;
+                                    width: 8px;
+                                    height: 8px;
+                                    border-radius: 4px;
+                                    background: #ff4d4d;
+                                }
+                                pta := Tap {
+                                    clicked => {
+                                        if DvrUi.can-record { DvrUi.show(p, ch.name); } else { root.tune(ch.id, ch.name); }
+                                    }
+                                }
                               }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---- recordings ----
+            if page == "recordings": ScrollView {
+                content-y <=> PageScroll.y;
+                changed content-height => { PageScroll.range = self.content-height - self.height; }
+                content-width: self.visible-width;
+                mouse-drag-pan-enabled: true;
+                VerticalLayout {
+                    alignment: start;
+                    padding: 24px;
+                    padding-bottom: 24px + root.under-bar;
+                    spacing: 6px;
+                    Heading { text: "Recordings"; }
+                    if DvrUi.rows.length == 0 && !busy: Text {
+                        text: "Nothing recorded or scheduled. Choose a programme in the Live TV guide to record it.";
+                        color: Palette.foreground;
+                        opacity: 0.6;
+                        wrap: word-wrap;
+                    }
+                    for r in DvrUi.rows: SettingRow {
+                        title: r.title;
+                        description: (r.kind == 0 ? "Recording now" : r.kind == 1 ? "Scheduled" : r.kind == 2 ? "Series recording" : "Recorded") + (r.detail != "" ? " · " + r.detail : "");
+                        if r.kind == 3: Button {
+                            text: "Play";
+                            primary: true;
+                            clicked => { root.play(r.id, false, false); }
+                        }
+                        Button {
+                            text: r.kind == 0 ? "Stop" : r.kind == 3 ? "Delete" : "Cancel";
+                            clicked => {
+                                if r.kind == 3 {
+                                    root.confirm-kind = "DeleteRecording";
+                                    root.confirm-target = r.id;
+                                    root.confirm-open = true;
+                                } else {
+                                    DvrUi.cancel(r.id, r.kind == 2);
+                                }
                             }
                         }
                     }
@@ -8146,6 +8285,62 @@ export component AppWindow inherits Window {
         }
     }
 
+    if DvrUi.sheet && !root.full-player: Rectangle {
+        background: #000000b0;
+        TouchArea { clicked => { DvrUi.sheet = false; } }
+        Rectangle {
+            width: min(420px, root.width - 32px);
+            height: pg-col.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: Palette.alternate-background;
+            border-radius: 16px;
+            border-width: 1px;
+            border-color: Palette.border;
+            TouchArea { }
+            pg-col := VerticalLayout {
+                padding: 20px;
+                spacing: 8px;
+                Text {
+                    text: DvrUi.program.title;
+                    font-size: 20px * Scale.text-scale;
+                    font-weight: 700;
+                    color: Palette.foreground;
+                    overflow: elide;
+                }
+                Text {
+                    text: DvrUi.channel-name + " · " + DvrUi.program.sub;
+                    color: Palette.foreground;
+                    opacity: 0.7;
+                    overflow: elide;
+                }
+                if DvrUi.program.now: PillButton {
+                    text: "Watch channel";
+                    primary: true;
+                    clicked => { DvrUi.sheet = false; root.tune(DvrUi.program.channel, DvrUi.channel-name); }
+                }
+                PillButton {
+                    text: DvrUi.program.timer == "" ? "Record" : DvrUi.program.now ? "Stop recording" : "Cancel recording";
+                    clicked => {
+                        DvrUi.sheet = false;
+                        if DvrUi.program.timer == "" { DvrUi.record(DvrUi.program.id, false); } else { DvrUi.cancel(DvrUi.program.timer, false); }
+                    }
+                }
+                PillButton {
+                    text: DvrUi.program.series-timer == "" ? "Record series" : "Cancel series recording";
+                    clicked => {
+                        DvrUi.sheet = false;
+                        if DvrUi.program.series-timer == "" { DvrUi.record(DvrUi.program.id, true); } else { DvrUi.cancel(DvrUi.program.series-timer, true); }
+                    }
+                }
+                PillButton {
+                    text: "Close";
+                    clicked => { DvrUi.sheet = false; }
+                }
+            }
+        }
+    }
+
     if confirm-open: Rectangle {
         background: #000000b0;
         TouchArea { }
@@ -8160,13 +8355,13 @@ export component AppWindow inherits Window {
                     padding: 24px;
                     spacing: 12px;
                     Text {
-                        text: root.confirm-kind == "Restart" ? "Restart the server?" : "Shut down the server?";
+                        text: root.confirm-kind == "DeleteRecording" ? "Delete this recording?" : root.confirm-kind == "Restart" ? "Restart the server?" : "Shut down the server?";
                         font-size: 20px * Scale.text-scale;
                         font-weight: 700;
                         color: Palette.foreground;
                     }
                     Text {
-                        text: "Everyone watching will be disconnected.";
+                        text: root.confirm-kind == "DeleteRecording" ? "The file is removed from the server." : "Everyone watching will be disconnected.";
                         color: Palette.foreground;
                         opacity: 0.7;
                         wrap: word-wrap;
@@ -8179,11 +8374,11 @@ export component AppWindow inherits Window {
                             clicked => { root.confirm-open = false; }
                         }
                         Button {
-                            text: root.confirm-kind == "Restart" ? "Restart" : "Shut down";
+                            text: root.confirm-kind == "DeleteRecording" ? "Delete" : root.confirm-kind == "Restart" ? "Restart" : "Shut down";
                             primary: true;
                             clicked => {
                                 root.confirm-open = false;
-                                root.server-power(root.confirm-kind);
+                                if root.confirm-kind == "DeleteRecording" { DvrUi.remove(root.confirm-target); } else { root.server-power(root.confirm-kind); }
                             }
                         }
                     }

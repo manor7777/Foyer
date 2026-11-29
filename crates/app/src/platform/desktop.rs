@@ -53,6 +53,23 @@ pub fn open_secret(_sealed: &str) -> Option<String> {
     None
 }
 
+// Controllers, CEC, refresh-rate switching and start at sign-in are Windows (and partly Android) only.
+pub fn watch_controllers(_on: impl Fn(foyer_core::remote::Action) + Send + 'static) {}
+pub fn set_cec(_on: bool, _handler: impl Fn(foyer_core::remote::Action) + Send + 'static) -> Result<(), String> {
+    Err("Not supported here.".into())
+}
+pub fn display_modes(_w: &slint::Window) -> Option<(f64, Vec<(i32, f64)>)> {
+    None
+}
+pub fn set_display_mode(_w: &slint::Window, _id: Option<i32>) {}
+pub fn start_at_login() -> bool {
+    false
+}
+pub fn set_start_at_login(_on: bool) -> Result<(), String> {
+    Err("Not supported here.".into())
+}
+pub fn schedule_background_checks(_minutes: u64) {}
+
 pub fn export_logs(_dir: &Path) -> Result<String, String> {
     Err("Not supported here.".into())
 }

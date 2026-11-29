@@ -1,7 +1,7 @@
 name: Release
 
-# Manual only: Actions > Release > Run workflow. Builds Foyer.exe (Windows) and Foyer.apk (Android phone and
-# TV, one universal APK) and publishes both. The version comes from Cargo.toml
+# Manual only: Actions > Release > Run workflow. Builds Foyer.exe and Foyer.msi (Windows), Foyer.apk (Android
+# phone and TV, both ARM kinds) and Foyer-x86.apk, and publishes them all, or nothing. The version comes from Cargo.toml
 # ([workspace.package] version); bump it and add a "## Foyer <version>" section to
 # CHANGELOG.md first, then run this.
 on:
@@ -94,10 +94,24 @@ jobs:
           openssl dgst -sha256 -sign "$RUNNER_TEMP/key.pem" -out Foyer.exe.sha256.sig Foyer.exe.sha256
           rm -f "$RUNNER_TEMP/key.pem"
 
+      - name: Build the installer (Foyer.msi)
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add -g WixToolset.UI.wixext/5.0.2 WixToolset.Util.wixext/5.0.2
+          wix build installer/Foyer.wxs -arch x64 -d "Version=${{ steps.plan.outputs.version }}" -d Exe=Foyer.exe -d Icon=crates/app/assets/app.ico `
+            -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -o Foyer.msi
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Test the installer (fresh install, someone with settings, uninstall)
+        shell: pwsh
+        run: ./.github/scripts/test-msi.ps1 -Msi Foyer.msi -Exe Foyer.exe
+
       - uses: actions/upload-artifact@v4
         with:
           name: windows-release
           path: |
+            Foyer.msi
             Foyer.exe
             Foyer.exe.sha256
             Foyer.exe.sha256.sig
@@ -122,14 +136,19 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Foyer-apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: Foyer-x86-apk
 
-      - name: Sign the APK checksum (same scheme as the exe, for the future in-app Android updater)
+      - name: Sign the APK checksums (same scheme as the exe; the app's update check needs them)
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
         run: |
-          { sha256sum Foyer.apk | awk '{print $1}'; echo "version=${{ needs.windows.outputs.version }}"; } > Foyer.apk.sha256
           printf '%s\n' "$UPDATE_SIGNING_KEY" > "$RUNNER_TEMP/key.pem"
-          openssl dgst -sha256 -sign "$RUNNER_TEMP/key.pem" -out Foyer.apk.sha256.sig Foyer.apk.sha256
+          for apk in Foyer.apk Foyer-x86.apk; do
+            { sha256sum "$apk" | awk '{print $1}'; echo "version=${{ needs.windows.outputs.version }}"; } > "$apk.sha256"
+            openssl dgst -sha256 -sign "$RUNNER_TEMP/key.pem" -out "$apk.sha256.sig" "$apk.sha256"
+          done
           rm -f "$RUNNER_TEMP/key.pem"
 
       - name: Publish release
@@ -138,7 +157,9 @@ jobs:
         run: |
           gh release create "${{ needs.windows.outputs.tag }}" \
             Foyer.exe Foyer.exe.sha256 Foyer.exe.sha256.sig \
+            Foyer.msi \
             Foyer.apk Foyer.apk.sha256 Foyer.apk.sha256.sig \
+            Foyer-x86.apk Foyer-x86.apk.sha256 Foyer-x86.apk.sha256.sig \
             --repo "${{ github.repository }}" \
             --title "Foyer ${{ needs.windows.outputs.version }}" \
             --notes-file notes.md --target "$GITHUB_SHA" --latest

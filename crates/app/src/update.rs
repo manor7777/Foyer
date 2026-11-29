@@ -18,8 +18,10 @@ use std::time::Duration;
 const LATEST: &str = "https://api.github.com/repos/manor7777/Foyer/releases/latest";
 #[cfg(not(target_os = "android"))]
 const ASSET: &str = "Foyer.exe";
-#[cfg(target_os = "android")]
+#[cfg(all(target_os = "android", not(target_arch = "x86_64")))]
 const ASSET: &str = "Foyer.apk";
+#[cfg(all(target_os = "android", target_arch = "x86_64"))]
+const ASSET: &str = "Foyer-x86.apk";
 
 /// Public half of the release signing key (uncompressed P-256 point). The private half is the
 /// repository secret `UPDATE_SIGNING_KEY`.

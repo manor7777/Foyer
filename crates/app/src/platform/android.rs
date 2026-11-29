@@ -1,11 +1,11 @@
 //! Android and Android TV. Talks to Android's Java APIs (notifications, package installer,
 //! permissions) through JNI. Everything here is best effort: a failure is logged and returned,
 //! never a crash.
-use jni::objects::{GlobalRef, JObject, JValue};
+use jni::objects::{GlobalRef, JClass, JObject, JValue};
 use jni::{JNIEnv, JavaVM};
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex};
 
 #[path = "android_media.rs"]
 mod android_media;
@@ -32,7 +32,8 @@ struct AndroidCtx {
     activity: GlobalRef,
 }
 
-static CTX: OnceLock<AndroidCtx> = OnceLock::new();
+/// The activity, or (in a process Android started only for a background check) the app's context.
+static CTX: Mutex<Option<Arc<AndroidCtx>>> = Mutex::new(None);
 
 /// Called once from `android_main` with the process's JavaVM and the activity object.
 pub fn init(vm_ptr: *mut c_void, activity_ptr: *mut c_void) {
@@ -44,13 +45,38 @@ pub fn init(vm_ptr: *mut c_void, activity_ptr: *mut c_void) {
         let Ok(global) = env.new_global_ref(&obj) else { return };
         global
     };
-    let _ = CTX.set(AndroidCtx { vm, activity });
+    *CTX.lock().unwrap() = Some(Arc::new(AndroidCtx { vm, activity }));
+}
+
+/// `NotifyJob`'s native method: Android's scheduled check for notifications.
+#[no_mangle]
+pub extern "system" fn Java_app_foyer_player_NotifyJob_check<'a>(mut env: JNIEnv<'a>, _class: JClass<'a>, context: JObject<'a>) {
+    let ready = (|| -> jni::errors::Result<()> {
+        let dir = env.call_method(&context, "getFilesDir", "()Ljava/io/File;", &[])?.l()?;
+        let path = env.call_method(&dir, "getAbsolutePath", "()Ljava/lang/String;", &[])?.l()?;
+        let path: String = env.get_string(&path.into())?.into();
+        if std::env::var_os("FOYER_DATA_DIR").is_none() {
+            std::env::set_var("FOYER_DATA_DIR", path);
+        }
+        let (vm, global) = (env.get_java_vm()?, env.new_global_ref(&context)?);
+        let mut ctx = CTX.lock().unwrap();
+        // A running activity stays the context: it can do everything this one can, and more.
+        if ctx.is_none() {
+            *ctx = Some(Arc::new(AndroidCtx { vm, activity: global }));
+        }
+        Ok(())
+    })();
+    match ready {
+        // A panic must not take the process down with it.
+        Ok(()) => drop(std::panic::catch_unwind(crate::background_check)),
+        Err(e) => eprintln!("background check could not start: {e}"),
+    }
 }
 
 /// Runs `f` with a JNIEnv attached to this thread and the activity. A pending Java exception is
 /// cleared and turned into an error.
 fn with_env<T>(f: impl FnOnce(&mut JNIEnv<'_>, &JObject<'_>) -> jni::errors::Result<T>) -> Result<T, String> {
-    let ctx = CTX.get().ok_or("Android is not ready yet")?;
+    let ctx = CTX.lock().unwrap().clone().ok_or("Android is not ready yet")?;
     let mut env = ctx.vm.attach_current_thread().map_err(|e| e.to_string())?;
     let result = f(&mut env, ctx.activity.as_obj());
     if env.exception_check().unwrap_or(false) {
@@ -112,6 +138,16 @@ pub fn watch_window_events(_w: &slint::Window, _on_back: impl Fn() + 'static, _o
 
 // ---------------------------------------------------------------- notifications
 
+/// Shows the system's permission question, which only an activity can (a background check can't).
+fn request_permission(env: &mut JNIEnv<'_>, act: &JObject<'_>, perm: &jni::objects::JString<'_>) -> jni::errors::Result<()> {
+    if env.is_instance_of(act, "android/app/Activity")? {
+        let string_class = env.find_class("java/lang/String")?;
+        let list = env.new_object_array(1, &string_class, perm)?;
+        env.call_method(act, "requestPermissions", "([Ljava/lang/String;I)V", &[JValue::Object(&list), JValue::Int(1)])?;
+    }
+    Ok(())
+}
+
 const CHANNEL: &str = "foyer";
 
 /// Shows an Android notification. On Android 13+ the first call asks for the notification
@@ -124,9 +160,7 @@ pub fn system_notify(title: &str, body: &str) {
             let perm = env.new_string("android.permission.POST_NOTIFICATIONS")?;
             let granted = env.call_method(act, "checkSelfPermission", "(Ljava/lang/String;)I", &[JValue::Object(&perm)])?.i()?;
             if granted != 0 {
-                let string_class = env.find_class("java/lang/String")?;
-                let list = env.new_object_array(1, &string_class, &perm)?;
-                env.call_method(act, "requestPermissions", "([Ljava/lang/String;I)V", &[JValue::Object(&list), JValue::Int(1)])?;
+                request_permission(env, act, &perm)?;
                 return Ok(());
             }
         }
@@ -202,6 +236,19 @@ pub fn keep_screen_on(on: bool) {
 
 /// Windows registers its toast identity here; nothing to do elsewhere.
 pub fn register_app_identity() {}
+
+// Controllers arrive as ordinary key presses on Android (see vendor/i-slint-backend-android-activity),
+// the system handles CEC, and there is no sign-in start-up.
+pub fn watch_controllers(_on: impl Fn(foyer_core::remote::Action) + Send + 'static) {}
+pub fn set_cec(_on: bool, _handler: impl Fn(foyer_core::remote::Action) + Send + 'static) -> Result<(), String> {
+    Ok(())
+}
+pub fn start_at_login() -> bool {
+    false
+}
+pub fn set_start_at_login(_on: bool) -> Result<(), String> {
+    Ok(())
+}
 
 /// Android keeps app data private to Foyer (and out of backups), so secrets are stored as they are.
 pub fn seal_secret(_plain: &str) -> Option<String> {

@@ -5,6 +5,8 @@ mod format;
 mod quality;
 pub mod color;
 pub mod gcast;
+pub mod refresh;
+pub mod remote;
 
 pub use config::*;
 pub use format::*;

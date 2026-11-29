@@ -40,7 +40,7 @@ slint = { version = "1.18", default-features = false, features = ["std", "compat
 
 [target.'cfg(windows)'.dependencies]
 tray-icon = "0.19"
-windows-sys = { version = "0.59", features = ["Win32_System_Registry", "Win32_Foundation", "Win32_System_Power", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_Security_Cryptography"] }
+windows-sys = { version = "0.59", features = ["Win32_System_Registry", "Win32_Foundation", "Win32_System_Power", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_Security_Cryptography", "Win32_Graphics_Gdi", "Win32_UI_Input_XboxController"] }
 windows = { version = "0.62", features = ["Foundation", "Media", "Data_Xml_Dom", "UI_Notifications", "Win32_Foundation", "Win32_System_WinRT"] }
 
 [target.'cfg(not(target_os = "android"))'.dev-dependencies]
@@ -97,6 +97,13 @@ name = "android.permission.CHANGE_WIFI_MULTICAST_STATE"
 name = "android.permission.POST_NOTIFICATIONS"
 
 # Shows up in both the phone launcher and the TV launcher.
+# Checks for notifications while Foyer is closed (JobScheduler). Only Android itself may start it.
+# Needs the patched cargo-apk.
+[[package.metadata.android.application.service]]
+name = "app.foyer.player.NotifyJob"
+permission = "android.permission.BIND_JOB_SERVICE"
+exported = false
+
 [[package.metadata.android.application.activity.intent_filter]]
 actions = ["android.intent.action.MAIN"]
 categories = ["android.intent.category.LAUNCHER", "android.intent.category.LEANBACK_LAUNCHER"]

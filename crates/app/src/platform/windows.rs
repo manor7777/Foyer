@@ -1,5 +1,9 @@
 use std::path::{Path, PathBuf};
 
+#[path = "windows_remote.rs"]
+mod windows_remote;
+pub use windows_remote::*;
+
 pub fn form_factor() -> super::FormFactor {
     super::FormFactor::Desktop
 }
@@ -46,6 +50,9 @@ fn dpapi(bytes: &[u8], protect: bool) -> Option<Vec<u8>> {
 pub fn seal_secret(plain: &str) -> Option<String> {
     Some(dpapi(plain.as_bytes(), true)?.iter().map(|b| format!("{b:02x}")).collect())
 }
+
+/// Android only: Windows keeps checking from the tray.
+pub fn schedule_background_checks(_minutes: u64) {}
 
 pub fn open_secret(sealed: &str) -> Option<String> {
     let bytes = (0..sealed.len()).step_by(2).map(|i| u8::from_str_radix(sealed.get(i..i + 2)?, 16).ok()).collect::<Option<Vec<_>>>()?;
