@@ -606,7 +606,11 @@ impl Client {
     }
 
     fn auth_header(&self) -> String {
-        let device = DEVICE_NAME.get().cloned().or_else(|| std::env::var("COMPUTERNAME").ok()).unwrap_or_else(|| if cfg!(target_os = "android") { "Android device" } else { "Windows PC" }.into());
+        // Linux has no COMPUTERNAME; its name is in /etc/hostname.
+        let hostname = || std::fs::read_to_string("/etc/hostname").ok().map(|n| n.trim().to_string()).filter(|n| !n.is_empty() && cfg!(target_os = "linux"));
+        let device = DEVICE_NAME.get().cloned().or_else(|| std::env::var("COMPUTERNAME").ok()).or_else(hostname).unwrap_or_else(|| {
+            if cfg!(target_os = "android") { "Android device" } else if cfg!(target_os = "linux") { "Linux PC" } else { "Windows PC" }.into()
+        });
         let mut h = format!(
             "MediaBrowser Client=\"{CLIENT_NAME}\", Device=\"{device}\", DeviceId=\"{}\", Version=\"{CLIENT_VERSION}\"",
             self.device_id

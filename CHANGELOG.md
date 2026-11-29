@@ -2,6 +2,19 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.31.0
+
+**New: Foyer for Linux** (new, with limited testing)
+
+- **`Foyer.deb`** for Ubuntu 22.04 or newer, Debian 12 or newer and systems based on them, and **`Foyer.rpm`** for Fedora. 64-bit ARM (such as a Raspberry Pi 4 or 5): **`Foyer-arm64.deb`** and **`Foyer-arm64.rpm`**.
+- Playback uses your system's mpv library, which installs with the package.
+- Updates: Foyer tells you about a new version, and *Download update* opens the new package in your browser for you to install.
+- Not on Linux: the tray icon, start at sign-in, window backdrops, refresh-rate matching, game controllers and HDMI-CEC. Their settings are hidden.
+
+**Windows and Android**
+
+- Fixed: a video that opens instantly, such as a download, could fail to play.
+
 ## Foyer 0.30.1
 
 **New: a Manage alerts page (Windows and Android)**

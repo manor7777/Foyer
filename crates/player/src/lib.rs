@@ -195,9 +195,12 @@ struct Api {
     render_report_swap: unsafe extern "C" fn(*mut c_void),
 }
 
-/// Where a downloaded libmpv lives (%APPDATA%\Foyer\mpv).
+/// Where a downloaded libmpv lives (%APPDATA%\Foyer\mpv). Its parent also holds the user's `mpv.conf`.
 pub fn engine_dir() -> PathBuf {
-    std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("Foyer").join("mpv")
+    let var = |name: &str| std::env::var_os(name).map(PathBuf::from);
+    // Linux: the app's own data folder. Never the shared temp folder, where another user could plant an mpv.conf.
+    let base = if cfg!(any(windows, target_os = "android")) { var("APPDATA") } else { var("XDG_DATA_HOME").or_else(|| var("HOME").map(|h| h.join(".local/share"))) };
+    base.unwrap_or_else(std::env::temp_dir).join("Foyer").join("mpv")
 }
 
 fn dll_candidates() -> Vec<PathBuf> {
@@ -218,27 +221,31 @@ fn dll_candidates() -> Vec<PathBuf> {
     v
 }
 
-/// True when a libmpv DLL is present (next to the app, or downloaded).
+/// True when a libmpv DLL is present (next to the app, or downloaded). Elsewhere the engine comes with the
+/// app (Android) or from the system's packages (Linux), so there is never anything to download.
 pub fn available() -> bool {
-    if cfg!(target_os = "android") {
-        return true; // libmpv.so is packaged in the APK
+    if !cfg!(windows) {
+        return true;
     }
     dll_candidates().iter().any(|p| p.exists())
 }
 
-/// Android loads by bare name: the system linker finds libmpv.so among the APK's native libraries.
+/// Android and Linux load by bare name: the system linker finds libmpv among the APK's native libraries, or
+/// the installed packages (libmpv.so.2, or .so.1 on Ubuntu 22.04).
 fn lib_candidates() -> Vec<PathBuf> {
     if cfg!(target_os = "android") {
         vec![PathBuf::from("libmpv.so")]
-    } else {
+    } else if cfg!(windows) {
         dll_candidates()
+    } else {
+        vec![PathBuf::from("libmpv.so.2"), PathBuf::from("libmpv.so.1")]
     }
 }
 
 fn load_api() -> Result<Api, String> {
     let mut last = String::from("the video engine (libmpv) is not installed yet");
     for p in lib_candidates() {
-        if !cfg!(target_os = "android") && !p.exists() {
+        if cfg!(windows) && !p.exists() {
             continue;
         }
         // Leaked on purpose: never unloaded.
@@ -799,6 +806,16 @@ impl Surface {
         (self.0.redraw)();
     }
 
+    /// Waits (briefly) for the GL thread to create the render context. A file that opens at once (a download) can
+    /// load before the next frame is drawn, and mpv drops the video if the context isn't there yet.
+    fn wait_ready(&self) {
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while self.0.state.lock().unwrap().render == 0 && Instant::now() < deadline {
+            (self.0.redraw)();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
     /// Asks the GL thread to free the render context and waits for it. Returns false if it
     /// could not be released in time (window hidden); the caller must then not destroy mpv.
     fn unpublish(&self) -> bool {
@@ -839,7 +856,8 @@ pub const DEFAULT_OPTIONS: &[(&str, &str)] = &[
     ("osd-level", "0"),
     ("input-default-bindings", "no"),
     ("input-vo-keyboard", "no"),
-    ("idle", "no"),
+    // Waits for the first file (which is loaded only once the window can draw it), then closes as usual.
+    ("idle", "once"),
     // from FixEmby.ps1
     ("cache", "yes"),
     ("demuxer-max-bytes", "1GiB"),
@@ -898,7 +916,8 @@ fn play_inner(url: &str, opts: &Options, controls: &Receiver<Control>, surface: 
             set("demuxer-max-back-bytes", "50MiB");
         } else {
             match opts.hw_mode {
-                2 => set("hwdec", "dxva2-copy"),
+                // The third choice in Settings: DXVA2 on Windows, VA-API on Linux.
+                2 => set("hwdec", if cfg!(windows) { "dxva2-copy" } else { "vaapi-copy" }),
                 3 => set("hwdec", "nvdec"),
                 4 => set("hwdec", "auto-safe"),
                 m => {
@@ -949,6 +968,7 @@ fn play_inner(url: &str, opts: &Options, controls: &Receiver<Control>, surface: 
         };
 
         surface.publish(api, ctx);
+        surface.wait_ready();
         if run(&["loadfile", url]) < 0 {
             surface.unpublish();
             (api.destroy)(ctx);
@@ -1278,6 +1298,23 @@ pub fn set_java_vm(_vm: *mut c_void) {}
 
 #[cfg(test)]
 mod tests {
+    /// Loads the system's libmpv and starts a core the way playback does. Skipped unless FOYER_TEST_LIBMPV
+    /// is set (the Linux workflow sets it).
+    #[test]
+    fn system_libmpv_starts() {
+        if std::env::var_os("FOYER_TEST_LIBMPV").is_none() {
+            return;
+        }
+        let api = super::load_api().expect("libmpv loads with every function Foyer uses");
+        // SAFETY: documented C API; the handle is used only here.
+        unsafe {
+            let ctx = (api.create)();
+            assert!(!ctx.is_null(), "mpv_create");
+            assert!((api.init)(ctx) >= 0, "mpv_initialize");
+            (api.destroy)(ctx);
+        }
+    }
+
     #[test]
     fn redacts_every_kind_of_token() {
         let path = std::env::temp_dir().join(format!("foyer-redact-{}.log", std::process::id()));

@@ -60,6 +60,10 @@ pub enum MediaAction {
     Seek(i64),
 }
 
+/// Linux only (see desktop.rs); Windows and Android identify the app their own way.
+#[cfg(not(target_os = "linux"))]
+pub fn set_app_id() {}
+
 // Real picture-in-picture and the system media session exist on Android only (Windows has its own
 // media-key integration in `media.rs`); everywhere else these do nothing.
 #[cfg(not(target_os = "android"))]

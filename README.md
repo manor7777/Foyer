@@ -7,14 +7,14 @@
 **A fast, native media client for your Emby server. Glassy WinUI-style interface, mpv playback, no web view.**
 
 [![Release](https://img.shields.io/github/v/release/manor7777/Foyer?style=flat-square&color=2bb3ff)](https://github.com/manor7777/Foyer/releases/latest)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android%20%7C%20Android%20TV-0a84ff?style=flat-square)](#install)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android%20%7C%20Android%20TV%20%7C%20Linux-0a84ff?style=flat-square)](#install)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-b7410e?style=flat-square)](https://www.rust-lang.org/)
 [![UI: Slint](https://img.shields.io/badge/UI-Slint-35a7ff?style=flat-square)](https://slint.dev/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 
 </div>
 
-Foyer is a from-scratch replacement for the old Windows desktop theatre apps: one small `.exe`, a modern Fluent look with Mica/Acrylic glass, and playback by [mpv](https://mpv.io/) that handles just about any file you throw at it. It talks to your Emby server's REST API directly (Emby only; Jellyfin and Plex aren't supported). There is no embedded browser and no hosted web page involved.
+Foyer is a from-scratch replacement for the old Windows desktop theatre apps: one small `.exe`, a modern Fluent look with Mica/Acrylic glass, and playback by [mpv](https://mpv.io/) that handles just about any file you throw at it. It talks to your Emby server's REST API directly (Jellyfin and Plex servers work too). There is no embedded browser and no hosted web page involved.
 
 > Foyer is an independent, unofficial client. It is not made by, or affiliated with, Emby or Emby LLC. "Emby" is a trademark of its owner.
 
@@ -52,6 +52,14 @@ Requires Windows 10 or 11 and a working GPU driver.
 
 Android support is new and has had limited testing on real devices. Please report problems with the device model and Android version.
 
+### Linux
+
+1. From the [latest release](https://github.com/manor7777/Foyer/releases/latest), download **`Foyer.deb`** (Ubuntu 22.04 or newer, Debian 12 or newer, Linux Mint and the like) or **`Foyer.rpm`** (Fedora). On 64-bit ARM, such as a Raspberry Pi 4 or 5, take **`Foyer-arm64.deb`** or **`Foyer-arm64.rpm`**.
+2. Install it from the folder you downloaded it to: `sudo apt install ./Foyer.deb` or `sudo dnf install ./Foyer.rpm`. The mpv library comes in with it.
+3. Updates: *Settings → About → Check for updates*, then *Download update*, downloads the new package in your browser; install it the same way.
+
+Linux support is new and has had limited testing. There is no tray icon, start at sign-in, window backdrop, refresh-rate matching, game controller or HDMI-CEC support there. Your own mpv options go in `~/.local/share/Foyer/mpv.conf`.
+
 ## Keys
 
 | Key | Action |
@@ -68,7 +76,7 @@ Android support is new and has had limited testing on real devices. Please repor
 
 - **Playback → Decoding method.** *Automatic* picks a method that draws cleanly on your graphics hardware. If a particular GPU gives a noisy picture, try another entry in the list.
 - **Playback → Skip intros automatically.** Uses the intro markers your Emby server already has.
-- **Advanced → Extensive debug logging.** Off by default. Writes `%APPDATA%\Foyer\logs`; tokens and passwords are redacted.
+- **Advanced → Extensive debug logging.** Off by default. Writes `%APPDATA%\Foyer\logs` (Linux: `~/.local/share/Foyer/logs`); tokens and passwords are redacted.
 - **About → Updates.** Check now, or turn automatic checks and installs off.
 
 ## Build from source
@@ -79,7 +87,7 @@ cd Foyer
 cargo build --release -p foyer
 ```
 
-You need a recent stable Rust toolchain on Windows. The binary is `target/release/foyer.exe`. The workspace has four crates:
+You need a recent stable Rust toolchain. The binary is `target/release/foyer.exe` on Windows and `target/release/foyer` on Linux, where building needs `libfontconfig1-dev` and `libxkbcommon-dev` and running needs libmpv. The workspace has four crates:
 
 | Crate | What it is |
 |---|---|
@@ -90,7 +98,7 @@ You need a recent stable Rust toolchain on Windows. The binary is `target/releas
 
 ## Releasing (maintainers)
 
-Releases are cut by hand: bump `version` in `Cargo.toml`, add a `## Foyer X.Y.Z` section to `CHANGELOG.md`, push, then run **Actions → Release → Run workflow**. One run builds `Foyer.exe` and `Foyer.msi` (Windows), `Foyer.apk` (Android and Android TV) and `Foyer-x86.apk`; if any build or the installer test fails, nothing is published. It tests, signs each checksum with the repository secret `UPDATE_SIGNING_KEY` (an ECDSA P-256 private key in PEM form) and publishes them, with `.sha256` / `.sha256.sig` files for the exe and both APKs. The matching public key is built into the app.
+Releases are cut by hand: bump `version` in `Cargo.toml`, add a `## Foyer X.Y.Z` section to `CHANGELOG.md`, push, then run **Actions → Release → Run workflow**. One run builds `Foyer.exe` and `Foyer.msi` (Windows), `Foyer.apk` (Android and Android TV), `Foyer-x86.apk` and the Linux `.deb` and `.rpm` packages; if any build or install test fails, nothing is published. It tests, signs each checksum with the repository secret `UPDATE_SIGNING_KEY` (an ECDSA P-256 private key in PEM form) and publishes them, with `.sha256` / `.sha256.sig` files for the exe, both APKs and the Linux packages. The matching public key is built into the app.
 
 The APK is signed with an Android keystore kept in the repository secrets `ANDROID_KEYSTORE_BASE64` (the `.jks` file, base64-encoded) and `ANDROID_KEYSTORE_PASSWORD`. **Back that keystore up**: Android refuses to update an app signed with a different key.
 
@@ -98,4 +106,4 @@ The Android video engine (an LGPL build of libmpv and FFmpeg for arm64, 32-bit A
 
 ## Licence
 
-[MIT](LICENSE). Playback is by [mpv](https://mpv.io/) (LGPL build). On Windows it is downloaded at runtime: an unmodified build by [zhongfly/mpv-winbuild](https://github.com/zhongfly/mpv-winbuild), with a copy attached to this repository's `engine-20261112` pre-release (mpv source: [commit `bcde6b93cc`](https://github.com/mpv-player/mpv/commit/bcde6b93cc)). The Android APK bundles LGPL builds of libmpv and FFmpeg as separate shared libraries; the exact source revisions are listed in `SOURCES.txt` in the *libmpv for Android* workflow output, and the build recipe is `.github/workflows/libmpv-android.yml`.
+[MIT](LICENSE). Playback is by [mpv](https://mpv.io/) (LGPL build). On Windows it is downloaded at runtime: an unmodified build by [zhongfly/mpv-winbuild](https://github.com/zhongfly/mpv-winbuild), with a copy attached to this repository's `engine-20261112` pre-release (mpv source: [commit `bcde6b93cc`](https://github.com/mpv-player/mpv/commit/bcde6b93cc)). The Linux packages use the distribution's own libmpv. The Android APK bundles LGPL builds of libmpv and FFmpeg as separate shared libraries; the exact source revisions are listed in `SOURCES.txt` in the *libmpv for Android* workflow output, and the build recipe is `.github/workflows/libmpv-android.yml`.

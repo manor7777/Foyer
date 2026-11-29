@@ -1,7 +1,8 @@
 name: Release
 
 # Manual only: Actions > Release > Run workflow. Builds Foyer.exe and Foyer.msi (Windows), Foyer.apk (Android
-# phone and TV, both ARM kinds) and Foyer-x86.apk, and publishes them all, or nothing. The version comes from Cargo.toml
+# phone and TV, both ARM kinds), Foyer-x86.apk and the Linux packages (.deb and .rpm, x86_64 and 64-bit ARM), and
+# publishes them all, or nothing. The version comes from Cargo.toml
 # ([workspace.package] version); bump it and add a "## Foyer <version>" section to
 # CHANGELOG.md first, then run this.
 on:
@@ -126,8 +127,11 @@ jobs:
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
 
+  linux:
+    uses: ./.github/workflows/linux.yml
+
   publish:
-    needs: [windows, android]
+    needs: [windows, android, linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -140,14 +144,19 @@ jobs:
         with:
           name: Foyer-x86-apk
 
-      - name: Sign the APK checksums (same scheme as the exe; the app's update check needs them)
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: linux-*
+          merge-multiple: true
+
+      - name: Sign the package checksums (same scheme as the exe; the app's update check needs them)
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
         run: |
           printf '%s\n' "$UPDATE_SIGNING_KEY" > "$RUNNER_TEMP/key.pem"
-          for apk in Foyer.apk Foyer-x86.apk; do
-            { sha256sum "$apk" | awk '{print $1}'; echo "version=${{ needs.windows.outputs.version }}"; } > "$apk.sha256"
-            openssl dgst -sha256 -sign "$RUNNER_TEMP/key.pem" -out "$apk.sha256.sig" "$apk.sha256"
+          for file in Foyer.apk Foyer-x86.apk Foyer.deb Foyer-arm64.deb Foyer.rpm Foyer-arm64.rpm; do
+            { sha256sum "$file" | awk '{print $1}'; echo "version=${{ needs.windows.outputs.version }}"; } > "$file.sha256"
+            openssl dgst -sha256 -sign "$RUNNER_TEMP/key.pem" -out "$file.sha256.sig" "$file.sha256"
           done
           rm -f "$RUNNER_TEMP/key.pem"
 
@@ -160,6 +169,10 @@ jobs:
             Foyer.msi \
             Foyer.apk Foyer.apk.sha256 Foyer.apk.sha256.sig \
             Foyer-x86.apk Foyer-x86.apk.sha256 Foyer-x86.apk.sha256.sig \
+            Foyer.deb Foyer.deb.sha256 Foyer.deb.sha256.sig \
+            Foyer-arm64.deb Foyer-arm64.deb.sha256 Foyer-arm64.deb.sha256.sig \
+            Foyer.rpm Foyer.rpm.sha256 Foyer.rpm.sha256.sig \
+            Foyer-arm64.rpm Foyer-arm64.rpm.sha256 Foyer-arm64.rpm.sha256.sig \
             --repo "${{ github.repository }}" \
             --title "Foyer ${{ needs.windows.outputs.version }}" \
             --notes-file notes.md --target "$GITHUB_SHA" --latest

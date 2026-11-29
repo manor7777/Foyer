@@ -1,4 +1,4 @@
-//! Linux and macOS: enough to build and run the shared code for development and tests.
+//! Linux (shipped as .deb and .rpm). macOS only builds, for development and tests.
 use std::path::{Path, PathBuf};
 
 pub fn form_factor() -> super::FormFactor {
@@ -22,19 +22,68 @@ pub fn gpu_names() -> Vec<String> {
     Vec::new()
 }
 
+/// There is no desktop-wide accent to read, so the first choice in Settings is Foyer's own blue.
 pub fn system_accent() -> Option<u32> {
-    None
+    Some(foyer_core::Config::default().accent_rgb)
 }
 
 pub fn set_material(_window: &slint::Window, _idx: usize) {}
 
-pub fn open_folder(_dir: &Path) {}
-
-pub fn system_notify(title: &str, body: &str) {
-    let _ = notify_rust::Notification::new().appname("Foyer").summary(title).body(body).show();
+/// Hands a folder or link to whatever the desktop opens it with.
+fn xdg_open(what: impl AsRef<std::ffi::OsStr>) -> Result<(), String> {
+    let mut child = std::process::Command::new("xdg-open").arg(what).spawn().map_err(|e| format!("Couldn't open it ({e})."))?;
+    std::thread::spawn(move || child.wait());
+    Ok(())
 }
 
-/// Linux (development only): a plain notification, no picture or buttons.
+pub fn open_folder(dir: &Path) {
+    let _ = xdg_open(dir);
+}
+
+/// Opens the new package's download in the browser: installing it needs the system's package tool.
+pub fn update_open(url: &str) -> Result<(), String> {
+    xdg_open(url)
+}
+
+/// Names the window after foyer.desktop, so the desktop shows Foyer's icon and groups it. Needs the window
+/// system to be up (the window created) but the window not yet shown.
+#[cfg(target_os = "linux")]
+pub fn set_app_id() {
+    let _ = slint::set_xdg_app_id("foyer");
+}
+
+/// Stops the screen blanking while a video plays, through the desktop's screensaver service.
+#[cfg(target_os = "linux")]
+pub fn keep_screen_on(on: bool) {
+    use zbus::{block_on, Connection};
+    const NAME: &str = "org.freedesktop.ScreenSaver";
+    const PATH: &str = "/org/freedesktop/ScreenSaver";
+    // Held while a video plays: the desktop drops the request when the connection closes. The cookie is
+    // None when there is no such service, so it isn't asked again on every playback tick.
+    static HELD: std::sync::Mutex<Option<Option<(Connection, u32)>>> = std::sync::Mutex::new(None);
+    let mut held = HELD.lock().unwrap();
+    if !on {
+        if let Some(Some((conn, cookie))) = held.take() {
+            let _ = block_on(conn.call_method(Some(NAME), PATH, Some(NAME), "UnInhibit", &cookie));
+        }
+    } else if held.is_none() {
+        *held = Some(block_on(async {
+            let conn = Connection::session().await.ok()?;
+            let reply = conn.call_method(Some(NAME), PATH, Some(NAME), "Inhibit", &("Foyer", "Playing a video")).await.ok()?;
+            let cookie: u32 = reply.body().deserialize().ok()?;
+            Some((conn, cookie))
+        }));
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn keep_screen_on(_on: bool) {}
+
+pub fn system_notify(title: &str, body: &str) {
+    let _ = notify_rust::Notification::new().appname("Foyer").icon("foyer").summary(title).body(body).show();
+}
+
+/// A plain notification, no picture or buttons.
 pub fn system_notify_rich(n: &super::RichNote) {
     system_notify(&n.title, &n.body);
 }
@@ -70,6 +119,13 @@ pub fn set_start_at_login(_on: bool) -> Result<(), String> {
 }
 pub fn schedule_background_checks(_minutes: u64) {}
 
-pub fn export_logs(_dir: &Path) -> Result<String, String> {
-    Err("Not supported here.".into())
+/// Copies the log files into ~/Downloads/Foyer logs. Returns where they went.
+pub fn export_logs(dir: &Path) -> Result<String, String> {
+    let home = std::env::var_os("HOME").ok_or("No home folder.")?;
+    let target = PathBuf::from(home).join("Downloads").join("Foyer logs");
+    std::fs::create_dir_all(&target).map_err(|e| e.to_string())?;
+    for e in std::fs::read_dir(dir).map_err(|e| e.to_string())?.flatten() {
+        std::fs::copy(e.path(), target.join(e.file_name())).map_err(|e| e.to_string())?;
+    }
+    Ok(format!("Saved to {}", target.display()))
 }

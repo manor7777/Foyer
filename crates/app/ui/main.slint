@@ -8,8 +8,12 @@ import { ScrollView, Spinner, Palette as SysPalette } from "std-widgets.slint";
 export global Device {
     in property <bool> touch: false;
     in property <bool> tv: false;
-    /// Mouse and keyboard (Windows): hover effects, tray, window options.
+    /// Mouse and keyboard (Windows and Linux): hover effects, window options.
     out property <bool> desktop: !touch && !tv;
+    /// Linux, set from Rust: no tray, backdrops, refresh-rate switching or self-installing updates.
+    in property <bool> linux: false;
+    /// Settings that only the Windows build can act on.
+    out property <bool> windows: desktop && !linux;
 }
 
 /// TV remote: Up / Down inside a text field must move focus on instead of moving the text cursor.
@@ -4571,7 +4575,7 @@ export component AppWindow inherits Window {
                                 toggled(c) => { root.set-clock-24h(c); }
                             }
                         }
-                        SettingRow {
+                        if !Device.linux: SettingRow {
                             title: "Match the screen's refresh rate";
                             description: Device.desktop ? "While a video plays full screen, switches the screen to a rate that suits it (such as 24 Hz for films) and puts it back after. The screen may blink." : "While a video plays, asks the screen for a refresh rate that suits it, where the device offers one. A TV may blink.";
                             ToggleSwitch {
@@ -4634,7 +4638,7 @@ export component AppWindow inherits Window {
                             description: "If the picture looks noisy or corrupt with hardware decoding on, try another method.";
                             Dropdown {
                                 width: 230px;
-                                model: ["Automatic", "Automatic (convert)", "DXVA2", "NVIDIA NVDEC", "Zero-copy"];
+                                model: ["Automatic", "Automatic (convert)", Device.linux ? "VA-API" : "DXVA2", "NVIDIA NVDEC", "Zero-copy"];
                                 current-index <=> root.hw-mode;
                                 selected => { root.set-hw-mode(self.current-index); }
                             }
@@ -4647,7 +4651,7 @@ export component AppWindow inherits Window {
                                 toggled(c) => { root.set-on-top(c); }
                             }
                         }
-                        if Device.desktop: SettingRow {
+                        if Device.windows: SettingRow {
                             title: "Close to tray";
                             description: "Closing the window keeps Foyer running in the notification area so it can keep checking for new episodes. Right-click the tray icon to quit.";
                             ToggleSwitch {
@@ -4745,10 +4749,10 @@ export component AppWindow inherits Window {
                         }
                         SettingRow {
                             title: "Accent colour";
-                            description: Device.desktop ? "The colour the whole app is built around. Match your Windows accent colour, or pick your own." : "The colour the whole app is built around. Follow your phone's Material You colour (from your wallpaper), or pick your own.";
+                            description: Device.linux ? "The colour the whole app is built around. Keep Foyer's own, or pick yours." : Device.desktop ? "The colour the whole app is built around. Match your Windows accent colour, or pick your own." : "The colour the whole app is built around. Follow your phone's Material You colour (from your wallpaper), or pick your own.";
                             Dropdown {
                                 width: 230px;
-                                model: [Device.desktop ? "Match Windows" : (Device.touch ? "Material You" : "Match system"), "Pick a colour"];
+                                model: [Device.linux ? "Foyer blue" : Device.desktop ? "Match Windows" : (Device.touch ? "Material You" : "Match system"), "Pick a colour"];
                                 current-index <=> root.accent-mode;
                                 selected => { root.set-accent-mode(self.current-index); }
                             }
@@ -4768,7 +4772,7 @@ export component AppWindow inherits Window {
                                     spacing: 8px;
                                     alignment: start;
                                     Text {
-                                        text: Device.desktop ? "Windows colours" : "Colours";
+                                        text: Device.windows ? "Windows colours" : "Colours";
                                         font-size: 12px * Scale.text-scale;
                                         color: Palette.foreground;
                                         opacity: 0.65;
@@ -4874,7 +4878,7 @@ export component AppWindow inherits Window {
                                 }
                             }
                         }
-                        if Device.desktop: SettingRow {
+                        if Device.windows: SettingRow {
                             title: "Window material";
                             description: "Experimental. Mica and Acrylic let your Windows wallpaper and accent colour show through the window (Windows 11).";
                             divider: false;
@@ -4980,8 +4984,9 @@ export component AppWindow inherits Window {
                             }
                         }
                         SettingRow {
-                            title: Device.desktop ? "Windows notifications" : "System notifications";
-                            description: Device.desktop ? "Also show a Windows notification, not just the banner inside Foyer." : "Also show an Android notification, not just the banner inside Foyer.";
+                            title: Device.windows ? "Windows notifications" : "System notifications";
+                            description: Device.windows ? "Also show a Windows notification, not just the banner inside Foyer." : Device.linux ? "Also show a desktop notification, not just the banner inside Foyer." : "Also show an Android notification, not just the banner inside Foyer.";
+                            divider: !Device.linux;
                             ToggleSwitch {
                                 checked <=> root.notify-windows;
                                 toggled(c) => { root.set-notify-windows(c); }
@@ -4996,7 +5001,7 @@ export component AppWindow inherits Window {
                                 toggled(c) => { root.set-background-notify(c); }
                             }
                         }
-                        if Device.desktop: SettingRow {
+                        if Device.windows: SettingRow {
                             title: "Start Foyer when I sign in";
                             description: "Starts in the notification area, so alerts arrive without opening the window.";
                             divider: false;
@@ -5010,11 +5015,11 @@ export component AppWindow inherits Window {
                         label: "Downloads";
                         SettingRow {
                             title: "Save downloaded files to";
-                            description: "Where \"Download as file\" puts files. Leave empty for Downloads\\Foyer. Offline copies always stay inside Foyer.";
+                            description: "Where \"Download as file\" puts files. Leave empty for Downloads" + (Device.linux ? "/" : "\\") + "Foyer. Offline copies always stay inside Foyer.";
                             divider: false;
                             LineEdit {
                                 preferred-width: 280px;
-                                placeholder-text: "Downloads\\Foyer";
+                                placeholder-text: Device.linux ? "Downloads/Foyer" : "Downloads\\Foyer";
                                 text <=> DownloadsUi.folder;
                                 edited(t) => { DownloadsUi.set-folder(t); }
                             }
@@ -5022,7 +5027,7 @@ export component AppWindow inherits Window {
                     }
                     if SettingsUi.shows(6): SettingGroup {
                         label: "Advanced";
-                        if Device.desktop: SettingRow {
+                        if Device.windows: SettingRow {
                             title: "TV remote over HDMI (CEC)";
                             description: "Control Foyer with your TV's remote through a Pulse-Eight USB-CEC adapter and its software. Game controllers work without any setting.";
                             ToggleSwitch {
@@ -5041,14 +5046,14 @@ export component AppWindow inherits Window {
                         }
                         if root.debug-logging: SettingRow {
                             title: "Log files";
-                            description: Device.touch ? "Save a copy to your Downloads folder, then send it." : "Stored in %APPDATA%\\Foyer\\logs";
+                            description: Device.touch ? "Save a copy to your Downloads folder, then send it." : Device.linux ? "Stored in ~/.local/share/Foyer/logs" : "Stored in %APPDATA%\\Foyer\\logs";
                             divider: false;
                             if !Device.touch: Button {
                                 text: "Open folder";
                                 clicked => { root.open-logs(); }
                             }
                             Button {
-                                text: Device.touch ? "Save to Downloads" : "Save copy to…";
+                                text: Device.touch || Device.linux ? "Save to Downloads" : "Save copy to…";
                                 clicked => { root.export-logs(); }
                             }
                             Button {
@@ -5110,7 +5115,7 @@ export component AppWindow inherits Window {
                             title: "Foyer " + root.app-version;
                             description: root.update-status == "" ? "A native Rust media client. Playback by mpv." : root.update-status;
                             Button {
-                                text: root.update-ready ? "Restart now" : (root.update-available ? (Device.desktop ? "Install update" : "Download update") : "Check for updates");
+                                text: root.update-ready ? "Restart now" : (root.update-available ? (Device.windows ? "Install update" : "Download update") : "Check for updates");
                                 enabled: !root.update-checking && !root.update-installing;
                                 clicked => {
                                     if root.update-ready { root.restart-app(); }
@@ -5121,13 +5126,14 @@ export component AppWindow inherits Window {
                         }
                         SettingRow {
                             title: "Check for updates on start";
-                            description: "Looks for a newer release when Foyer opens. Updates are only installed if their signature is valid.";
+                            description: Device.linux ? "Looks for a newer release when Foyer opens." : "Looks for a newer release when Foyer opens. Updates are only installed if their signature is valid.";
+                            divider: Device.windows;
                             ToggleSwitch {
                                 checked <=> root.update-check-on;
                                 toggled(c) => { root.set-update-check-on(c); }
                             }
                         }
-                        if Device.desktop: SettingRow {
+                        if Device.windows: SettingRow {
                             title: "Install updates automatically";
                             description: "Downloads a new version in the background, then restarts Foyer by itself once nothing is playing or downloading (back to the tray if it was hidden there).";
                             divider: false;
