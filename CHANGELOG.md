@@ -2,6 +2,13 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.29.17
+
+**Android: pages show behind the bottom bar**
+
+- The flat strip under the floating bottom bar is gone: pages now run to the bottom of the screen and show around and behind the bar. Each page still scrolls far enough for its last item to clear the bar.
+- Windows and TV are unchanged (they use the side menu). No new permissions.
+
 ## Foyer 0.29.16
 
 **Security (Windows and Android)**
