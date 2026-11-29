@@ -13,15 +13,26 @@ Rules:
 - A committed graphify-out/graph.json is rewritten whole on every build, so a large diff to it in a pull request is expected. Do not flag it as churn or suggest skipping the graph rebuild or its hooks.
 - When you commit and push, include the graphify-out/ files (cache, hook session files, graph updates) and AGENTS.md / CLAUDE.md changes too, so they never linger as uncommitted changes.
 
+## Platforms
+
+Foyer ships from this one codebase for **Windows** (`Foyer.exe` and the `Foyer.msi` installer), **Android**: phones, tablets and TV (`Foyer.apk`, both ARM kinds) plus Chromebooks and emulators (`Foyer-x86.apk`), and **Linux** (`.deb` and `.rpm` for x86_64 and 64-bit ARM). Every release publishes all of them. **None is a side project: each is a first-class target of `main`.**
+
+### Every feature works on every platform, and lands on `main`
+
+- **Every feature and fix must work on Windows, Android and Linux, in the same change.** Do not add something for one platform and leave the others for later. If it genuinely cannot work on a platform (for example a tray icon), give that platform a sensible equivalent or a quiet no-op, hide any setting that would do nothing there (`Device.desktop` / `Device.windows` / `Device.linux` in the UI), and say so in `CHANGELOG.md`. A platform added later joins this rule.
+- Release notes say what changes on each platform, including any a feature does not reach.
+- **Work goes to `main`.** The `android` branch is only a scratch branch we occasionally use while building Android-specific changes. Never leave work stranded on it: merge it into `main` (fast-forward when possible) so `main` always contains everything, and always release from `main`. Do not keep platform code that exists only on a branch.
+- Releases come from `main` and publish every artifact together; if any platform's build fails, nothing is published.
+
+## Linux
+
+- `.github/workflows/linux.yml` runs on every push and pull request: it builds both architectures, installs each package on clean Ubuntu, Debian and Fedora systems, starts it, and plays a clip through the app's video path (`crates/app/examples/videotest.rs`). If it fails, fix that before anything else.
+- OS-specific code lives in `crates/app/src/platform/` (`desktop.rs` is Linux).
+- libmpv is the system's own (`libmpv.so.2` or `.so.1`), so don't rely on mpv options newer than 0.34.
+- Updates open the package in the browser. Keep the asset names (`Foyer.deb`, `Foyer-arm64.deb`, `Foyer.rpm`, `Foyer-arm64.rpm`): installed copies look for them.
+- Package contents and dependencies are in `crates/app/Cargo.toml`; check layouts with the preview's `linux` kind.
+
 ## Android
-
-Foyer ships for Windows (`Foyer.exe` and the `Foyer.msi` installer) and Android: phones, tablets and TV (`Foyer.apk`, both ARM kinds) plus Chromebooks and emulators (`Foyer-x86.apk`), all from this one codebase, and every release publishes all of them. **Android is not a side project: it is a first-class target of `main`.**
-
-### Every feature works on both, and lands on `main`
-
-- **Every feature and fix must work on Android as well as Windows, in the same change.** Do not add a Windows-only feature and leave Android for later. If a feature genuinely cannot work on a platform (for example a tray icon), give that platform a sensible equivalent or a quiet no-op, hide any setting that would do nothing there (see `Device.desktop` in the UI), and say so in `CHANGELOG.md`.
-- **Work goes to `main`.** The `android` branch is only a scratch branch we occasionally use while building Android-specific changes. Never leave work stranded on it: merge it into `main` (fast-forward when possible) so `main` always contains everything, and always release from `main`. Do not keep Android code that exists only on a branch.
-- Releases come from `main` and publish both artifacts together; if either build fails, nothing is published.
 
 ### Rules for keeping it compatible
 

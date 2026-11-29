@@ -28,6 +28,7 @@ fn main() {
     let device = ui.global::<foyer::Device>();
     device.set_touch(kind == "touch");
     device.set_tv(kind == "tv");
+    device.set_linux(kind == "linux");
     if page == "detail" {
         ui.set_detail(foyer::Detail {
             id: "1".into(),

@@ -75,7 +75,7 @@ fn perf_report() {
     ));
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(windows)]
 mod engine;
 mod platform;
 mod update;
@@ -4404,11 +4404,13 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     std::thread::spawn(prune_image_cache);
     let ui = AppWindow::new()?;
+    platform::set_app_id();
     {
         let ff = platform::form_factor();
         let device = ui.global::<Device>();
         device.set_touch(ff == platform::FormFactor::Touch);
         device.set_tv(ff == platform::FormFactor::Tv);
+        device.set_linux(cfg!(target_os = "linux"));
     }
     // Phones turn to landscape while a video plays (TVs already are, desktops have no use for it).
     if platform::form_factor() == platform::FormFactor::Touch {
@@ -5350,8 +5352,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
             debug_banner(&cfg);
         }
     }
-    // On Android libmpv ships inside the APK, so there is nothing to download.
-    #[cfg(not(target_os = "android"))]
+    // Only Windows downloads the video engine: Android's ships inside the APK, Linux's comes with the package.
+    #[cfg(windows)]
     if !player::available() {
         let weak = ui.as_weak();
         let say = move |header: &str, text: String| {

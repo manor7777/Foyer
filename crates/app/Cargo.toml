@@ -2,6 +2,8 @@
 name = "foyer"
 version.workspace = true
 edition.workspace = true
+license = "MIT"
+description = "Native media client for Emby, Jellyfin and Plex"
 build = "build.rs"
 
 [lib]
@@ -31,14 +33,18 @@ i-slint-core = { version = "=1.18.1", default-features = false }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 slint = { version = "1.18", features = ["unstable-winit-030"] }
-sevenz-rust2 = "0.13"
 notify-rust = "4"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Keeps the screen on during playback (the same D-Bus library notify-rust uses).
+zbus = { version = "6", default-features = false, features = ["default-rt"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"
 slint = { version = "1.18", default-features = false, features = ["std", "compat-1-2", "renderer-femtovg", "accessibility", "gettext", "image-default-formats", "backend-android-activity-06"] }
 
 [target.'cfg(windows)'.dependencies]
+sevenz-rust2 = "0.13"
 tray-icon = "0.19"
 windows-sys = { version = "0.59", features = ["Win32_System_Registry", "Win32_Foundation", "Win32_System_Power", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_Security_Cryptography", "Win32_Graphics_Gdi", "Win32_UI_Input_XboxController"] }
 windows = { version = "0.62", features = ["Foundation", "Media", "Data_Xml_Dom", "UI_Notifications", "Win32_Foundation", "Win32_System_WinRT"] }
@@ -49,6 +55,53 @@ slint = { version = "1.18", features = ["software-renderer-systemfonts"] }
 [build-dependencies]
 slint-build = "1.18"
 embed-resource = "3"
+
+# Linux packages (.github/workflows/linux.yml). libmpv and the window-system libraries are loaded at run
+# time, so they are listed by hand; the library the binary links against is worked out by the tools.
+[package.metadata.deb]
+name = "foyer"
+maintainer = "manor7777 <manor7777@users.noreply.github.com>"
+copyright = "manor7777"
+extended-description = "A native client for Emby, Jellyfin and Plex servers, with playback by mpv."
+section = "video"
+priority = "optional"
+depends = "$auto, libmpv2 | libmpv1, libfontconfig1, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libx11-xcb1, libxcursor1, libxrandr2, libxi6, libgl1, libegl1, libwayland-client0, libwayland-cursor0, libwayland-egl1, xdg-utils"
+assets = [
+    ["target/release/foyer", "usr/bin/", "755"],
+    ["linux/foyer.desktop", "usr/share/applications/foyer.desktop", "644"],
+    ["assets/app.png", "usr/share/icons/hicolor/256x256/apps/foyer.png", "644"],
+    ["../../LICENSE", "usr/share/doc/foyer/copyright", "644"],
+]
+
+[package.metadata.generate-rpm]
+name = "foyer"
+license = "MIT"
+summary = "Native media client for Emby, Jellyfin and Plex"
+url = "https://github.com/manor7777/Foyer"
+assets = [
+    { source = "target/release/foyer", dest = "/usr/bin/foyer", mode = "755" },
+    { source = "linux/foyer.desktop", dest = "/usr/share/applications/foyer.desktop", mode = "644" },
+    { source = "assets/app.png", dest = "/usr/share/icons/hicolor/256x256/apps/foyer.png", mode = "644" },
+    { source = "../../LICENSE", dest = "/usr/share/licenses/foyer/LICENSE", mode = "644" },
+]
+
+# Fedora's package names.
+[package.metadata.generate-rpm.requires]
+mpv-libs = "*"
+fontconfig = "*"
+libxkbcommon = "*"
+libxkbcommon-x11 = "*"
+libX11 = "*"
+libX11-xcb = "*"
+libXcursor = "*"
+libXrandr = "*"
+libXi = "*"
+libglvnd-glx = "*"
+libglvnd-egl = "*"
+libwayland-client = "*"
+libwayland-cursor = "*"
+libwayland-egl = "*"
+xdg-utils = "*"
 
 # Android packaging (cargo-apk). libmpv.so per ABI goes in crates/app/android/libs/<abi>/ (not committed;
 # the CI job fetches it). One APK runs on phones, tablets and Android TV.
