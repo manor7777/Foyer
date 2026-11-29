@@ -434,6 +434,44 @@ fn cards_model(cards: &[CardData]) -> ModelRc<Card> {
     ModelRc::new(VecModel::from(cards.iter().map(to_card).collect::<Vec<_>>()))
 }
 
+/// Updates the Home rows in place, so the scroll position, the focused card and loaded pictures survive.
+fn merge_rows(model: &VecModel<Row>, fresh: Vec<Row>) {
+    for i in (0..model.row_count()).rev() {
+        if model.row_data(i).is_some_and(|old| !fresh.iter().any(|r| r.title == old.title)) {
+            model.remove(i);
+        }
+    }
+    let count = fresh.len();
+    for (i, row) in fresh.into_iter().enumerate() {
+        match model.row_data(i) {
+            Some(old) if old.title == row.title => merge_cards(&old.cards, &row.cards),
+            _ => model.insert(i, row),
+        }
+    }
+    while model.row_count() > count {
+        model.remove(count);
+    }
+}
+
+fn merge_cards(old: &ModelRc<Card>, new: &ModelRc<Card>) {
+    let Some(model) = old.as_any().downcast_ref::<VecModel<Card>>() else { return };
+    let had: Vec<Card> = model.iter().collect();
+    for (i, mut card) in new.iter().enumerate() {
+        if let Some(h) = had.iter().find(|h| h.id == card.id) {
+            card.image = h.image.clone();
+            card.loading = h.loading;
+        }
+        if i >= model.row_count() {
+            model.push(card);
+        } else if model.row_data(i).as_ref() != Some(&card) {
+            model.set_row_data(i, card);
+        }
+    }
+    while model.row_count() > new.row_count() {
+        model.remove(new.row_count());
+    }
+}
+
 // ---------------------------------------------------------------- images
 
 #[derive(Clone, Copy)]
@@ -1163,18 +1201,46 @@ impl Ctx {
 
     // ---- pages
 
+    /// Updates Home, if it is showing, a moment from now (several notifications arrive together). Any thread.
+    fn refresh_home_soon(&self) {
+        static LATEST: AtomicU64 = AtomicU64::new(0);
+        let n = LATEST.fetch_add(1, Ordering::SeqCst) + 1;
+        let ctx = self.clone();
+        self.rt.spawn(async move {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            if LATEST.load(Ordering::SeqCst) != n {
+                return;
+            }
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = ctx.ui.upgrade() else { return };
+                let home = matches!(ctx.st.lock().unwrap().nav.last(), Some(Page::Home));
+                if home && ui.get_page().as_str() == "home" && !ui.get_busy() {
+                    ctx.load_home(true);
+                }
+            });
+        });
+    }
+
     fn show_home(&self) {
+        self.load_home(false);
+    }
+
+    /// `quiet` updates the Home already on screen in place, with no spinner and no error page.
+    fn load_home(&self, quiet: bool) {
         let Some((client, uid)) = self.session() else { return };
-        let my = self.begin();
-        if let Some(ui) = self.ui.upgrade() {
+        let my = if quiet { self.gen.fetch_add(1, Ordering::SeqCst) + 1 } else { self.begin() };
+        if let (false, Some(ui)) = (quiet, self.ui.upgrade()) {
             ui.set_page("home".into());
             ui.set_rows(ModelRc::new(VecModel::<Row>::default()));
         }
         let ctx = self.clone();
         self.rt.spawn(async move {
             let (resume, next, views) = tokio::join!(client.resume(&uid), client.next_up(&uid), client.views(&uid));
+            // A quiet refresh keeps what is on screen rather than drop rows the server failed to send.
+            let mut failed = resume.is_err() || next.is_err();
             let views = match views {
                 Ok(v) => v,
+                Err(_) if quiet => return,
                 Err(e) => return ctx.fail(my, e),
             };
             {
@@ -1191,8 +1257,13 @@ impl Ctx {
             let hidden = ctx.st.lock().unwrap().cfg.hidden_rows.clone();
             let shown = |name: &str| !hidden.iter().any(|h| h == name);
             let mut idx = 0usize;
+            let mut fresh: Vec<(String, bool, Vec<CardData>)> = Vec::new();
             let mut add_cards = |title: &str, wide: bool, cards: Vec<CardData>, ctx: &Ctx| {
                 if cards.is_empty() {
+                    return;
+                }
+                if quiet {
+                    fresh.push((title.to_string(), wide, cards));
                     return;
                 }
                 let jobs = cards.iter().enumerate().filter_map(|(c, card)| card.image.clone().map(|u| (Slot::Home(idx, c), u))).collect();
@@ -1238,22 +1309,39 @@ impl Ctx {
                     "latest" => {
                         for v in views.iter().take(6) {
                             if matches!(v.collection_type.as_deref(), Some("movies" | "tvshows" | "homevideos" | "boxsets" | "music")) {
-                                if let Ok(latest) = ctx.session_client().latest(&uid, &v.id).await {
-                                    add_cards(&format!("Recently added to {}", v.name), false, to_cards(&latest, false), &ctx);
+                                match ctx.session_client().latest(&uid, &v.id).await {
+                                    Ok(latest) => add_cards(&format!("Recently added to {}", v.name), false, to_cards(&latest, false), &ctx),
+                                    Err(_) => failed = true,
                                 }
                             }
                         }
                     }
                     "released" => {
                         let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-                        if let Ok(list) = client.recently_released(&uid, &today).await {
-                            add_cards("Recently released", false, to_cards(&list, false), &ctx);
+                        match client.recently_released(&uid, &today).await {
+                            Ok(list) => add_cards("Recently released", false, to_cards(&list, false), &ctx),
+                            Err(_) => failed = true,
                         }
                     }
                     _ => {}
                 }
             }
-            ctx.post(my, |ui| ui.set_busy(false));
+            if !quiet {
+                ctx.post(my, |ui| ui.set_busy(false));
+            } else if !failed {
+                let jobs = fresh
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(r, (_, _, cards))| cards.iter().enumerate().filter_map(move |(c, card)| card.image.clone().map(|u| (Slot::Home(r, c), u))))
+                    .collect();
+                ctx.post(my, move |ui| {
+                    let rows = fresh.into_iter().map(|(title, wide, cards)| Row { title: title.into(), wide, cards: cards_model(&cards) }).collect();
+                    if let Some(m) = ui.get_rows().as_any().downcast_ref::<VecModel<Row>>() {
+                        merge_rows(m, rows);
+                    }
+                });
+                ctx.spawn_images(&client, my, jobs);
+            }
         });
     }
 
@@ -1756,6 +1844,7 @@ impl Ctx {
         ui.set_notify_windows(s.cfg.notify_windows);
         ui.set_notify_issues(s.cfg.notify_issues);
         ui.set_notify_my_issues(s.cfg.notify_my_issues);
+        ui.set_notify_anything(s.cfg.notify_anything);
         ui.set_update_check_on(s.cfg.update_check);
         ui.set_update_install_on(s.cfg.update_install);
         ui.set_app_version(update::current_version().into());
@@ -4894,6 +4983,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let c = ctx.clone();
     ui.on_set_notify_my_issues(move |v| c.update_cfg(|cfg| cfg.notify_my_issues = v));
     let c = ctx.clone();
+    ui.on_set_notify_anything(move |v| c.set_notify_anything(v));
+    let c = ctx.clone();
     ui.on_sr_issue_comment(move |t| c.sr_issue_comment(t.to_string()));
     let c = ctx.clone();
     ui.on_sr_issue_resolve(move |r| c.sr_issue_resolve(r));
@@ -5644,4 +5735,23 @@ fn android_main(app: slint::android::AndroidApp) {
     // single-instance port, the runtime) would make the next launch exit straight away, leaving the app
     // unable to open until force-stopped; end the process so the next launch starts clean.
     std::process::exit(0);
+}
+
+#[cfg(test)]
+mod home_tests {
+    use super::*;
+
+    #[test]
+    fn quiet_refresh_merges_rows_in_place() {
+        let row = |title: &str, ids: &[&str]| Row { title: title.into(), wide: false, cards: ModelRc::new(VecModel::from(ids.iter().map(|i| Card { id: (*i).into(), ..Default::default() }).collect::<Vec<_>>())) };
+        let model = VecModel::from(vec![row("Gone", &["x"]), row("Latest", &["a", "b"])]);
+        let kept = model.row_data(1).unwrap().cards;
+        merge_rows(&model, vec![row("Next Up", &["n"]), row("Latest", &["c", "a"])]);
+        let titles: Vec<String> = model.iter().map(|r| r.title.to_string()).collect();
+        assert_eq!(titles, ["Next Up", "Latest"]);
+        // The same card list, updated: whatever was focused or scrolled in it stays.
+        assert!(model.row_data(1).unwrap().cards == kept);
+        let ids: Vec<String> = kept.iter().map(|c| c.id.to_string()).collect();
+        assert_eq!(ids, ["c", "a"]);
+    }
 }
