@@ -140,7 +140,7 @@ pub struct Config {
     pub notify_episodes: bool,
     #[serde(default = "yes")]
     pub notify_windows: bool,
-    /// 0 = every batch of new episodes, 1 = only when a whole season is ready.
+    /// Requested series: 0 = when the first episodes arrive, 1 = only when a whole season is ready.
     #[serde(default)]
     pub notify_mode: usize,
     /// Index into seerr::NOTIFY_INTERVALS (minutes).
@@ -150,6 +150,12 @@ pub struct Config {
     pub notify_issues: bool,
     #[serde(default = "yes")]
     pub notify_my_issues: bool,
+    /// Announce every movie and episode added to the server, followed or not.
+    #[serde(default)]
+    pub notify_anything: bool,
+    /// "user id|date added" of the newest title already seen by that check; empty = start afresh.
+    #[serde(default)]
+    pub new_mark: String,
     /// Look for a newer release when Foyer starts.
     #[serde(default = "yes")]
     pub update_check: bool,
@@ -288,6 +294,8 @@ impl Default for Config {
             notify_interval: default_notify_interval(),
             notify_issues: true,
             notify_my_issues: true,
+            notify_anything: false,
+            new_mark: String::new(),
             update_check: true,
             update_install: true,
             debug_logging: false,

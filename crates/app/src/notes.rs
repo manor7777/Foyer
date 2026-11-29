@@ -330,6 +330,7 @@ impl Ctx {
                 if let Some((client, uid)) = ctx.session() {
                     let _one = CHECKING.lock().await;
                     ctx.check_followed(&client, &uid).await;
+                    ctx.check_new(&client, &uid).await;
                     ctx.check_server_update(&client).await;
                 }
                 tokio::time::sleep(Duration::from_secs(15 * 60)).await;
@@ -343,6 +344,7 @@ impl Ctx {
         let _one = CHECKING.lock().await;
         if let Some((client, uid)) = self.session() {
             self.check_followed(&client, &uid).await;
+            self.check_new(&client, &uid).await;
             self.check_server_update(&client).await;
         }
         let seerr_on = self.st.lock().unwrap().cfg.seerr_enabled;
@@ -354,6 +356,61 @@ impl Ctx {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    }
+
+    /// Settings > Alerts > "Anything new on the server". Turning it on starts from what is there now.
+    pub fn set_notify_anything(&self, on: bool) {
+        self.update_cfg(|c| {
+            c.notify_anything = on;
+            c.new_mark.clear();
+        });
+        if let (true, Some((client, uid))) = (on, self.session()) {
+            let ctx = self.clone();
+            self.rt.spawn(async move {
+                let _one = CHECKING.lock().await;
+                ctx.check_new(&client, &uid).await;
+            });
+        }
+    }
+
+    /// Announces movies and episodes added since the last look (followed series announce themselves).
+    async fn check_new(&self, client: &Client, uid: &str) {
+        let cfg = self.st.lock().unwrap().cfg.clone();
+        if !cfg.notify_enabled || !cfg.notify_anything {
+            return;
+        }
+        let Ok(items) = client.recently_added(uid).await else { return };
+        let (new, mark) = added_since(&items, &cfg.new_mark, uid);
+        if mark != cfg.new_mark {
+            self.update_cfg(|c| c.new_mark = mark);
+        }
+        // One notification per movie, and one per series however many episodes arrived. Specials are left out.
+        let mut groups: Vec<Vec<&Item>> = Vec::new();
+        for i in new {
+            let special = i.kind == "Episode" && i.parent_index_number == Some(0);
+            let followed = cfg.followed.iter().any(|f| Some(&f.id) == i.series_id.as_ref());
+            if special || followed || hide::hidden(&cfg, i, false) {
+                continue;
+            }
+            match groups.iter_mut().find(|g| i.series_id.is_some() && g[0].series_id == i.series_id) {
+                Some(g) => g.push(i),
+                None => groups.push(vec![i]),
+            }
+        }
+        for g in groups.iter_mut().take(4) {
+            g.sort_by_key(|e| (e.parent_index_number, e.index_number));
+            let first = g[0];
+            let (title, body) = if first.kind == "Episode" {
+                let name = first.series_name.as_deref().unwrap_or(&first.name);
+                (format!("New episode{} of {name}", if g.len() == 1 { "" } else { "s" }), seerr::describe_eps(g))
+            } else {
+                (format!("New movie: {}", first.name), "Now on your server.".to_string())
+            };
+            self.notify_user(title, body, Some(first.id.clone()));
+        }
+        if groups.len() > 4 {
+            self.notify_user(format!("{} more new titles", groups.len() - 4), "They are on your server now.".into(), None);
         }
     }
 
@@ -409,6 +466,41 @@ impl Ctx {
                 self.notify_user(title, body, Some(first));
             }
         }
+    }
+}
+
+/// The items added after `mark`, and the mark to keep. A missing mark, or another user's (server
+/// switched), reports nothing and starts from the newest item there.
+// shortcut: goes by the server's "date added"; a server set to use file dates hides files older than the mark.
+fn added_since<'a>(items: &'a [Item], mark: &str, uid: &str) -> (Vec<&'a Item>, String) {
+    let since = mark.split_once('|').filter(|(u, _)| *u == uid).map(|(_, d)| d);
+    let new = match since {
+        Some(s) => items.iter().filter(|i| i.date_created.as_deref().is_some_and(|d| d > s)).collect(),
+        None => Vec::new(),
+    };
+    // Never move the mark back (the newest item may have been deleted).
+    let newest = items.iter().filter_map(|i| i.date_created.as_deref()).max().max(since);
+    (new, newest.map(|d| format!("{uid}|{d}")).unwrap_or_default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reports_only_what_was_added_after_the_mark() {
+        let item = |d: &str| Item { date_created: Some(d.into()), ..Default::default() };
+        let items = [item("2026-03"), item("2026-02")];
+        // First look, and another user's mark: silent.
+        for mark in ["", "other|2026-01"] {
+            let (new, keep) = added_since(&items, mark, "u");
+            assert!(new.is_empty());
+            assert_eq!(keep, "u|2026-03");
+        }
+        let (new, keep) = added_since(&items, "u|2026-02", "u");
+        assert_eq!((new.len(), keep.as_str()), (1, "u|2026-03"));
+        let (new, keep) = added_since(&items[1..], "u|2026-03", "u");
+        assert_eq!((new.len(), keep.as_str()), (0, "u|2026-03"));
     }
 }
 

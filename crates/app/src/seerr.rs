@@ -1844,7 +1844,8 @@ impl Ctx {
         let mut notes: Vec<(String, String, Option<String>)> = Vec::new();
         dlog(&format!("notifier: checking {} requests", reqs.len()));
 
-        for r in reqs.iter().filter(|r| r.status == status::REQ_APPROVED) {
+        // Seerr is asked for this user's requests only; check again so nobody else's can slip through.
+        for r in reqs.iter().filter(|r| r.status == status::REQ_APPROVED && r.requested_by.as_ref().is_none_or(|u| u.id == user.id)) {
             let Some(m) = &r.media else { continue };
             let Some(tmdb) = m.tmdb_id else { continue };
             let title = self.st.lock().unwrap().sr.titles.get(&(m.media_type.clone(), tmdb)).map(|t| t.title.clone()).unwrap_or_else(|| format!("#{tmdb}"));
@@ -1867,7 +1868,8 @@ impl Ctx {
                 }
             } else if m.media_type == "tv" && eps_on {
                 let Some(series_id) = client.find_by_tmdb(&uid, "tv", tmdb).await else { continue };
-                let eps = client.series_episodes(&uid, &series_id).await.unwrap_or_default();
+                // A failed look must not be recorded as "no episodes yet".
+                let Ok(eps) = client.series_episodes(&uid, &series_id).await else { continue };
                 let wanted: Vec<i32> = r.seasons.iter().map(|s| s.season_number).collect();
                 let present: Vec<&Item> = eps
                     .iter()
@@ -1884,7 +1886,10 @@ impl Ctx {
                 ids.extend(new.iter().map(|e| e.id.clone()));
                 if !new.is_empty() && !baseline {
                     if mode == 0 {
-                        notes.push((format!("New episodes of {title}"), describe_eps(&new), Some(new[0].id.clone())));
+                        // Only the first arrival: later episodes are what following a series is for.
+                        if new.len() == present.len() {
+                            notes.push((format!("New episodes of {title}"), describe_eps(&new), Some(new[0].id.clone())));
+                        }
                     } else if let Ok(d) = seerr.tv(tmdb).await {
                         // Only when a whole requested season is in.
                         for s in d.seasons.iter().filter(|s| s.season_number > 0 && (wanted.is_empty() || wanted.contains(&s.season_number))) {
@@ -2177,6 +2182,10 @@ impl Ctx {
     pub fn notify_user(&self, title: String, body: String, item: Option<String>) {
         dlog(&format!("notification: {title} / {body}"));
         let target = item.clone().unwrap_or_default();
+        // Something new is in the library: show it on Home too.
+        if !target.is_empty() && target != "settings" && !target.starts_with("issue:") {
+            self.refresh_home_soon();
+        }
         let note_id = self.record_note(&title, &body, &target);
         {
             let ctx = self.clone();

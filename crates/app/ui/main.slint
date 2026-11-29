@@ -2769,6 +2769,7 @@ export component AppWindow inherits Window {
     in-out property <bool> sr-p-manage-issues: false;
     in-out property <bool> notify-issues: true;
     in-out property <bool> notify-my-issues: true;
+    in-out property <bool> notify-anything: false;
     in property <SPerson> sr-person;
     in-out property <string> sr-person-query;
     in-out property <int> sr-person-filter: 0;
@@ -2785,6 +2786,7 @@ export component AppWindow inherits Window {
     callback sr-req-scope-changed(int);
     callback set-notify-issues(bool);
     callback set-notify-my-issues(bool);
+    callback set-notify-anything(bool);
     in-out property <bool> sr-request-open: false;
     in-out property <bool> sr-report-open: false;
     in property <[PickRow]> sr-report-kinds;
@@ -4768,6 +4770,14 @@ export component AppWindow inherits Window {
                             }
                         }
                         SettingRow {
+                            title: "Anything new on the server";
+                            description: "Also alert for every new movie and episode, followed or not.";
+                            ToggleSwitch {
+                                checked <=> root.notify-anything;
+                                toggled(c) => { root.set-notify-anything(c); }
+                            }
+                        }
+                        SettingRow {
                             title: Device.desktop ? "Windows notifications" : "System notifications";
                             description: Device.desktop ? "Also show a Windows notification, not just the banner inside Foyer." : "Also show an Android notification, not just the banner inside Foyer.";
                             ToggleSwitch {
@@ -4805,19 +4815,19 @@ export component AppWindow inherits Window {
                             }
                         }
                         SettingRow {
-                            title: "Series episodes";
-                            description: "Seerr only announces whole seasons. Foyer also tells you when the first episodes of a new series are ready.";
+                            title: "Requested series";
+                            description: "When a series you requested starts to arrive. For every episode after that, follow the series.";
                             ToggleSwitch {
                                 checked <=> root.notify-episodes;
                                 toggled(c) => { root.set-notify-episodes(c); }
                             }
                         }
                         SettingRow {
-                            title: "Episode alerts";
-                            description: "How often to alert you about a series.";
+                            title: "Alert me";
+                            description: "When to tell you about a requested series.";
                             Dropdown {
                                 width: 260px;
-                                model: ["Each batch of new episodes", "Only when a season is complete"];
+                                model: ["When the first episodes arrive", "Only when a season is complete"];
                                 current-index <=> root.notify-mode;
                                 selected => { root.set-notify-mode(self.current-index); }
                             }

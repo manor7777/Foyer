@@ -417,6 +417,8 @@ pub struct Item {
     pub parent_backdrop_item_id: Option<String>,
     pub parent_backdrop_image_tags: Vec<String>,
     pub premiere_date: Option<String>,
+    /// When it was added to the library (Emby only sends it to `recently_added`). Sorts as text.
+    pub date_created: Option<String>,
     #[serde(deserialize_with = "de_opt_id")]
     pub parent_logo_item_id: Option<String>,
     pub parent_logo_image_tag: Option<String>,
@@ -758,6 +760,29 @@ impl Client {
             &[("ParentId", parent), ("Limit", "20"), ("Fields", LIST_FIELDS)],
         )
         .await
+    }
+
+    /// The newest movies and episodes on the server, newest first, each with its `date_created`.
+    pub async fn recently_added(&self, uid: &str) -> Result<Vec<Item>> {
+        if self.kind == Kind::Plex {
+            return self.plex_recently_added().await;
+        }
+        let fields = format!("{LIST_FIELDS},DateCreated");
+        Ok(self
+            .get::<ItemList>(
+                &format!("/Users/{uid}/Items"),
+                &[
+                    ("IncludeItemTypes", "Movie,Episode"),
+                    ("Recursive", "true"),
+                    ("ExcludeLocationTypes", "Virtual"),
+                    ("SortBy", "DateCreated"),
+                    ("SortOrder", "Descending"),
+                    ("Limit", "100"),
+                    ("Fields", &fields),
+                ],
+            )
+            .await?
+            .items)
     }
 
     pub async fn children(&self, uid: &str, parent: &str, limit: u32) -> Result<Vec<Item>> {
