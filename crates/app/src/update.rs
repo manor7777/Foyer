@@ -16,12 +16,29 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 const LATEST: &str = "https://api.github.com/repos/manor7777/Foyer/releases/latest";
-#[cfg(not(target_os = "android"))]
-const ASSET: &str = "Foyer.exe";
-#[cfg(all(target_os = "android", not(target_arch = "x86_64")))]
-const ASSET: &str = "Foyer.apk";
-#[cfg(all(target_os = "android", target_arch = "x86_64"))]
-const ASSET: &str = "Foyer-x86.apk";
+/// Only the Windows build replaces itself. Android and Linux download the new package in the browser, and
+/// the system installs it.
+const BROWSER_UPDATES: bool = !cfg!(windows);
+
+/// The release file this copy updates from.
+fn asset() -> &'static str {
+    if cfg!(target_os = "android") {
+        if cfg!(target_arch = "x86_64") { "Foyer-x86.apk" } else { "Foyer.apk" }
+    } else if cfg!(target_os = "linux") {
+        linux_asset(std::path::Path::new("/etc/debian_version").exists(), cfg!(target_arch = "aarch64"))
+    } else {
+        "Foyer.exe"
+    }
+}
+
+fn linux_asset(debian: bool, arm: bool) -> &'static str {
+    match (debian, arm) {
+        (true, false) => "Foyer.deb",
+        (true, true) => "Foyer-arm64.deb",
+        (false, false) => "Foyer.rpm",
+        (false, true) => "Foyer-arm64.rpm",
+    }
+}
 
 /// Public half of the release signing key (uncompressed P-256 point). The private half is the
 /// repository secret `UPDATE_SIGNING_KEY`.
@@ -91,7 +108,8 @@ pub async fn check() -> Result<Checked, String> {
     if !is_newer(&api.tag_name, current_version()) {
         return Ok(Checked::Latest);
     }
-    let find = |suffix: &str| api.assets.iter().find(|a| a.name == format!("{ASSET}{suffix}"));
+    let asset = asset();
+    let find = |suffix: &str| api.assets.iter().find(|a| a.name == format!("{asset}{suffix}"));
     let (Some(exe), Some(sha), Some(sig)) = (find(""), find(".sha256"), find(".sha256.sig")) else {
         // Still being uploaded, or an incomplete release: nothing to offer yet.
         return Ok(Checked::Latest);
@@ -200,21 +218,32 @@ pub async fn install(rel: &Release, progress: impl Fn(u32)) -> Result<(), String
     Ok(())
 }
 
-/// Android only: opens the release APK's link in the browser. Nothing is downloaded or installed by Foyer itself there
-/// (it has no install permission, which Google Play Protect blocks); Android's installer refuses anything not signed with
-/// Foyer's key.
-#[cfg(target_os = "android")]
+/// Android and Linux: opens the release package's link in the browser. Nothing is downloaded or installed by Foyer
+/// itself there. On Android it has no install permission (which Google Play Protect blocks) and the installer refuses
+/// anything not signed with Foyer's key; on Linux installing a package needs the system's tools.
+#[cfg(not(windows))]
 fn open_download(url: &str) -> Result<(), String> {
     crate::platform::update_open(url)
 }
-#[cfg(not(target_os = "android"))]
+#[cfg(windows)]
 fn open_download(_url: &str) -> Result<(), String> {
     Err("Updates download inside the app on this platform.".into())
 }
 
+/// What to tell someone whose browser is fetching the new package.
+fn downloading_message(version: &str) -> String {
+    let asset = asset();
+    if cfg!(target_os = "android") {
+        format!("Version {version} is downloading in your browser. When it finishes, open the file and tap Install.")
+    } else {
+        let tool = if asset.ends_with(".deb") { "apt" } else { "dnf" };
+        format!("Version {version} is downloading in your browser. Open the file to install it, or run: sudo {tool} install ./{asset}")
+    }
+}
+
 /// Removes files an earlier update left behind.
 pub fn cleanup() {
-    if cfg!(target_os = "android") {
+    if BROWSER_UPDATES {
         return;
     }
     let Ok(exe) = std::env::current_exe() else { return };
@@ -251,9 +280,9 @@ impl Ctx {
         cleanup();
         let (check, install) = {
             let s = self.st.lock().unwrap();
-            // Android never installs by itself (it opens the download in the browser). A copy that was just started by an
-            // update restart doesn't install again either, so a swap that failed can't turn into a restart loop.
-            (s.cfg.update_check, s.cfg.update_install && !cfg!(target_os = "android") && !std::env::args().any(|a| a == "--restarted"))
+            // Android and Linux never install by themselves (they open the download in the browser). A copy that was just started
+            // by an update restart doesn't install again either, so a swap that failed can't turn into a restart loop.
+            (s.cfg.update_check, s.cfg.update_install && !BROWSER_UPDATES && !std::env::args().any(|a| a == "--restarted"))
         };
         if !check {
             return;
@@ -298,7 +327,7 @@ impl Ctx {
                 if auto_install && !playing {
                     self.update_install_inner(true).await;
                 } else if !manual {
-                    self.notify_user("Update available".into(), if cfg!(target_os = "android") { format!("Foyer {v} is ready to download (Settings → About).") } else { format!("Foyer {v} is ready to install (Settings → About).") }, Some("settings".into()));
+                    self.notify_user("Update available".into(), if BROWSER_UPDATES { format!("Foyer {v} is ready to download (Settings → About).") } else { format!("Foyer {v} is ready to install (Settings → About).") }, Some("settings".into()));
                 }
             }
             Err(e) => {
@@ -319,14 +348,14 @@ impl Ctx {
     /// `auto`: installed by the automatic setting rather than the button, so Foyer also restarts itself once idle.
     async fn update_install_inner(&self, auto: bool) {
         let Some(rel) = FOUND.lock().unwrap().clone() else { return };
-        if cfg!(target_os = "android") {
+        if BROWSER_UPDATES {
             let (v, url) = (rel.version.clone(), rel.exe_url.clone());
             let result = open_download(&url);
             applog(&format!("update download opened: {v} ({})", if result.is_ok() { "ok" } else { "failed" }));
             self.update_ui(move |ui| {
                 ui.set_update_installing(false);
                 ui.set_update_status(match result {
-                    Ok(()) => format!("Version {v} is downloading in your browser. When it finishes, open the file and tap Install."),
+                    Ok(()) => downloading_message(&v),
                     Err(e) => format!("{e} Download it from {url}"),
                 }.into());
             });
@@ -438,6 +467,15 @@ mod tests {
         assert!(!is_newer("0.12.0", "0.12.0"));
         assert!(!is_newer("0.11.9", "0.12.0"));
         assert!(is_newer("0.12.10", "0.12.9"));
+    }
+
+    /// Installed copies look for these exact names, and the release workflow publishes them.
+    #[test]
+    fn linux_asset_names() {
+        assert_eq!(linux_asset(true, false), "Foyer.deb");
+        assert_eq!(linux_asset(true, true), "Foyer-arm64.deb");
+        assert_eq!(linux_asset(false, false), "Foyer.rpm");
+        assert_eq!(linux_asset(false, true), "Foyer-arm64.rpm");
     }
 
     #[test]

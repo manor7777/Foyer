@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Foyer
+Comment=Watch your Emby, Jellyfin or Plex library
+Exec=foyer
+Icon=foyer
+Terminal=false
+Categories=AudioVideo;Video;Player;
+Keywords=emby;jellyfin;plex;media;movies;tv;
+StartupWMClass=foyer
+StartupNotify=true

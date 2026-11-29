@@ -1,0 +1,102 @@
+name: Linux
+
+# Runs on every push and pull request to main so a change that breaks the Linux build is caught straight
+# away, and is called by the Release workflow to produce the packages: Foyer.deb and Foyer.rpm (x86_64),
+# Foyer-arm64.deb and Foyer-arm64.rpm (64-bit ARM, such as a Raspberry Pi 4 or 5).
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    # The oldest Ubuntu runner: a binary built against its C library also runs on newer systems.
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-22.04, name: Foyer }
+          - { arch: arm64, runner: ubuntu-22.04-arm, name: Foyer-arm64 }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: linux-${{ matrix.arch }}
+
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfontconfig1-dev libxkbcommon-dev libmpv1             xvfb xauth libgl1-mesa-dri libegl-mesa0 libxkbcommon-x11-0 libxcursor1 libxrandr2 libxi6 fonts-dejavu-core
+
+      - name: Test (including that the system's libmpv starts)
+        env:
+          FOYER_TEST_LIBMPV: "1"
+        run: cargo test --locked --workspace
+
+      - name: Build
+        run: cargo build --release --locked -p foyer
+
+      # Plays a clip into a real window and reads the pixels back (crates/app/examples/videotest.rs). Run here
+      # against the oldest libmpv, and below against each other distribution's.
+      - name: Video playback (Ubuntu 22.04)
+        run: |
+          cargo build --release --locked -p foyer --example videotest
+          xvfb-run -a timeout 60 target/release/examples/videotest
+
+      - name: Package
+        run: |
+          cargo install cargo-deb --version 3.8.0 --locked
+          cargo install cargo-generate-rpm --version 0.21.1 --locked
+          cargo deb --no-build --locked -p foyer --output "${{ matrix.name }}.deb"
+          cargo generate-rpm -p crates/app -o "${{ matrix.name }}.rpm"
+          dpkg-deb --info "${{ matrix.name }}.deb"
+          dpkg-deb --contents "${{ matrix.name }}.deb"
+          rpm -qpR "${{ matrix.name }}.rpm" 2>/dev/null || true
+
+      # Install each package on a clean system, which proves its dependencies are complete enough to install,
+      # then start Foyer on a virtual screen (it must still be running, timeout's exit 124, after 20 seconds)
+      # and play the test clip with that system's libraries.
+      - name: Install and start (Ubuntu 22.04 and 24.04, Debian 12)
+        run: |
+          for image in ubuntu:22.04 ubuntu:24.04 debian:12; do
+            echo "::group::$image"
+            docker run --rm -v "$PWD:/pkg:ro" -e DEBIAN_FRONTEND=noninteractive "$image" bash -euc '
+              apt-get update -qq
+              apt-get install -y -qq "/pkg/${{ matrix.name }}.deb" xvfb xauth libgl1-mesa-dri libegl-mesa0 >/dev/null
+              code=0; xvfb-run -a timeout 20 foyer || code=$?
+              if [ "$code" != 124 ] || [ -f "$HOME/.local/share/Foyer/crash.log" ]; then
+                cat "$HOME"/.local/share/Foyer/*.log 2>/dev/null || true
+                echo "Foyer exited with $code"; exit 1
+              fi
+              xvfb-run -a timeout 60 /pkg/target/release/examples/videotest'
+            echo "::endgroup::"
+          done
+
+      - name: Install and start (Fedora)
+        run: |
+          docker run --rm -v "$PWD:/pkg:ro" fedora:latest bash -euc '
+            dnf install -y -q "/pkg/${{ matrix.name }}.rpm" xorg-x11-server-Xvfb xorg-x11-xauth mesa-dri-drivers >/dev/null
+            code=0; xvfb-run -a timeout 20 foyer || code=$?
+            if [ "$code" != 124 ] || [ -f "$HOME/.local/share/Foyer/crash.log" ]; then
+              cat "$HOME"/.local/share/Foyer/*.log 2>/dev/null || true
+              echo "Foyer exited with $code"; exit 1
+            fi
+            xvfb-run -a timeout 60 /pkg/target/release/examples/videotest'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: |
+            ${{ matrix.name }}.deb
+            ${{ matrix.name }}.rpm
+          if-no-files-found: error
