@@ -2671,6 +2671,10 @@ export component AppWindow inherits Window {
     in property <[TrackRow]> audio-tracks;
     in property <[TrackRow]> sub-tracks;
     in-out property <bool> menu-hold: false;
+    // Mouse (not touch): the pointer is in the window, and whether it is over the picture itself. In the window but not
+    // over the picture means over the controls, which then stay up until it moves off them.
+    in-out property <bool> pointer-in: false;
+    in-out property <bool> video-hover: false;
     in-out property <bool> nav-open: false;
     /// Playback started or stopped (a phone turns to landscape while a video plays).
     callback playing-changed(bool);
@@ -3085,7 +3089,7 @@ export component AppWindow inherits Window {
     // Move: show the controls. Right button: hide them, and keep them hidden briefly.
     function player-pointer(e: PointerEvent) {
         // a finger "moves" to where it lands; only a tap (below) should toggle the controls on touch
-        if e.kind == PointerEventKind.move && !Device.touch { root.poke-controls(); }
+        if e.kind == PointerEventKind.move && !Device.touch { root.pointer-in = true; root.poke-controls(); }
         else if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
             controls-shown = false;
             root.controls-lock = true;
@@ -7121,6 +7125,10 @@ export component AppWindow inherits Window {
             }
         }
         TouchArea {
+            changed has-hover => {
+                root.video-hover = self.has-hover;
+                if self.has-hover { root.pointer-in = true; }
+            }
             mouse-cursor: (root.controls-shown || root.player-paused || !root.player-started) ? MouseCursor.default : MouseCursor.none;
             pointer-event(e) => { root.player-pointer(e); }
             clicked => {
