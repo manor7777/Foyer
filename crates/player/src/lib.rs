@@ -52,6 +52,8 @@ pub struct Options {
     pub hw_decode: bool,
     /// 0 auto (copy-back), 1 auto + convert to a plain 10-bit layout, 2 dxva2-copy, 3 nvdec, 4 zero-copy auto.
     pub hw_mode: u8,
+    /// Volume levelling to start with (see `Control::SetAudioLevel`).
+    pub audio_level: u8,
     /// When set, mpv writes its full verbose log here (audio device, underruns, decoder...).
     pub debug_log: Option<String>,
     /// Stay paused on the last frame at the end instead of closing (the host then sends `Finish`).
@@ -91,6 +93,8 @@ pub enum Control {
     SubDelayBy(f64),
     ResetSubDelay,
     ResetAudioDelay,
+    /// Volume levelling: 0 off, 1 level (even out loud and quiet parts), 2 compress (squash the range, with a limiter).
+    SetAudioLevel(u8),
     /// -1 turns subtitles off
     SelectSub(i64),
     AddSubtitle { url: String, title: String, lang: String },
@@ -860,6 +864,17 @@ impl Surface {
 
 // ---------------------------------------------------------------- player
 
+/// The mpv `af` value for a volume levelling mode ("" = off). Plain ffmpeg filters through lavfi, which every mpv has.
+pub fn audio_filter(level: u8) -> &'static str {
+    match level {
+        // Follows the programme: lifts quiet dialogue and eases loud effects and music, a little at a time.
+        1 => "lavfi=[dynaudnorm=f=250:g=15:p=0.9:m=12]",
+        // A fixed squash of the loud-to-quiet range, with make-up gain and a limiter so nothing clips.
+        2 => "lavfi=[acompressor=threshold=0.05:ratio=6:attack=10:release=300:makeup=4,alimiter=limit=0.95]",
+        _ => "",
+    }
+}
+
 /// Applied to every mpv instance.
 pub const DEFAULT_OPTIONS: &[(&str, &str)] = &[
     ("vo", "libmpv"),
@@ -910,6 +925,9 @@ fn play_inner(url: &str, opts: &Options, controls: &Receiver<Control>, surface: 
         };
         for (k, v) in DEFAULT_OPTIONS {
             set(k, v);
+        }
+        if opts.audio_level > 0 {
+            set("af", audio_filter(opts.audio_level));
         }
         set("force-media-title", &opts.title);
         if opts.keep_open {
@@ -1072,6 +1090,9 @@ fn play_inner(url: &str, opts: &Options, controls: &Receiver<Control>, surface: 
                     }
                     Control::ResetAudioDelay => {
                         run(&["set", "audio-delay", "0"]);
+                    }
+                    Control::SetAudioLevel(l) => {
+                        run(&["set", "af", audio_filter(l)]);
                     }
                     Control::SelectAudio(id) => {
                         run(&["set", "aid", &id.to_string()]);

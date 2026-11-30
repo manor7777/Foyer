@@ -118,6 +118,7 @@ fn main() {
             audio_pos: None,
             hw_decode: true,
             hw_mode: 0,
+            audio_level: 0,
             debug_log: Some(log.to_string_lossy().into_owned()),
             keep_open: false,
         };
