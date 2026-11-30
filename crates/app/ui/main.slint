@@ -2957,6 +2957,9 @@ export component AppWindow inherits Window {
     in-out property <bool> hw-decode: true;
     in-out property <int> hw-mode: 0;
     callback set-hw-mode(int);
+    // Volume levelling: 0 off, 1 level, 2 compress (Settings and the player's audio menu)
+    in-out property <int> audio-level: 0;
+    callback set-audio-level(int);
     in-out property <bool> on-top: false;
     in-out property <int> sub-lang-index: 0;
     callback set-quality-index(int);
@@ -4609,6 +4612,16 @@ export component AppWindow inherits Window {
                                 model: ["5 seconds", "10 seconds", "15 seconds", "30 seconds", "45 seconds", "60 seconds", "90 seconds"];
                                 current-index <=> root.forward-index;
                                 selected => { root.set-forward-index(self.current-index); }
+                            }
+                        }
+                        SettingRow {
+                            title: "Volume levelling";
+                            description: "Evens out loud and quiet parts so you change the volume less (handy for dialogue that is quiet next to the music). Level follows the programme; Compress squashes the range more. Also in the player's audio menu.";
+                            Dropdown {
+                                width: 230px;
+                                model: ["Off", "Level", "Compress"];
+                                current-index <=> root.audio-level;
+                                selected => { root.set-audio-level(self.current-index); }
                             }
                         }
                         SettingRow {
