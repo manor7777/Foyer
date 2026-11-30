@@ -888,6 +888,7 @@ export struct SSeason {
 }
 
 export struct SReq {
+    letter: string,
     id: string,
     title: string,
     subtitle: string,
@@ -1712,6 +1713,21 @@ component HScroll inherits Rectangle {
 }
 
 /// An invisible strip along a window edge or corner: press it to resize the (frameless) window.
+/// The All / # / A-Z row of chips that filters a list by first letter.
+component LetterBar inherits HScroll {
+    in property <string> current;
+    callback picked(string);
+    height: 38px;
+    HorizontalLayout {
+        spacing: 4px;
+        for l in ["All", "#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"]: LetterChip {
+            label: l;
+            selected: l == "All" ? root.current == "" : root.current == l;
+            clicked => { root.picked(l); }
+        }
+    }
+}
+
 component ResizeGrip inherits TouchArea {
     in property <int> dir;
     callback resize(int);
@@ -2702,6 +2718,11 @@ export component AppWindow inherits Window {
     in property <[string]> lib-genres: ["All genres"];
     in-out property <int> lib-genre-index: 0;
     in-out property <string> lib-letter: "";
+    in-out property <string> fav-letter: "";
+    callback fav-letter-picked(string);
+    in-out property <string> sr-letter: "";
+    callback sr-letter-picked(string);
+    in-out property <string> sr-req-letter: "";
     in property <int> lib-total: 0;
     in property <bool> lib-can-more: false;
     in property <[NoteRow]> notes;
@@ -2755,7 +2776,6 @@ export component AppWindow inherits Window {
     callback lib-genre-changed(int);
     callback lib-letter-picked(string);
     callback lib-more();
-    property <[string]> letters: ["All", "#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"];
 
     // ---- Seerr (requests)
     in-out property <bool> seerr-on: false;
@@ -4104,16 +4124,13 @@ export component AppWindow inherits Window {
                             vertical-alignment: center;
                         }
                     }
-                    if root.lib-controls: HScroll {
-                        height: 38px;
-                        HorizontalLayout {
-                            spacing: 4px;
-                            for l in root.letters: LetterChip {
-                                label: l;
-                                selected: l == "All" ? root.lib-letter == "" : root.lib-letter == l;
-                                clicked => { root.lib-letter-picked(l); }
-                            }
-                        }
+                    if root.lib-controls: LetterBar {
+                        current: root.lib-letter;
+                        picked(l) => { root.lib-letter-picked(l); }
+                    }
+                    if root.fav-tabs.length > 0: LetterBar {
+                        current: root.fav-letter;
+                        picked(l) => { root.fav-letter-picked(l); }
                     }
               }
               ScrollView {
@@ -5501,6 +5518,10 @@ export component AppWindow inherits Window {
                             vertical-alignment: center;
                         }
                     }
+                    LetterBar {
+                        current: root.sr-req-letter;
+                        picked(l) => { root.sr-req-letter = (l == "All" || root.sr-req-letter == l) ? "" : l; }
+                    }
                     Text {
                         text: root.sr-scope-note;
                         color: Palette.foreground;
@@ -5512,7 +5533,15 @@ export component AppWindow inherits Window {
                         color: Palette.foreground;
                         opacity: 0.6;
                     }
-                    for r in root.sr-requests: Rectangle {
+                    VerticalLayout {
+                      spacing: 0px;
+                      for r in root.sr-requests: Rectangle {
+                        property <bool> shown: root.sr-req-letter == "" || r.letter == root.sr-req-letter;
+                        height: self.shown ? 124px : 0px;
+                        visible: self.shown;
+                        Rectangle {
+                        y: 0px;
+                        width: parent.width;
                         height: 112px;
                         border-radius: 12px;
                         background: Palette.control-background;
@@ -5585,6 +5614,8 @@ export component AppWindow inherits Window {
                                 }
                             }
                         }
+                        }
+                      }
                     }
                     if root.sr-req-more: HorizontalLayout {
                         alignment: center;
@@ -5749,6 +5780,10 @@ export component AppWindow inherits Window {
                         current: 2;
                         users: root.sr-manage-users;
                         picked(i) => { root.sr-tab(i); }
+                    }
+                    LetterBar {
+                        current: root.sr-letter;
+                        picked(l) => { root.sr-letter-picked(l); }
                     }
                     if root.sr-cards.length == 0 && !busy: Text {
                         text: "Your Seerr watchlist is empty.";

@@ -190,15 +190,10 @@ pub fn system_notify(title: &str, body: &str) {
 
 // ---------------------------------------------------------------- updates
 
-/// While a video plays on a phone or tablet, turn to landscape (and let go again afterwards).
-/// SCREEN_ORIENTATION_SENSOR_LANDSCAPE = 6, SCREEN_ORIENTATION_UNSPECIFIED = -1.
+/// While a video plays on a phone or tablet, hide the navigation bar (which includes Samsung's taskbar on
+/// foldables). The screen is never forced into landscape: forcing it left a foldable stuck there afterwards,
+/// so the phone's own auto-rotate setting decides.
 pub fn set_landscape(on: bool) {
-    if let Err(e) = with_env(|env, act| {
-        env.call_method(act, "setRequestedOrientation", "(I)V", &[JValue::Int(if on { 6 } else { -1 })])?;
-        Ok(())
-    }) {
-        eprintln!("setRequestedOrientation failed: {e}");
-    }
     // Hide the navigation bar too, which includes Samsung's taskbar on foldables.
     if let Err(e) = android_media::set_immersive(on) {
         eprintln!("immersive mode failed: {e}");

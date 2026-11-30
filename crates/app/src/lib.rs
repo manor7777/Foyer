@@ -597,6 +597,19 @@ static HOVER_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::n
 
 // ---------------------------------------------------------------- app context
 
+/// The A-Z bucket a title sorts under: its first letter or digit, uppercased; "#" for digits and symbols.
+pub(crate) fn letter_of(name: &str) -> String {
+    match name.chars().find(|c| c.is_alphanumeric()) {
+        Some(c) if c.is_alphabetic() => c.to_uppercase().next().unwrap_or(c).to_string(),
+        _ => "#".to_string(),
+    }
+}
+
+/// Whether a title passes an A-Z filter (an empty filter lets everything through).
+pub(crate) fn letter_ok(name: &str, letter: &str) -> bool {
+    letter.is_empty() || letter_of(name) == letter
+}
+
 #[derive(Clone, PartialEq, Debug)]
 enum Page {
     Home,
@@ -605,6 +618,7 @@ enum Page {
     Person { id: String },
     Genre { name: String, kind: String },
     Search(String),
+    Favorites,
     LiveTv,
     Server,
     Settings,
@@ -668,6 +682,9 @@ struct State {
     fav_sub: usize,
     /// Search text on the Mine tab.
     fav_query: String,
+    fav_letter: String,
+    /// The season last picked on each series' page (series id -> season id), so going back lands on it.
+    picked_season: std::collections::HashMap<String, String>,
 }
 
 /// What the library page is currently showing.
@@ -746,6 +763,8 @@ impl Ctx {
                 fav_items: Vec::new(),
                 fav_sub: 0,
                 fav_query: String::new(),
+                fav_letter: String::new(),
+                picked_season: Default::default(),
             })),
             gen: Arc::new(AtomicU64::new(0)),
             detect_gen: Arc::new(AtomicU64::new(0)),
@@ -874,8 +893,21 @@ impl Ctx {
             self.post(my, move |ui| {
                 ui.set_busy(false);
                 ctx.show_toast(ui, msg);
-                if !matches!(ctx.st.lock().unwrap().nav.last(), Some(Page::Home)) {
-                    ctx.go_home();
+                // Step back to the page before (keeping the rest of the history) rather than jump to Home.
+                let prev = {
+                    let mut s = ctx.st.lock().unwrap();
+                    if s.nav.len() > 1 {
+                        s.nav.pop();
+                        s.restore_scroll = s.nav_scroll.get(s.nav.len().saturating_sub(1)).copied();
+                        s.nav.last().cloned()
+                    } else {
+                        None
+                    }
+                };
+                match prev {
+                    Some(p) => ctx.navigate(p, false),
+                    None if !matches!(ctx.st.lock().unwrap().nav.last(), Some(Page::Home)) => ctx.go_home(),
+                    None => {}
                 }
             });
             return;
@@ -1061,6 +1093,7 @@ impl Ctx {
             Page::Person { id } => self.show_person(id),
             Page::Genre { name, kind } => self.show_genre(name, kind),
             Page::Search(t) => self.show_search(t),
+            Page::Favorites => self.show_favorites(),
             Page::LiveTv => self.show_guide(),
             Page::Recordings => self.show_recordings(),
             Page::Server => self.load_server(true),
@@ -1110,8 +1143,7 @@ impl Ctx {
     }
 
     /// Scrolls the page just opened back to `y` (negative = scrolled down). Lists and pictures load
-    /// after the page appears, so it waits until the page is long enough, then glides there instead
-    /// of jumping. Gives up if the person scrolls first.
+    /// after the page appears, so it waits until the page is long enough, then jumps there. Gives up if the person scrolls first.
     fn restore_scroll_later(&self, y: f32) {
         thread_local! {
             static RESTORE: std::cell::RefCell<Option<slint::Timer>> = const { std::cell::RefCell::new(None) };
@@ -1122,32 +1154,23 @@ impl Ctx {
         }
         let weak = self.ui.clone();
         let tries = std::cell::Cell::new(0u32);
-        // Set once the page is ready: when the glide began and where it ends.
-        let glide: std::cell::Cell<Option<(Instant, f32)>> = std::cell::Cell::new(None);
         let timer = slint::Timer::default();
         timer.start(slint::TimerMode::Repeated, Duration::from_millis(16), move || {
             let Some(ui) = weak.upgrade() else { return };
             let g = ui.global::<PageScroll>();
             let stop = || RESTORE.with(|r| *r.borrow_mut() = None);
-            if let Some((t0, end)) = glide.get() {
-                // Ease out over 0.25 - 0.5 s, longer for longer distances.
-                let dur = (0.25 + end.abs() / 8000.0).clamp(0.25, 0.5);
-                let t = (t0.elapsed().as_secs_f32() / dur).min(1.0);
-                g.set_y(end * (1.0 - (1.0 - t).powi(3)));
-                if t >= 1.0 {
-                    stop();
-                }
-                return;
-            }
             tries.set(tries.get() + 1);
             if g.get_y() < -1.0 {
                 // The person scrolled before we got there: leave it.
                 stop();
             } else if g.get_range() >= -y - 2.0 {
-                glide.set(Some((Instant::now(), y)));
+                // The page is long enough: jump straight back (a glide felt slow).
+                g.set_y(y);
+                stop();
             } else if tries.get() > 190 {
                 // Never got long enough (about 3 s): go as far as it does.
-                glide.set(Some((Instant::now(), -g.get_range().max(0.0))));
+                g.set_y(-g.get_range().max(0.0));
+                stop();
             }
         });
         RESTORE.with(|r| *r.borrow_mut() = Some(timer));
@@ -1519,10 +1542,12 @@ impl Ctx {
             let mut s = self.st.lock().unwrap();
             s.lib = LibView { parent: id, title: title.clone(), ..Default::default() };
             s.fav_query.clear();
+            s.fav_letter.clear();
         }
         let my = self.begin();
         if let Some(ui) = self.ui.upgrade() {
             ui.set_fav_query("".into());
+            ui.set_fav_letter("".into());
             ui.set_cards(ModelRc::new(VecModel::<Card>::default()));
             ui.set_grid_title(title.clone().into());
             ui.set_lib_controls(false);
@@ -1548,9 +1573,9 @@ impl Ctx {
 
     /// Shows the Mine tab's current TV / Movies / Other sub-tab.
     fn favs_view(&self, my: u64, client: &Client) {
-        let (items, sub, title, query) = {
+        let (items, sub, title, query, letter) = {
             let s = self.st.lock().unwrap();
-            (s.fav_items.clone(), s.fav_sub, s.lib.title.clone(), s.fav_query.trim().to_lowercase())
+            (s.fav_items.clone(), s.fav_sub, s.lib.title.clone(), s.fav_query.trim().to_lowercase(), s.fav_letter.clone())
         };
         let mut tabs = vec!["TV", "Movies"];
         if items.iter().any(|i| fav_group(i) == 2) {
@@ -1561,6 +1586,7 @@ impl Ctx {
         let shown: Vec<Item> = items
             .into_iter()
             .filter(|i| if query.is_empty() { fav_group(i) == sub } else { i.name.to_lowercase().contains(&query) })
+            .filter(|i| letter_ok(&i.name, &letter))
             .collect();
         self.show_grid(my, client, title, shown, "grid");
         self.post(my, move |ui| {
@@ -1572,6 +1598,20 @@ impl Ctx {
     fn fav_search(&self, q: String) {
         let Some((client, _)) = self.session() else { return };
         self.st.lock().unwrap().fav_query = q;
+        let my = self.begin();
+        self.favs_view(my, &client);
+    }
+
+    fn fav_letter_picked(&self, l: String) {
+        let Some((client, _)) = self.session() else { return };
+        let chosen = {
+            let mut s = self.st.lock().unwrap();
+            s.fav_letter = if l == "All" || s.fav_letter == l { String::new() } else { l };
+            s.fav_letter.clone()
+        };
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_fav_letter(chosen.into());
+        }
         let my = self.begin();
         self.favs_view(my, &client);
     }
@@ -2109,7 +2149,7 @@ impl Ctx {
                 Ok(i) => i,
                 Err(e) => return ctx.fail(my, e),
             };
-            let season = preselect_season;
+            let season = preselect_season.or_else(|| ctx.st.lock().unwrap().picked_season.get(&item.id).cloned());
             // Folders other than series (collections, playlists, albums...) show their contents.
             if item.is_folder && item.kind != "Series" && item.kind != "Season" {
                 return match client.children(&uid, &item.id, 300).await {
@@ -2510,6 +2550,7 @@ impl Ctx {
             (s.series_id.clone(), s.season_ids.get(index.max(0) as usize).cloned())
         };
         let (Some(series), Some(season), Some((client, uid))) = (series, season, self.session()) else { return };
+        self.st.lock().unwrap().picked_season.insert(series.clone(), season.clone());
         let my = self.gen.load(Ordering::SeqCst);
         let ctx = self.clone();
         self.rt.spawn(async move {
@@ -4920,6 +4961,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let c = ctx.clone();
     ui.on_sr_search(move |q| c.sr_search(q.to_string()));
     let c = ctx.clone();
+    ui.on_sr_letter_picked(move |l| c.sr_letter_picked(l.to_string()));
+    let c = ctx.clone();
     ui.on_sr_browse(move |title| c.navigate(Page::SeerrBrowse { title: title.to_string() }, true));
     let c = ctx.clone();
     ui.on_sr_browse_load_more(move || c.load_sr_browse(true));
@@ -5097,6 +5140,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let c = ctx.clone();
     ui.on_fav_tab_picked(move |i| c.fav_tab_picked(i));
     let c = ctx.clone();
+    ui.on_fav_letter_picked(move |l| c.fav_letter_picked(l.to_string()));
+    let c = ctx.clone();
     ui.on_fav_search(move |q| c.fav_search(q.to_string()));
     let c = ctx.clone();
     ui.on_set_card_scale(move |i| {
@@ -5211,7 +5256,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         c.lib_set(|lv| lv.sort = i);
     });
     let c = ctx.clone();
-    ui.on_open_favorites(move || c.show_favorites());
+    ui.on_open_favorites(move || c.navigate(Page::Favorites, true));
     let c = ctx.clone();
     ui.on_lib_genre_changed(move |i| {
         c.lib_set(|lv| lv.genre = if i <= 0 { None } else { lv.genres.get(i as usize - 1).cloned() });
