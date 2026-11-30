@@ -2,6 +2,22 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.32.1
+
+**Fixed: Back and page memory (Android, Windows and Linux)**
+
+- Back (the phone's button, the swipe, or Foyer's own arrow) now returns to the page you were on, not Home. Favourites was left out of the page history, so opening a title from it and going back dropped you on Home; it is in the history now. A page that fails to load also steps back one page instead of jumping to Home.
+- Going back puts you straight at the spot you left on the page, with no slow glide.
+- A series page remembers the season you picked: open season 30, play or open an episode, go back, and you are still on season 30 instead of season 1.
+
+**New: A-Z filter on more pages**
+
+- The All / # / A-Z row (already on libraries) is now on **Favourites**, **Requests** and the Seerr **Watchlist**. On Requests it filters the requests loaded so far; use *Load more* for the rest.
+
+**Fixed: stuck in landscape (Android)**
+
+- Foyer no longer forces the screen into landscape for video, which left some foldables unable to return to portrait. Rotation now follows your phone's auto-rotate setting. The navigation bar still hides during playback.
+
 ## Foyer 0.32.0
 
 **Fixed: the player controls vanishing mid-skip**

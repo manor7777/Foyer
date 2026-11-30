@@ -93,6 +93,7 @@ struct ReqData {
 impl ReqData {
     fn into_ui(self) -> SReq {
         SReq {
+            letter: letter_of(&self.title).into(),
             id: self.id,
             title: self.title,
             subtitle: self.subtitle,
@@ -165,6 +166,9 @@ pub struct SeerrState {
     pub client: Option<Seerr>,
     pub user: Option<sr::User>,
     pub req_filter: usize,
+    /// Watchlist: everything fetched, and the A-Z filter shown over it.
+    pub watch_all: Vec<CardData>,
+    pub watch_letter: String,
     pub req_loaded: usize,
     pub issue_filter: usize,
     pub issue_loaded: usize,
@@ -571,8 +575,10 @@ impl Ctx {
         let my = self.begin();
         if let Some(ui) = self.ui.upgrade() {
             ui.set_sr_cards(ModelRc::new(VecModel::<Card>::default()));
+            ui.set_sr_letter("".into());
             ui.set_page("sr-watchlist".into());
         }
+        self.st.lock().unwrap().sr.watch_letter.clear();
         let ctx = self.clone();
         self.rt.spawn(async move {
             let list = match seerr.watchlist_all(user.id).await {
@@ -605,13 +611,37 @@ impl Ctx {
                     })
                     .collect()
             };
-            let jobs = cards.iter().enumerate().filter_map(|(i, c)| c.image.clone().map(|u| (Slot::SCard(i), u))).collect();
-            ctx.post(my, move |ui| {
-                ui.set_busy(false);
-                ui.set_sr_cards(cards_model(&cards));
-            });
-            ctx.spawn_images(&client, my, jobs);
+            ctx.st.lock().unwrap().sr.watch_all = cards;
+            ctx.watchlist_view(my, &client);
         });
+    }
+
+    /// Shows the watchlist through the A-Z filter.
+    fn watchlist_view(&self, my: u64, client: &Client) {
+        let cards: Vec<CardData> = {
+            let s = self.st.lock().unwrap();
+            s.sr.watch_all.iter().filter(|c| letter_ok(&c.title, &s.sr.watch_letter)).cloned().collect()
+        };
+        let jobs = cards.iter().enumerate().filter_map(|(i, c)| c.image.clone().map(|u| (Slot::SCard(i), u))).collect();
+        self.post(my, move |ui| {
+            ui.set_busy(false);
+            ui.set_sr_cards(cards_model(&cards));
+        });
+        self.spawn_images(client, my, jobs);
+    }
+
+    pub fn sr_letter_picked(&self, l: String) {
+        let Some((client, _)) = self.session() else { return };
+        let chosen = {
+            let mut s = self.st.lock().unwrap();
+            s.sr.watch_letter = if l == "All" || s.sr.watch_letter == l { String::new() } else { l };
+            s.sr.watch_letter.clone()
+        };
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_sr_letter(chosen.into());
+        }
+        let my = self.begin();
+        self.watchlist_view(my, &client);
     }
 
     pub fn sr_search(&self, q: String) {
@@ -916,6 +946,7 @@ impl Ctx {
         if let Some(ui) = self.ui.upgrade() {
             ui.set_sr_requests(ModelRc::new(VecModel::<SReq>::default()));
             ui.set_sr_req_filter(filter as i32);
+            ui.set_sr_req_letter("".into());
             ui.set_sr_req_scope(self.st.lock().unwrap().sr.req_scope as i32);
             ui.set_sr_req_more(false);
             ui.set_page("sr-requests".into());
