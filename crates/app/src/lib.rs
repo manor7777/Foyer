@@ -4779,6 +4779,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let c2 = ctx.clone();
     ui.on_player_key(move |name| {
         use player::Control as K;
+        // Using a control counts as activity: with touch (or a remote) the bar must not vanish right after a skip.
+        c2.mouse_moved();
         // The prompt buttons: "skip" = skip intro / play next, "keep" = dismiss the credits prompt.
         if matches!(name.as_str(), "skip" | "keep") {
             let mut k = SKIP.lock().unwrap();
@@ -4861,12 +4863,14 @@ pub fn run() -> Result<(), slint::PlatformError> {
     ui.on_tune(move |id, name| c.play_live(id.to_string(), name.to_string()));
     let c = ctx.clone();
     ui.on_player_seek(move |secs| {
+        c.mouse_moved();
         if let Some(tx) = &c.st.lock().unwrap().player_tx {
             let _ = tx.send(player::Control::SeekTo(secs as f64));
         }
     });
     let c = ctx.clone();
     ui.on_player_set_volume(move |v| {
+        c.mouse_moved();
         if let Some(tx) = &c.st.lock().unwrap().player_tx {
             let _ = tx.send(player::Control::SetVolume(v.round() as i32));
         }
@@ -5370,6 +5374,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
             move || c.go_back(),
             move || {
                 if let Some(ui) = weak.upgrade() {
+                    ui.set_pointer_in(false);
                     if ui.get_playing() && !ui.get_menu_hold() && !ui.get_sub_dialog_open() {
                         ui.set_controls_shown(false);
                     }
@@ -5616,6 +5621,10 @@ Place libmpv-2.dll (or mpv-1.dll) next to foyer.exe and restart."));
                 && !ui.get_message_open()
                 && !ui.global::<CastUi>().get_open()
                 && ui.get_player_started()
+                // Pointer resting on the controls (Windows, Linux): they stay until it moves off them, so a click on
+                // skip never lands on the picture (a pause) after the bar has gone. Touch relies on the timer, which
+                // every button press restarts.
+                && !(!cfg!(target_os = "android") && ui.get_pointer_in() && !ui.get_video_hover())
                 && c.st.lock().unwrap().last_move.elapsed() > Duration::from_secs(3)
             {
                 ui.set_controls_shown(false);

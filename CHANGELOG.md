@@ -4,6 +4,11 @@ Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publis
 
 ## Foyer 0.32.0
 
+**Fixed: the player controls vanishing mid-skip**
+
+- Windows and Linux: while the pointer rests on the controls they stay up, however long, and hide only once it moves off them. Before, tapping skip a few times with a still mouse let the bar fade under the pointer, and the next click landed on the picture and paused it.
+- Android: there is no hover, so every button press, seek or volume change restarts the 3-second timer instead.
+
 **New: volume levelling (Windows, Android and Linux)**
 
 - Evens out loud and quiet parts so you change the volume less, such as quiet dialogue next to loud music and effects.
