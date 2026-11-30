@@ -14,6 +14,10 @@ Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publis
 
 - The All / # / A-Z row (already on libraries) is now on **Favourites**, **Requests** and the Seerr **Watchlist**. On Requests it filters the requests loaded so far; use *Load more* for the rest.
 
+**Fixed: old "is ready" alerts coming back (all platforms)**
+
+- A title you requested and already watched could be announced again days later, several at once. Foyer's record of what it has announced could be left half-written (Android stops background checks without warning) and was then read as empty, so every request from the last 14 days looked new. The record is now saved safely, and if it is ever missing or unreadable Foyer records what is in the library without announcing anything. A movie you have already watched is never announced.
+
 **Fixed: stuck in landscape (Android)**
 
 - Foyer no longer forces the screen into landscape for video, which left some foldables unable to return to portrait. Rotation now follows your phone's auto-rotate setting. The navigation bar still hides during playback.

@@ -1733,8 +1733,10 @@ struct Seen {
     /// my issue id -> (status, comment count) as last seen
     #[serde(default)]
     my_issues: HashMap<String, (i32, usize)>,
+    #[serde(default)]
     movies: Vec<i64>,
     /// series tmdb id -> ids of episodes (and "season:N" markers) already announced
+    #[serde(default)]
     series: HashMap<String, Vec<String>>,
 }
 
@@ -1742,14 +1744,24 @@ fn seen_path() -> PathBuf {
     data_dir().join("seen.json")
 }
 
-fn load_seen() -> Seen {
-    std::fs::read_to_string(seen_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+/// What has been announced so far, and whether the record was missing or unreadable (then nothing is
+/// announced this round, only recorded: an empty record used to replay every recent request as "ready").
+fn load_seen() -> (Seen, bool) {
+    match std::fs::read_to_string(seen_path()).ok().and_then(|s| serde_json::from_str::<Seen>(&s).ok()) {
+        Some(s) => (s, false),
+        None => (Seen::default(), true),
+    }
 }
 
+/// Written to a temporary file and renamed, so a check killed mid-write (Android stops background jobs
+/// freely) can never leave a half-written record behind.
 fn save_seen(s: &Seen) {
     let _ = std::fs::create_dir_all(data_dir());
     if let Ok(t) = serde_json::to_string(s) {
-        let _ = std::fs::write(seen_path(), t);
+        let tmp = seen_path().with_extension("json.tmp");
+        if std::fs::write(&tmp, t).is_ok() && std::fs::rename(&tmp, seen_path()).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
     }
 }
 
@@ -1888,7 +1900,7 @@ impl Ctx {
         let others = cfg.notify_others;
         let Ok((reqs, _)) = seerr.requests("all", WATCHED_REQUESTS, 0, (!others).then_some(user.id)).await else { return };
         self.sr_fill_titles(&seerr, reqs.iter().filter_map(|r| r.media.as_ref().map(|m| (m.media_type.clone(), m.tmdb_id.unwrap_or(0)))).collect()).await;
-        let mut seen = load_seen();
+        let (mut seen, fresh_record) = load_seen();
         let mut notes: Vec<(String, String, Option<String>)> = Vec::new();
         dlog(&format!("notifier: checking {} requests", reqs.len()));
 
@@ -1912,7 +1924,9 @@ impl Ctx {
                 if let Some(item_id) = client.find_by_tmdb(&uid, "movie", tmdb).await {
                     seen.movies.push(tmdb);
                     let (alert, chosen) = self.request_alert_for(false, tmdb, &item_id);
-                    if (recent || chosen) && alert != Alert::Never {
+                    // Already watched (or finished) in the library: nothing to announce.
+                    let watched = client.item(&uid, &item_id).await.ok().and_then(|i| i.user_data).is_some_and(|u| u.played);
+                    if (recent || chosen) && alert != Alert::Never && !watched {
                         notes.push((format!("{title} is ready"), "Your requested movie is now available to watch.".into(), Some(item_id)));
                     }
                 }
@@ -1960,6 +1974,10 @@ impl Ctx {
         }
         self.sr_check_issues(&seerr, &user, &mut seen, &mut notes).await;
         save_seen(&seen);
+        if fresh_record {
+            dlog("notifier: no readable record of what was announced; recorded this round silently");
+            notes.clear();
+        }
 
         // At most four separate notifications per check, then one summary.
         let total = notes.len();
