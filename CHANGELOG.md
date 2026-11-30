@@ -2,6 +2,15 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.32.0
+
+**New: volume levelling (Windows, Android and Linux)**
+
+- Evens out loud and quiet parts so you change the volume less, such as quiet dialogue next to loud music and effects.
+- **Level** follows the programme, lifting quiet speech and easing loud moments. **Compress** squashes the range harder and adds a limiter so nothing clips.
+- Off by default. Switch it in **Settings > Playback > Volume levelling** or from the **Audio** menu while a video plays. Whatever you pick stays that way for every video until you change it.
+- Every platform gets it; nothing is left out. It applies to playback in Foyer, not to casting.
+
 ## Foyer 0.31.0
 
 **New: Foyer for Linux** (new, with limited testing)

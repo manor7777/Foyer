@@ -1825,6 +1825,7 @@ impl Ctx {
         ui.set_forward_index(skip_step_index(s.cfg.forward_secs));
         ui.set_hw_decode(s.cfg.hw_decode);
         ui.set_hw_mode(s.cfg.hw_mode as i32);
+        ui.set_audio_level(s.cfg.audio_level.min(2) as i32);
         ui.set_on_top(s.cfg.always_on_top);
         ui.set_sub_lang_index(s.cfg.sub_lang as i32);
         ui.set_material_index(s.cfg.material as i32);
@@ -3425,13 +3426,13 @@ impl Ctx {
         }
         let (tx, rx) = std::sync::mpsc::channel();
         self.st.lock().unwrap().player_tx = Some(tx.clone());
-        let (autoplay, hw_decode, hw_mode, auto_skip_intro) = {
+        let (autoplay, hw_decode, hw_mode, auto_skip_intro, audio_level) = {
             let s = self.st.lock().unwrap();
-            (s.cfg.autoplay_next, s.cfg.hw_decode, if s.cfg.hw_mode == 0 { auto_hw_mode() } else { s.cfg.hw_mode }, s.cfg.auto_skip_intro)
+            (s.cfg.autoplay_next, s.cfg.hw_decode, if s.cfg.hw_mode == 0 { auto_hw_mode() } else { s.cfg.hw_mode }, s.cfg.auto_skip_intro, s.cfg.audio_level.min(2) as u8)
         };
         let ctx = self.clone();
         std::thread::spawn(move || {
-            let env = PlayEnv { controls: rx, surface: ctx.surface.clone(), ui: ctx.ui.clone(), now: ctx.now.clone(), bandwidth: ctx.bandwidth.clone(), restart: ctx.restart.clone(), hw_decode, hw_mode, auto_skip_intro, autoplay, tx };
+            let env = PlayEnv { controls: rx, surface: ctx.surface.clone(), ui: ctx.ui.clone(), now: ctx.now.clone(), bandwidth: ctx.bandwidth.clone(), restart: ctx.restart.clone(), hw_decode, hw_mode, auto_skip_intro, audio_level, autoplay, tx };
             let mut source = source;
             // Where playback started, to land on the episode you actually finished on (autoplay may have moved on).
             let first_id = source.id().to_string();
@@ -3739,6 +3740,7 @@ struct PlayEnv {
     hw_decode: bool,
     hw_mode: usize,
     auto_skip_intro: bool,
+    audio_level: u8,
     autoplay: bool,
     tx: std::sync::mpsc::Sender<player::Control>,
 }
@@ -3787,12 +3789,15 @@ impl PlayEnv {
             let delay_changed = (ui.get_player_audio_delay() - t.audio_delay as f32).abs() > 0.001;
             ui.set_player_audio_delay(t.audio_delay as f32);
             ui.set_player_sub_delay(t.sub_delay as f32);
+            let level = ui.get_audio_level();
             let delay_rows = |d: f64| {
-                vec![
+                let mut v = level_rows(level);
+                v.extend([
                     TrackRow { id: -10, label: "Audio later  (+50 ms)".into(), selected: false },
                     TrackRow { id: -11, label: "Audio earlier  (−50 ms)".into(), selected: false },
                     TrackRow { id: -12, label: format!("Reset audio delay  (now {d:+.2} s)").into(), selected: false },
-                ]
+                ]);
+                v
             };
             if t.tracks.is_none() && delay_changed {
                 let mut rows: Vec<TrackRow> = ui.get_audio_tracks().iter().filter(|r| r.id >= 0).collect();
@@ -3818,6 +3823,26 @@ impl PlayEnv {
             media::sync(&ui, &tx);
         });
     }
+}
+
+/// The volume levelling choices at the end of the player's audio menu (ids -20 off, -21 level, -22 compress).
+fn level_rows(level: i32) -> Vec<TrackRow> {
+    ["Volume levelling: off", "Level volume (even out loud and quiet)", "Compress volume (squash the range)"]
+        .iter()
+        .enumerate()
+        .map(|(i, l)| TrackRow { id: -20 - i as i32, label: (*l).into(), selected: level == i as i32 })
+        .collect()
+}
+
+/// Rebuilds the audio menu's levelling rows after a change, leaving the tracks and delay rows as they are.
+fn refresh_level_rows(ui: &AppWindow) {
+    let level = ui.get_audio_level();
+    let mut rows: Vec<TrackRow> = ui.get_audio_tracks().iter().filter(|r| !(-22..=-20).contains(&r.id)).collect();
+    let at = rows.iter().position(|r| r.id < 0).unwrap_or(rows.len());
+    for (i, r) in level_rows(level).into_iter().enumerate() {
+        rows.insert(at + i, r);
+    }
+    ui.set_audio_tracks(ModelRc::new(VecModel::from(rows)));
 }
 
 enum Rep {
@@ -4131,7 +4156,7 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
     let mut last_report = Instant::now();
     let outcome = player::play(
         &url,
-        &player::Options { title, start_secs: start, external_subs: ext_subs, decoupled, audio_pos, hw_decode: env.hw_decode, hw_mode: env.hw_mode as u8, keep_open: !env.autoplay && next_ep.is_some(), debug_log: DEBUG.load(Ordering::Relaxed).then(|| logs_dir().join("mpv.log").to_string_lossy().into_owned()) },
+        &player::Options { title, start_secs: start, external_subs: ext_subs, decoupled, audio_pos, hw_decode: env.hw_decode, hw_mode: env.hw_mode as u8, audio_level: env.audio_level, keep_open: !env.autoplay && next_ep.is_some(), debug_log: DEBUG.load(Ordering::Relaxed).then(|| logs_dir().join("mpv.log").to_string_lossy().into_owned()) },
         &env.controls,
         &env.surface,
         &mut |t| {
@@ -5245,6 +5270,16 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let c = ctx.clone();
     ui.on_set_hw_mode(move |i| c.update_cfg(|cfg| cfg.hw_mode = i.max(0) as usize));
     let c = ctx.clone();
+    ui.on_set_audio_level(move |i| {
+        let l = i.clamp(0, 2);
+        c.update_cfg(|cfg| cfg.audio_level = l as usize);
+        c.send_control(player::Control::SetAudioLevel(l as u8));
+        if let Some(ui) = c.ui.upgrade() {
+            ui.set_audio_level(l);
+            refresh_level_rows(&ui);
+        }
+    });
+    let c = ctx.clone();
     ui.on_set_hwdec(move |v| c.update_cfg(|cfg| cfg.hw_decode = v));
     let c = ctx.clone();
     ui.on_set_sub_lang(move |i| c.update_cfg(|cfg| cfg.sub_lang = i.max(0) as usize));
@@ -5425,6 +5460,13 @@ Place libmpv-2.dll (or mpv-1.dll) next to foyer.exe and restart."));
     ui.on_pick_audio(move |id| {
         if let Some(ui) = c.ui.upgrade() {
             ui.set_menu_hold(false);
+        }
+        if (-22..=-20).contains(&id) {
+            // Not a track: a volume levelling choice, which stays until changed again.
+            if let Some(ui) = c.ui.upgrade() {
+                ui.invoke_set_audio_level((-20 - id) as i32);
+            }
+            return;
         }
         c.send_control(match id {
             -10 => player::Control::AudioDelayBy(0.05),

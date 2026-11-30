@@ -91,6 +91,9 @@ pub struct Config {
     pub hw_decode: bool,
     #[serde(default)]
     pub hw_mode: usize,
+    /// Volume levelling while playing: 0 off (the default), 1 level, 2 compress. Stays as chosen.
+    #[serde(default)]
+    pub audio_level: usize,
     #[serde(default)]
     pub always_on_top: bool,
     /// Index into SUB_LANGS.
@@ -272,6 +275,7 @@ impl Default for Config {
             rewind_secs: default_rewind_secs(),
             forward_secs: default_forward_secs(),
             hw_mode: 0,
+            audio_level: 0,
             always_on_top: false,
             sub_lang: 0,
             sub_pref: String::new(),
@@ -482,6 +486,7 @@ mod tests {
         assert_eq!(c.token, "t");
         assert!(c.debug_logging);
         assert_eq!(c.hw_mode, 0);
+        assert_eq!(c.audio_level, 0);
         assert!(c.row_order.is_empty());
         assert!(c.hw_decode && c.notify_issues);
     }
