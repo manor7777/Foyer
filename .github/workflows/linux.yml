@@ -52,7 +52,7 @@ jobs:
       - name: Video playback (Ubuntu 22.04)
         run: |
           cargo build --release --locked -p foyer --example videotest
-          xvfb-run -a timeout 60 target/release/examples/videotest
+          for run in 1 2 3 4 5; do rm -rf ~/.cache/mesa_shader_cache; xvfb-run -a timeout 60 target/release/examples/videotest; done
 
       - name: Package
         run: |
@@ -66,8 +66,9 @@ jobs:
 
       # Install each package on a clean system, which proves its dependencies are complete enough to install,
       # then start Foyer on a virtual screen (it must still be running, timeout's exit 124, after 20 seconds)
-      # and play the test clip with that system's libraries. --init matters: if xvfb-run ends up as the
-      # container's first process, the virtual screen never tells it that it is ready and it waits forever.
+      # and play the test clip with that system's libraries, several times because a failure can be intermittent.
+      # --init matters: if xvfb-run ends up as the container's first process, the virtual screen never tells it
+      # that it is ready and it waits forever.
       - name: Install and start (Ubuntu 22.04 and 24.04, Debian 12)
         timeout-minutes: 15
         run: |
@@ -81,7 +82,7 @@ jobs:
                 cat "$HOME"/.local/share/Foyer/*.log 2>/dev/null || true
                 echo "Foyer exited with $code"; exit 1
               fi
-              xvfb-run -a timeout 60 /pkg/target/release/examples/videotest'
+              for run in 1 2 3 4 5; do rm -rf "$HOME/.cache"; xvfb-run -a timeout 60 /pkg/target/release/examples/videotest; done'
             echo "::endgroup::"
           done
 
@@ -95,7 +96,7 @@ jobs:
               cat "$HOME"/.local/share/Foyer/*.log 2>/dev/null || true
               echo "Foyer exited with $code"; exit 1
             fi
-            xvfb-run -a timeout 60 /pkg/target/release/examples/videotest'
+            for run in 1 2 3 4 5; do rm -rf "$HOME/.cache"; xvfb-run -a timeout 60 /pkg/target/release/examples/videotest; done'
 
       - uses: actions/upload-artifact@v4
         with:

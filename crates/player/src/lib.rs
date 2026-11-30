@@ -344,6 +344,22 @@ pub fn set_unblocked(on: bool) {
     UNBLOCKED.store(on, Ordering::Relaxed);
 }
 
+/// Whether the host's GL context is drawn by the processor. GL thread only.
+unsafe fn is_software_renderer(loader: GlLoader) -> bool {
+    let p = loader(c"glGetString");
+    if p.is_null() {
+        return false;
+    }
+    let get: unsafe extern "system" fn(u32) -> *const c_char = std::mem::transmute(p);
+    let name = get(0x1F01); // GL_RENDERER
+    !name.is_null() && software_name(&CStr::from_ptr(name).to_string_lossy())
+}
+
+fn software_name(renderer: &str) -> bool {
+    let name = renderer.to_ascii_lowercase();
+    ["llvmpipe", "softpipe", "swrast", "swiftshader"].iter().any(|s| name.contains(s))
+}
+
 unsafe extern "C" fn gl_trampoline(_ctx: *mut c_void, name: *const c_char) -> *mut c_void {
     let p = GL_LOADER.load(Ordering::Acquire);
     if p == 0 || name.is_null() {
@@ -365,6 +381,7 @@ struct SurfState {
     release: bool, // player asked the GL thread to free the render context
     gl: Option<GlFns>, // resolved once per GL context
     mini: Option<MiniTex>, // off-screen target used while the video is shown as a small in-app image
+    software: bool, // the graphics are drawn by the processor (no usable GPU, as in many virtual machines)
 }
 
 /// Off-screen render target (GL thread only): mpv draws here and the host shows the texture as an image.
@@ -661,7 +678,7 @@ impl Surface {
     /// `redraw` asks the host to repaint (called from any thread).
     pub fn new(redraw: impl Fn() + Send + Sync + 'static) -> Self {
         Surface(Arc::new(SurfaceInner {
-            state: Mutex::new(SurfState { api: None, mpv: 0, render: 0, release: false, gl: None, mini: None }),
+            state: Mutex::new(SurfState { api: None, mpv: 0, render: 0, release: false, gl: None, mini: None, software: false }),
             redraw: Box::new(redraw),
         }))
     }
@@ -698,6 +715,7 @@ impl Surface {
                 if (api.render_create)(&mut ctx, st.mpv as *mut c_void, params.as_mut_ptr()) >= 0 && !ctx.is_null() {
                     (api.render_set_update_cb)(ctx, Some(on_update), Arc::as_ptr(&self.0) as *mut c_void);
                     st.render = ctx as usize;
+                    st.software = is_software_renderer(loader);
                 }
             }
             if st.render != 0 {
@@ -807,13 +825,15 @@ impl Surface {
     }
 
     /// Waits (briefly) for the GL thread to create the render context. A file that opens at once (a download) can
-    /// load before the next frame is drawn, and mpv drops the video if the context isn't there yet.
-    fn wait_ready(&self) {
-        let deadline = Instant::now() + Duration::from_secs(1);
+    /// load before the next frame is drawn, and mpv drops the video if the context isn't there yet. True when the
+    /// graphics turn out to be drawn by the processor.
+    fn wait_ready(&self) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(3);
         while self.0.state.lock().unwrap().render == 0 && Instant::now() < deadline {
             (self.0.redraw)();
             std::thread::sleep(Duration::from_millis(10));
         }
+        self.0.state.lock().unwrap().software
     }
 
     /// Asks the GL thread to free the render context and waits for it. Returns false if it
@@ -968,7 +988,12 @@ fn play_inner(url: &str, opts: &Options, controls: &Receiver<Control>, surface: 
         };
 
         surface.publish(api, ctx);
-        surface.wait_ready();
+        // Software graphics: mpv's full pipeline often showed only black there (Mesa's llvmpipe), and is too slow
+        // on a processor anyway. A choice made in mpv.conf is left alone.
+        if surface.wait_ready() && read_str("options/gpu-dumb-mode").as_deref() == Some("auto") {
+            plog("player: software graphics, using mpv's simple renderer");
+            set("gpu-dumb-mode", "yes");
+        }
         if run(&["loadfile", url]) < 0 {
             surface.unpublish();
             (api.destroy)(ctx);
@@ -1313,6 +1338,15 @@ mod tests {
             assert!((api.init)(ctx) >= 0, "mpv_initialize");
             (api.destroy)(ctx);
         }
+    }
+
+    #[test]
+    fn software_renderers() {
+        assert!(super::software_name("llvmpipe (LLVM 20.1.2, 256 bits)"));
+        assert!(super::software_name("Google SwiftShader"));
+        assert!(!super::software_name("NVIDIA GeForce RTX 3070 Ti/PCIe/SSE2"));
+        assert!(!super::software_name("Mesa Intel(R) UHD Graphics 620 (KBL GT2)"));
+        assert!(!super::software_name("SVGA3D; build: RELEASE; LLVM;"));
     }
 
     #[test]

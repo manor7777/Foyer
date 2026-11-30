@@ -50,6 +50,7 @@ fn main() {
     let since_label = Cell::new(None::<u32>);
     let seen = Arc::new(AtomicBool::new(false));
     let seen_by_player = seen.clone();
+    let log = std::env::temp_dir().join(format!("foyer-videotest-{}.log", std::process::id()));
     ui.window()
         .set_rendering_notifier(move |state, api| {
             let slint::GraphicsAPI::NativeOpenGL { get_proc_address } = api else { return };
@@ -117,12 +118,21 @@ fn main() {
             audio_pos: None,
             hw_decode: true,
             hw_mode: 0,
-            debug_log: std::env::var("FOYER_TEST_LOG").ok(),
+            debug_log: Some(log.to_string_lossy().into_owned()),
             keep_open: false,
         };
         let outcome = player::play(&url, &opts, &controls, &surface, &mut |_| {});
         let ok = outcome == player::Outcome::Finished && seen_by_player.load(Ordering::SeqCst);
         println!("{}: playback ended: {outcome:?}", if ok { "PASS" } else { "FAIL" });
+        if !ok {
+            // mpv's own account, without the very detailed lines.
+            for line in std::fs::read_to_string(&log).unwrap_or_default().lines() {
+                if !line.contains("[d]") && !line.contains("Setting option") && line.len() < 250 {
+                    println!("  {line}");
+                }
+            }
+        }
+        let _ = std::fs::remove_file(&log);
         std::process::exit(if ok { 0 } else { 1 });
     });
 
