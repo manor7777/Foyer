@@ -232,6 +232,22 @@ fn main() {
             r.render(&mut buf, w as usize);
         });
     }
+    // PREVIEW_HOVER=x,y (logical pixels): rest the mouse there, with a stand-in seek-bar still.
+    if let Some((x, y)) = std::env::var("PREVIEW_HOVER").ok().and_then(|v| v.split_once(',').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)))) {
+        let mut still = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(320, 180);
+        for (i, p) in still.make_mut_slice().iter_mut().enumerate() {
+            *p = slint::Rgba8Pixel { r: (i % 320 * 255 / 320) as u8, g: (i / 320) as u8, b: 160, a: 255 };
+        }
+        ui.set_preview_image(slint::Image::from_rgba8(still));
+        ui.window().dispatch_event(slint::platform::WindowEvent::PointerMoved { position: slint::LogicalPosition::new(x, y) });
+        for _ in 0..3 {
+            slint::platform::update_timers_and_animations();
+            window.request_redraw();
+            window.draw_if_needed(|r| {
+                r.render(&mut buf, w as usize);
+            });
+        }
+    }
     let mut img = image::RgbaImage::new(w, h);
     for (i, p) in buf.iter().enumerate() {
         img.put_pixel((i as u32) % w, (i as u32) / w, image::Rgba([p.red, p.green, p.blue, 255]));

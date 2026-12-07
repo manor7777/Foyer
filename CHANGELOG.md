@@ -2,6 +2,28 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.34.0
+
+**New (Windows, Linux and Android)**
+- Seek-bar thumbnails. Hover with a mouse, or drag with a finger. Foyer uses the server's thumbnails when it already has them (Jellyfin trickplay; Emby only once it has taken chapter images) and otherwise makes them on your device, in memory only. A TV remote skips directly, so it shows none.
+- Playback speed, in the player's audio menu.
+- "Play next" timing, for videos with no credits marker.
+- Subtitle size, colour and background box. Picture subtitles keep their own colour and box.
+- Interrupted downloads resume at the next start. Watching with no server is sent to the server when it is back.
+- Add to playlist from a poster's menu (Emby and Jellyfin).
+- An optional PIN per profile when switching between saved servers and users. It is a courtesy lock, not security.
+- Request a film in 4K, where Seerr is set up for it. Request cards on Home show a download progress bar.
+
+**Android only**
+- "Download on Wi-Fi only". Checked before each file starts, not during one. **New permission:** `ACCESS_NETWORK_STATE`.
+
+**Fixed**
+- The download list and notification log can no longer be left half-written.
+- A damaged cached picture is fetched again instead of staying broken, and often-seen pictures are no longer pruned first. Changed series posters show up.
+- Old issue replies are no longer announced again.
+- A home row can't appear twice.
+- The alerts check looks titles up several at a time, and the player asks mpv for less.
+
 ## Foyer 0.33.0
 
 **New: picture fit, zoom and aspect ratio in the player (Windows, Linux and Android)**

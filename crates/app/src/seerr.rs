@@ -682,6 +682,7 @@ impl Ctx {
         let my = self.begin();
         if let Some(ui) = self.ui.upgrade() {
             ui.set_sr_detail(SDetail::default());
+            ui.global::<Prefs>().set_can_4k(false);
             ui.set_sr_cast(ModelRc::new(VecModel::<Card>::default()));
             ui.set_sr_seasons(ModelRc::new(VecModel::<SSeason>::default()));
             ui.set_page("sr-detail".into());
@@ -755,6 +756,11 @@ impl Ctx {
                     });
                 }
             }
+            // 4K is offered for films the user may request in 4K, on a server set up for it.
+            let can_4k = kind == "movie"
+                && (user.has(perm::REQUEST_4K) || user.has(perm::ADMIN))
+                && !matches!(info.status4k, status::MEDIA_PENDING | status::MEDIA_PROCESSING | status::MEDIA_AVAILABLE)
+                && seerr.public_settings().await.is_ok_and(|s| s.movie_4k_enabled);
             // The button only shows when there is something left to ask for: a series with a season
             // nobody has requested, or a film that is not requested, processing or available yet.
             let can_request = may_request
@@ -819,6 +825,7 @@ impl Ctx {
             };
             ctx.post(my, move |ui| {
                 ui.set_busy(false);
+                ui.global::<Prefs>().set_can_4k(can_4k);
                 ui.set_sr_detail(detail.into_ui());
                 ui.set_sr_cast(cards_model(&cast));
                 ui.set_sr_seasons(ModelRc::new(VecModel::from(seasons)));
@@ -893,6 +900,22 @@ impl Ctx {
                 }
             }
         }
+    }
+
+    pub fn sr_request_4k(&self) {
+        let (Some((seerr, _)), Some(d), Some(ui)) = (self.sr_session(), self.st.lock().unwrap().sr.detail.clone(), self.ui.upgrade()) else { return };
+        ui.global::<Prefs>().set_can_4k(false);
+        let ctx = self.clone();
+        self.rt.spawn(async move {
+            let res = seerr.request(&d.kind, d.tmdb, None, true).await;
+            let _ = slint::invoke_from_event_loop(move || match res {
+                Ok(()) => {
+                    ctx.sr_notify("Requested in 4K", &format!("{} has been requested.", d.title));
+                    ctx.load_sr_quota();
+                }
+                Err(e) => ctx.sr_notify("Couldn't request", &e.to_string()),
+            });
+        });
     }
 
     pub fn sr_request_submit(&self) {
@@ -1757,12 +1780,19 @@ fn load_seen() -> (Seen, bool) {
 /// freely) can never leave a half-written record behind.
 fn save_seen(s: &Seen) {
     let _ = std::fs::create_dir_all(data_dir());
-    if let Ok(t) = serde_json::to_string(s) {
-        let tmp = seen_path().with_extension("json.tmp");
-        if std::fs::write(&tmp, t).is_ok() && std::fs::rename(&tmp, seen_path()).is_err() {
-            let _ = std::fs::remove_file(&tmp);
-        }
+    let mut s = s.clone();
+    // Far more than a check ever looks at (the newest requests and issues), so nothing announced comes back.
+    keep_newest(&mut s.movies, SEEN_CAP);
+    keep_newest(&mut s.issues, SEEN_CAP);
+    if let Ok(t) = serde_json::to_string(&s) {
+        let _ = foyer_core::write_atomic(&seen_path(), t.as_bytes());
     }
+}
+
+const SEEN_CAP: usize = 2000;
+
+fn keep_newest<T>(v: &mut Vec<T>, cap: usize) {
+    v.drain(..v.len().saturating_sub(cap));
 }
 
 /// How many of the newest requests are watched for alerts and listed on the Manage alerts page.
@@ -1792,6 +1822,43 @@ impl Drop for PendingNote {
     fn drop(&mut self) {
         PENDING_NOTES.fetch_sub(1, Ordering::SeqCst);
     }
+}
+
+/// What the library holds of one requested title.
+struct Looked {
+    id: String,
+    /// Movies: already played.
+    watched: bool,
+    /// Series: every episode; None when they couldn't be read.
+    episodes: Option<Vec<Item>>,
+}
+
+/// Titles are looked up this many at a time: quick, without swamping a small server.
+const LOOKUPS_AT_ONCE: usize = 8;
+
+/// (is a series, TMDB id) -> what the library has. Titles it doesn't have are left out.
+async fn look_up_titles(client: &Client, uid: &str, titles: Vec<(bool, i64)>) -> HashMap<(bool, i64), Looked> {
+    let mut out = HashMap::new();
+    for batch in titles.chunks(LOOKUPS_AT_ONCE) {
+        let looks: Vec<_> = batch
+            .iter()
+            .map(|&(tv, tmdb)| {
+                let (client, uid) = (client.clone(), uid.to_string());
+                tokio::spawn(async move {
+                    let id = client.find_by_tmdb(&uid, if tv { "tv" } else { "movie" }, tmdb).await?;
+                    let episodes = if tv { client.series_episodes(&uid, &id).await.ok() } else { None };
+                    let watched = !tv && client.item(&uid, &id).await.ok().and_then(|i| i.user_data).is_some_and(|u| u.played);
+                    Some(((tv, tmdb), Looked { id, watched, episodes }))
+                })
+            })
+            .collect();
+        for look in looks {
+            if let Ok(Some((key, found))) = look.await {
+                out.insert(key, found);
+            }
+        }
+    }
+    out
 }
 
 /// "S1 E1-E3, E5" style summary of newly arrived episodes.
@@ -1839,7 +1906,7 @@ impl Ctx {
                     kind: format!("seerr:{}:{}", media.media_type, if available { 1 } else { 0 }),
                     title: t.title.clone(),
                     subtitle: if t.year.is_empty() { what.to_string() } else { format!("{} · {what}", t.year) },
-                    progress: 0.0,
+                    progress: sr::downloads_fraction(&media.downloads()),
                     played: false,
                     favorite: false,
                     image: t.poster.as_ref().map(|p| sr::image_url(p, "w342")),
@@ -1906,7 +1973,19 @@ impl Ctx {
 
         // Seerr is asked for the right requests; check again so nobody else's can slip through.
         let approved = |r: &&sr::Request| matches!(r.status, status::REQ_APPROVED | status::REQ_COMPLETED);
-        for r in reqs.iter().filter(approved).filter(|r| others || r.requested_by.as_ref().is_none_or(|u| u.id == user.id)) {
+        let mine = |r: &&sr::Request| others || r.requested_by.as_ref().is_none_or(|u| u.id == user.id);
+        // The library is asked about every title first, several at a time: one after another took up to
+        // two hundred round trips, long enough for Android to stop a background check part-way.
+        let wanted_titles: std::collections::HashSet<(bool, i64)> = reqs
+            .iter()
+            .filter(approved)
+            .filter(mine)
+            .filter_map(|r| r.media.as_ref())
+            .filter_map(|m| Some((m.media_type == "tv", m.tmdb_id?)))
+            .filter(|(tv, tmdb)| *tv || !seen.movies.contains(tmdb))
+            .collect();
+        let mut library = look_up_titles(&client, &uid, wanted_titles.into_iter().collect()).await;
+        for r in reqs.iter().filter(approved).filter(mine) {
             let Some(m) = &r.media else { continue };
             let Some(tmdb) = m.tmdb_id else { continue };
             let title = self.st.lock().unwrap().sr.titles.get(&(m.media_type.clone(), tmdb)).map(|t| t.title.clone()).unwrap_or_else(|| format!("#{tmdb}"));
@@ -1921,20 +2000,20 @@ impl Ctx {
                 if seen.movies.contains(&tmdb) {
                     continue;
                 }
-                if let Some(item_id) = client.find_by_tmdb(&uid, "movie", tmdb).await {
+                if let Some(Looked { id: item_id, watched, .. }) = library.remove(&(false, tmdb)) {
                     seen.movies.push(tmdb);
                     let (alert, chosen) = self.request_alert_for(false, tmdb, &item_id);
                     // Already watched (or finished) in the library: nothing to announce.
-                    let watched = client.item(&uid, &item_id).await.ok().and_then(|i| i.user_data).is_some_and(|u| u.played);
                     if (recent || chosen) && alert != Alert::Never && !watched {
                         notes.push((format!("{title} is ready"), "Your requested movie is now available to watch.".into(), Some(item_id)));
                     }
                 }
             } else if m.media_type == "tv" {
-                let Some(series_id) = client.find_by_tmdb(&uid, "tv", tmdb).await else { continue };
+                let Some(found) = library.get(&(true, tmdb)) else { continue };
+                let series_id = found.id.clone();
                 let (alert, chosen) = self.request_alert_for(true, tmdb, &series_id);
                 // A failed look must not be recorded as "no episodes yet".
-                let Ok(eps) = client.series_episodes(&uid, &series_id).await else { continue };
+                let Some(eps) = &found.episodes else { continue };
                 let wanted: Vec<i32> = r.seasons.iter().map(|s| s.season_number).collect();
                 let present: Vec<&Item> = eps
                     .iter()
@@ -2062,10 +2141,12 @@ impl Ctx {
                                     d.comments.last().map(|c| c.message.clone()).unwrap_or_default(),
                                 )
                             }
-                            Err(_) => (i.comments.len(), false, String::new()),
+                            // Not recorded: the list's shorter count would make the next look announce old replies.
+                            Err(_) => continue,
                         }
                     } else if own {
-                        (i.comments.len(), false, String::new())
+                        // The list may leave comments out: never lower the count, or reopening it would replay old replies.
+                        (prev.map_or(0, |p| p.1).max(i.comments.len()), false, String::new())
                     } else {
                         continue;
                     };

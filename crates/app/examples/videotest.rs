@@ -123,6 +123,7 @@ fn main() {
             keep_open: false,
             // Exercises the picture-fit options (fill + 110% zoom) on the oldest libmpv the packages accept.
             picture: (1, 110),
+            extra: Vec::new(),
         };
         let outcome = player::play(&url, &opts, &controls, &surface, &mut |_| {});
         let ok = outcome == player::Outcome::Finished && seen_by_player.load(Ordering::SeqCst);

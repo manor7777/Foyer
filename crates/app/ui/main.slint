@@ -551,6 +551,30 @@ export global SettingsUi {
     public pure function shows(t: int) -> bool { return self.query != "" || self.tab == t; }
 }
 
+export global Prefs {
+    in-out property <bool> wifi-only;
+    in-out property <int> next-index;
+    in-out property <int> sub-size: 1;
+    in-out property <int> sub-colour;
+    in-out property <bool> sub-box;
+    callback changed();
+    // Profile PINs: `pin-for` is the saved server being unlocked (-1 = no dialog).
+    in-out property <int> pin-for: -1;
+    in-out property <string> pin-error;
+    callback pin-enter(string);
+    callback pin-set(string);
+    // Seerr film page: a 4K copy can be asked for.
+    in-out property <bool> can-4k;
+    callback request-4k();
+    // "Add to playlist": `playlist-for` is the item being added (empty = no dialog).
+    in-out property <string> playlist-for;
+    in-out property <[string]> playlists;
+    in-out property <bool> can-playlist;
+    callback playlist-open(string);
+    callback playlist-add(int);
+    callback playlist-new(string);
+}
+
 component SettingCard inherits Rectangle {
     background: SettingsUi.query == "" ? Palette.glass-body : transparent;
     border-radius: 16px;
@@ -1982,7 +2006,7 @@ component CardView inherits Rectangle {
     property <bool> can-dl: !root.sr && DownloadsUi.allowed && (root.card.kind == "Movie" || root.card.kind == "Episode" || root.card.kind == "Video" || root.card.kind == "Series" || root.card.kind == "Season" || root.card.kind == "BoxSet");
     property <bool> in-cw: !root.sr && root.card.progress > 0 && root.card.progress < 1;
     property <bool> can-request: root.sr && root.card.badge == "" && !root.asked;
-    property <int> rows: root.sr ? (1 + (root.can-request ? 1 : 0)) : (1 + (root.can-play ? 1 : 0) + 2 + (root.can-follow ? 1 : 0) + (root.in-cw ? 1 : 0) + (root.can-dl ? 2 : 0));
+    property <int> rows: root.sr ? (1 + (root.can-request ? 1 : 0)) : (1 + (root.can-play ? 1 : 0) + 2 + (root.can-follow ? 1 : 0) + (root.in-cw ? 1 : 0) + (root.can-dl ? 2 : 0) + (Prefs.can-playlist ? 1 : 0));
     property <length> menu-w: 240px;
     property <length> menu-h: root.rows * (Device.touch ? 50px : 36px) + 16px + 2px * root.rows;
     property <length> menu-x: 0px;
@@ -2248,6 +2272,11 @@ component CardView inherits Rectangle {
                     clicked => {
                         if (CardMenu.downloaded) { DownloadsUi.remove(root.card.id, true); } else { DownloadsUi.start(root.card.id, true); }
                     }
+                }
+                if !root.sr && Prefs.can-playlist: CardMenuRow {
+                    label: "Add to playlist…";
+                    icon: @image-url("icons/check.svg");
+                    clicked => { Prefs.playlist-open(root.card.id); }
                 }
                 if root.can-dl: CardMenuRow {
                     label: "Download as file";
@@ -2796,7 +2825,7 @@ export component AppWindow inherits Window {
     callback app-background();
     /// Something is open over the page; on TV the remote's focus moves into it (dpad 5).
     property <bool> any-modal: root.confirm-open || root.sr-report-open || root.sr-request-open || CastUi.open
-        || (CastUi.sheet && CastUi.active != "") || root.play-error != "" || root.sub-dialog-open || DvrUi.sheet;
+        || (CastUi.sheet && CastUi.active != "") || root.play-error != "" || root.sub-dialog-open || DvrUi.sheet || Prefs.pin-for >= 0 || Prefs.playlist-for != "";
     changed any-modal => { if Device.tv || DpadNav.pad { root.dpad(5); } }
     /// Changing this puts the remote's focus on the player's play / pause button.
     in-out property <int> player-focus-req: 0;
@@ -3153,6 +3182,11 @@ export component AppWindow inherits Window {
     callback dismiss-play-error();
     callback player-key(string);
     callback player-seek(float);
+    // The still above the seek bar: `player-preview` asks for the one at a time, the app answers in the image.
+    callback player-preview(float);
+    in-out property <image> preview-image;
+    property <float> preview-at;
+    property <length> preview-x;
     callback player-set-volume(float);
     callback tune(string, string);
     callback dismiss-message();
@@ -3278,6 +3312,8 @@ export component AppWindow inherits Window {
             // Back / Escape closes whatever is open over the page first (the remote has no other way out).
             if e.text == Key.Back || e.text == Key.Escape {
                 if root.confirm-open { root.confirm-open = false; return accept; }
+                if Prefs.pin-for >= 0 { Prefs.pin-for = -1; return accept; }
+                if Prefs.playlist-for != "" { Prefs.playlist-for = ""; return accept; }
                 if DvrUi.sheet { DvrUi.sheet = false; return accept; }
                 if root.sr-report-open { root.sr-report-open = false; return accept; }
                 if root.sr-request-open { root.sr-request-open = false; return accept; }
@@ -4722,6 +4758,24 @@ export component AppWindow inherits Window {
                             }
                         }
                         SettingRow {
+                            title: "Show \"Play next\"";
+                            description: "How long before the end, when your server has not marked where the credits start.";
+                            Dropdown {
+                                width: 230px;
+                                model: ["40 seconds before", "20 seconds before", "60 seconds before", "90 seconds before", "At the very end"];
+                                current-index <=> Prefs.next-index;
+                                selected => { Prefs.changed(); }
+                            }
+                        }
+                        if !Device.desktop: SettingRow {
+                            title: "Download on Wi-Fi only";
+                            description: "New downloads wait while the connection is metered (mobile data).";
+                            ToggleSwitch {
+                                checked <=> Prefs.wifi-only;
+                                toggled(c) => { Prefs.changed(); }
+                            }
+                        }
+                        SettingRow {
                             title: "Rewind button";
                             description: "How far the rewind button and the Left arrow jump back.";
                             Dropdown {
@@ -4806,6 +4860,38 @@ export component AppWindow inherits Window {
                             Button {
                                 text: root.full-screen ? "Exit full screen" : "Enter full screen";
                                 clicked => { root.full-screen = !root.full-screen; }
+                            }
+                        }
+                    }
+                    if SettingsUi.shows(0): SettingGroup {
+                        label: "Subtitle look";
+                        SettingRow {
+                            title: "Subtitle size";
+                            description: "Applies from the next video.";
+                            Dropdown {
+                                width: 230px;
+                                model: ["Small", "Normal", "Large", "Extra large"];
+                                current-index <=> Prefs.sub-size;
+                                selected => { Prefs.changed(); }
+                            }
+                        }
+                        SettingRow {
+                            title: "Subtitle colour";
+                            description: "For text subtitles. Picture subtitles keep their own look.";
+                            Dropdown {
+                                width: 230px;
+                                model: ["White", "Yellow", "Grey"];
+                                current-index <=> Prefs.sub-colour;
+                                selected => { Prefs.changed(); }
+                            }
+                        }
+                        SettingRow {
+                            title: "Box behind subtitles";
+                            description: "A dark background that keeps text readable over bright pictures.";
+                            divider: false;
+                            ToggleSwitch {
+                                checked <=> Prefs.sub-box;
+                                toggled(c) => { Prefs.changed(); }
                             }
                         }
                     }
@@ -5213,6 +5299,19 @@ export component AppWindow inherits Window {
                                 toggled(c) => { root.set-multi-server(c); }
                             }
                         }
+                        if root.multi-server: SettingRow {
+                            title: "PIN for this profile";
+                            description: "Asked when someone switches to you. Leave empty and press Save to remove it.";
+                            pin-new := LineEdit {
+                                width: 120px;
+                                input-type: InputType.password;
+                                placeholder-text: "PIN";
+                            }
+                            Button {
+                                text: "Save";
+                                clicked => { Prefs.pin-set(pin-new.text); pin-new.text = ""; }
+                            }
+                        }
                         if root.multi-server: VerticalLayout {
                             for name[i] in root.server-list: SettingRow {
                                 title: name;
@@ -5536,6 +5635,11 @@ export component AppWindow inherits Window {
                                     icon: @image-url("icons/requests.svg");
                                     primary: !root.sr-detail.in-library;
                                     clicked => { root.sr-request-start(); }
+                                }
+                                if Prefs.can-4k: PillButton {
+                                    text: "Request in 4K";
+                                    icon: @image-url("icons/requests.svg");
+                                    clicked => { Prefs.request-4k(); }
                                 }
                                 PillButton {
                                     text: root.sr-detail.watchlisted ? "On watchlist" : "Add to watchlist";
@@ -7557,7 +7661,42 @@ export component AppWindow inherits Window {
                         height: 8px;
                         background: #ffffffcc;
                     }
+                    // A mouse resting on the bar, or a finger dragging along it.
+                    if (seek-ta.has-hover || seek-ta.pressed) && root.player-dur > 0: preview := Rectangle {
+                        property <bool> pictured: root.preview-image.width > 0;
+                        x: max(0px, min(parent.width - self.width, root.preview-x - self.width / 2));
+                        y: -self.height - 24px;
+                        width: self.pictured ? min(240px, parent.width) : 80px;
+                        height: self.pictured ? self.width * root.preview-image.height / max(1, root.preview-image.width) + 24px : 24px;
+                        border-radius: 8px;
+                        background: #10141ff0;
+                        border-width: 1px;
+                        border-color: #ffffff40;
+                        if preview.pictured: Image {
+                            x: 1px;
+                            y: 1px;
+                            width: parent.width - 2px;
+                            height: parent.height - 24px;
+                            source: root.preview-image;
+                            image-fit: contain;
+                        }
+                        Text {
+                            y: parent.height - self.height - 4px;
+                            width: parent.width;
+                            horizontal-alignment: center;
+                            text: root.fmt(root.preview-at);
+                            color: white;
+                            font-size: 12px;
+                        }
+                    }
                     seek-ta := TouchArea {
+                        function look() {
+                            if root.player-dur > 0 {
+                                root.preview-x = self.mouse-x;
+                                root.preview-at = max(0.0, min(1.0, self.mouse-x / self.width)) * root.player-dur;
+                                root.player-preview(root.preview-at);
+                            }
+                        }
                         // wheel scrubs ~5s per notch (delta is 120 per notch; up = forward)
                         scroll-event(e) => {
                             if root.player-dur > 0 {
@@ -7568,12 +7707,14 @@ export component AppWindow inherits Window {
                         }
                         pointer-event(e) => {
                             if e.kind == PointerEventKind.move { root.poke-controls(); }
+                            if e.kind == PointerEventKind.move || e.kind == PointerEventKind.down { self.look(); }
                             if e.kind == PointerEventKind.down && e.button == PointerEventButton.left && root.player-dur > 0 {
                                 root.player-seek(max(0.0, min(1.0, self.mouse-x / self.width)) * root.player-dur);
                             }
                         }
                         // dragging scrubs; the press itself already seeked
                         moved => {
+                            self.look();
                             if self.pressed && root.player-dur > 0 {
                                 root.player-seek(max(0.0, min(1.0, self.mouse-x / self.width)) * root.player-dur);
                             }
@@ -8359,6 +8500,121 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+            }
+        }
+    }
+
+    if Prefs.playlist-for != "": Rectangle {
+        background: #000000d0;
+        TouchArea { }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: min(420px, root.width - 32px);
+                    height: min(root.height - 48px, 440px);
+                    background: Palette.alternate-background;
+                    border-radius: 16px;
+                    border-width: 1px;
+                    border-color: Palette.border;
+                    VerticalLayout {
+                        padding: 22px;
+                        spacing: 10px;
+                        Text {
+                            text: "Add to playlist";
+                            font-size: 20px * Scale.text-scale;
+                            font-weight: 700;
+                            color: Palette.foreground;
+                        }
+                        ScrollView {
+                            vertical-stretch: 1;
+                            VerticalLayout {
+                                spacing: 4px;
+                                alignment: start;
+                                for name[i] in Prefs.playlists: Button {
+                                    text: name;
+                                    clicked => { Prefs.playlist-add(i); }
+                                }
+                                if Prefs.playlists.length == 0: Text {
+                                    text: "No playlists yet. Name one below.";
+                                    color: Palette.foreground;
+                                    opacity: 0.7;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                        new-list := LineEdit {
+                            placeholder-text: "New playlist name";
+                            accepted(t) => { Prefs.playlist-new(t); }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: end;
+                            Button {
+                                text: "Cancel";
+                                clicked => { Prefs.playlist-for = ""; }
+                            }
+                            Button {
+                                text: "Create";
+                                primary: true;
+                                clicked => { Prefs.playlist-new(new-list.text); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if Prefs.pin-for >= 0: Rectangle {
+        background: #000000d0;
+        TouchArea { }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: min(360px, root.width - 32px);
+                    height: pin-col.preferred-height;
+                    background: Palette.alternate-background;
+                    border-radius: 16px;
+                    border-width: 1px;
+                    border-color: Palette.border;
+                    pin-col := VerticalLayout {
+                        padding: 22px;
+                        spacing: 12px;
+                        Text {
+                            text: "Enter the PIN";
+                            font-size: 20px * Scale.text-scale;
+                            font-weight: 700;
+                            color: Palette.foreground;
+                        }
+                        pin-box := LineEdit {
+                            input-type: InputType.password;
+                            placeholder-text: "PIN";
+                            accepted(t) => { Prefs.pin-enter(t); }
+                        }
+                        if Prefs.pin-error != "": Text {
+                            text: Prefs.pin-error;
+                            color: Palette.foreground;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: end;
+                            Button {
+                                text: "Cancel";
+                                clicked => { Prefs.pin-for = -1; }
+                            }
+                            Button {
+                                text: "Switch";
+                                primary: true;
+                                clicked => { Prefs.pin-enter(pin-box.text); }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

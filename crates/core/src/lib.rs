@@ -1,6 +1,7 @@
 //! Platform-neutral logic for Foyer. See Cargo.toml.
 
 pub mod alerts;
+pub mod bif;
 mod config;
 mod format;
 mod quality;

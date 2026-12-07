@@ -230,16 +230,16 @@ impl Client {
         };
         let mut chapters: Vec<Chapter> = arr(m, "Chapter")
             .iter()
-            .map(|c| Chapter { start_position_ticks: n(c, "startTimeOffset").unwrap_or(0) * MS_TO_TICKS, name: s(c, "tag"), marker_type: Some("Chapter".into()) })
+            .map(|c| Chapter { start_position_ticks: n(c, "startTimeOffset").unwrap_or(0) * MS_TO_TICKS, name: s(c, "tag"), marker_type: Some("Chapter".into()), image_tag: None })
             .collect();
         for mk in arr(m, "Marker") {
             let (Some(a), Some(b)) = (n(mk, "startTimeOffset"), n(mk, "endTimeOffset")) else { continue };
             match s(mk, "type").as_deref() {
                 Some("intro") => {
-                    chapters.push(Chapter { start_position_ticks: a * MS_TO_TICKS, name: None, marker_type: Some("IntroStart".into()) });
-                    chapters.push(Chapter { start_position_ticks: b * MS_TO_TICKS, name: None, marker_type: Some("IntroEnd".into()) });
+                    chapters.push(Chapter { start_position_ticks: a * MS_TO_TICKS, name: None, marker_type: Some("IntroStart".into()), image_tag: None });
+                    chapters.push(Chapter { start_position_ticks: b * MS_TO_TICKS, name: None, marker_type: Some("IntroEnd".into()), image_tag: None });
                 }
-                Some("credits") => chapters.push(Chapter { start_position_ticks: a * MS_TO_TICKS, name: None, marker_type: Some("CreditsStart".into()) }),
+                Some("credits") => chapters.push(Chapter { start_position_ticks: a * MS_TO_TICKS, name: None, marker_type: Some("CreditsStart".into()), image_tag: None }),
                 _ => {}
             }
         }
@@ -277,6 +277,7 @@ impl Client {
             image_tags: tags,
             backdrop_image_tags: art.into_iter().collect(),
             user_data: Some(UserData {
+                last_played_date: None,
                 playback_position_ticks: n(m, "viewOffset").unwrap_or(0) * MS_TO_TICKS,
                 played,
                 played_percentage: None,

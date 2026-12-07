@@ -87,6 +87,9 @@ mod hide;
 mod cardmenu;
 mod cast;
 mod downloads;
+mod thumbs;
+mod offline_sync;
+mod prefs;
 mod dvr;
 mod tvnav;
 mod sysmedia;
@@ -353,15 +356,24 @@ fn images_dir() -> PathBuf {
 /// cached, never lists, so content stays fresh; Emby's URLs carry the image tag, so a changed
 /// picture is a new URL. Old and excess files are pruned at start.
 async fn cached_image(client: &Client, url: &str) -> Result<Vec<u8>, emby_api::Error> {
-    let key = url.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
-    let path = images_dir().join(format!("{key:016x}"));
+    let path = image_cache_path(url);
     if let Ok(b) = std::fs::read(&path) {
+        // Used now: the cache is pruned oldest-first by this time, so pictures seen often stay.
+        if let Ok(f) = std::fs::File::options().append(true).open(&path) {
+            let _ = f.set_modified(std::time::SystemTime::now());
+        }
         return Ok(b);
     }
     let bytes = client.fetch_bytes(url).await?;
     let _ = std::fs::create_dir_all(images_dir());
-    let _ = std::fs::write(&path, &bytes);
+    // Atomic: a picture cut short by a crash or a closed app would otherwise be served from the cache for a month.
+    let _ = foyer_core::write_atomic(&path, &bytes);
     Ok(bytes)
+}
+
+fn image_cache_path(url: &str) -> PathBuf {
+    let key = url.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
+    images_dir().join(format!("{key:016x}"))
 }
 
 /// The most the picture cache keeps from one start to the next.
@@ -874,8 +886,14 @@ impl Ctx {
                 .await
                 .ok()
                 .flatten();
-                if let Some(buf) = decoded {
-                    ctx.post(my, move |ui| apply_image(ui, slot, Image::from_rgba8(buf)));
+                match decoded {
+                    Some(buf) => ctx.post(my, move |ui| apply_image(ui, slot, Image::from_rgba8(buf))),
+                    None => {
+                        // Not a picture (an error page, or a damaged file): forget it so the next look fetches it
+                        // again, and stop the shimmer so the card falls back to its title.
+                        let _ = std::fs::remove_file(image_cache_path(&url));
+                        ctx.post(my, move |ui| apply_image(ui, slot, Image::default()));
+                    }
                 }
             });
         }
@@ -990,8 +1008,25 @@ impl Ctx {
         ui.set_active_server(active as i32);
     }
 
-    /// Switches to another saved server using its stored token.
+    /// Switches to another saved server using its stored token, asking for its PIN first if it has one.
     fn switch_to(&self, i: i32) {
+        let locked = {
+            let s = self.st.lock().unwrap();
+            s.cfg.servers.get(i.max(0) as usize).is_some_and(|x| !x.pin.is_empty() && !(x.url == s.cfg.server && x.user_id == s.cfg.user_id))
+        };
+        match self.ui.upgrade() {
+            Some(ui) if locked => {
+                // The switcher goes back to showing who is signed in until the PIN is right.
+                self.sync_servers(&ui);
+                let g = ui.global::<Prefs>();
+                g.set_pin_for(i);
+                g.set_pin_error("".into());
+            }
+            _ => self.switch_now(i),
+        }
+    }
+
+    fn switch_now(&self, i: i32) {
         {
             let mut s = self.st.lock().unwrap();
             let Some(sv) = s.cfg.servers.get(i as usize).cloned() else { return };
@@ -2623,6 +2658,7 @@ impl Ctx {
 
     fn after_login(&self, ui: &AppWindow, client: Client, user: User, server: &str) {
         ui.set_is_plex(client.kind() == emby_api::Kind::Plex);
+        ui.global::<Prefs>().set_can_playlist(client.kind() != emby_api::Kind::Plex);
         {
             let mut s = self.st.lock().unwrap();
             s.cfg.server = client.base().to_string();
@@ -2630,9 +2666,9 @@ impl Ctx {
             s.cfg.user_id = user.id.clone();
             s.cfg.user_name = user.name.clone();
             s.cfg.token = client.token().unwrap_or_default().to_string();
-            let entry = SavedServer { kind: s.cfg.kind, url: s.cfg.server.clone(), user_id: user.id.clone(), user_name: user.name.clone(), token: s.cfg.token.clone() };
+            let entry = SavedServer { kind: s.cfg.kind, url: s.cfg.server.clone(), user_id: user.id.clone(), user_name: user.name.clone(), token: s.cfg.token.clone(), pin: String::new() };
             match s.cfg.servers.iter_mut().find(|x| x.url == entry.url && x.user_id == entry.user_id) {
-                Some(x) => *x = entry,
+                Some(x) => *x = SavedServer { pin: std::mem::take(&mut x.pin), ..entry },
                 None => s.cfg.servers.push(entry),
             }
             save_config(&s.cfg);
@@ -2645,6 +2681,8 @@ impl Ctx {
         self.start_remote();
         self.refresh_posters();
         OFFLINE.store(false, Ordering::SeqCst);
+        self.dl_resume();
+        offline_sync::flush(self);
         ui.set_offline(false);
         ui.global::<DownloadsUi>().set_allowed(user.can_download());
         ui.set_is_admin(user.is_admin());
@@ -3978,6 +4016,7 @@ impl PlayEnv {
             let level = ui.get_audio_level();
             let delay_rows = |d: f64| {
                 let mut v = level_rows(level);
+                v.push(prefs::speed_row());
                 v.extend([
                     TrackRow { id: -10, label: "Audio later  (+50 ms)".into(), selected: false },
                     TrackRow { id: -11, label: "Audio earlier  (−50 ms)".into(), selected: false },
@@ -4050,10 +4089,21 @@ fn spawn_reporter(
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Rep>();
     let h = rt.spawn(async move {
         while let Some(m) = rx.recv().await {
+            // Where it stopped is kept with a downloaded copy, and sent later if the server can't take it now.
+            let stopped = match m {
+                Rep::Stop(t) => Some(t),
+                _ => None,
+            };
+            if let Some(t) = stopped {
+                downloads::save_position(&item, t);
+            }
             if OFFLINE.load(Ordering::SeqCst) {
+                if let Some(t) = stopped {
+                    offline_sync::remember(&client, &item, t);
+                }
                 continue;
             }
-            let _ = tokio::time::timeout(Duration::from_secs(8), async {
+            let sent = tokio::time::timeout(Duration::from_secs(8), async {
                 let (label, res) = match m {
                     Rep::Start(t) => (format!("start pos={t}"), client.report_start(&item, &source, &session, t, method).await),
                     Rep::Progress(t, p) => (format!("progress pos={t} paused={p}"), client.report_progress(&item, &source, &session, t, p, method).await),
@@ -4064,8 +4114,12 @@ fn spawn_reporter(
                     Err(e) => e.to_string(),
                 };
                 applog(&format!("report {label} item={item}: {outcome}"));
+                res.is_ok()
             })
             .await;
+            if let (Some(t), false) = (stopped, matches!(sent, Ok(true))) {
+                offline_sync::remember(&client, &item, t);
+            }
         }
     });
     (tx, h)
@@ -4458,6 +4512,16 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
             }
         });
     }
+    match &item {
+        Some(item) => {
+            let downloaded = downloads::offline_path(&item.id).is_some();
+            let original = if method == "Transcode" { client.stream_url(&item.id, &source_id, &session, None, None, None).ok() } else { Some(url.clone()) };
+            if let Some(original) = original {
+                thumbs::start(rt.clone(), env.ui.clone(), thumbs::Source { client: client.clone(), uid: uid.to_string(), item: item.clone(), source_id: source_id.clone(), url: original, downloaded });
+            }
+        }
+        None => thumbs::stop(),
+    }
     let (rtx, rh) = spawn_reporter(rt, client.clone(), item_id.clone(), source_id, session, method);
 
     // Show the title in the control strip.
@@ -4479,7 +4543,7 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
     let mut last_report = Instant::now();
     let outcome = player::play(
         &url,
-        &player::Options { title, start_secs: start, external_subs: ext_subs, decoupled, audio_pos, hw_decode: env.hw_decode, hw_mode: env.hw_mode as u8, audio_level: env.audio_level, keep_open: !env.autoplay && next_ep.is_some(), picture: (picture.mode, picture.zoom), debug_log: DEBUG.load(Ordering::Relaxed).then(|| logs_dir().join("mpv.log").to_string_lossy().into_owned()) },
+        &player::Options { title, start_secs: start, external_subs: ext_subs, decoupled, audio_pos, hw_decode: env.hw_decode, hw_mode: env.hw_mode as u8, audio_level: env.audio_level, keep_open: !env.autoplay && next_ep.is_some(), picture: (picture.mode, picture.zoom), debug_log: DEBUG.load(Ordering::Relaxed).then(|| logs_dir().join("mpv.log").to_string_lossy().into_owned()), extra: prefs::player_options(is_live) },
         &env.controls,
         &env.surface,
         &mut |t| {
@@ -4509,7 +4573,8 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
                     intro_auto_done = true;
                     let _ = env.tx.send(player::Control::SeekTo(end));
                 }
-                let credits_at = credits_marker.unwrap_or(if t.duration > 300.0 { t.duration - 40.0 } else { f64::MAX });
+                let lead = prefs::next_lead();
+                let credits_at = credits_marker.unwrap_or(if t.duration > 300.0 && lead > 0.0 { t.duration - lead } else { f64::MAX });
                 let kind = if in_intro.is_some() && !(env.auto_skip_intro && intro_auto_done) {
                     1
                 } else if next_ep.is_some() && (t.eof || (!k.credits_dismissed && t.duration > 0.0 && pos >= credits_at)) {
@@ -4542,6 +4607,7 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
         },
     );
 
+    thumbs::stop();
     applog("play: mpv finished");
     // Keep the screen awake across the handover to the next episode (the next player turns it off at the end).
     keep_display_on(matches!(outcome, player::Outcome::Finished) && next_ep.is_some());
@@ -5199,6 +5265,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
             let _ = tx.send(player::Control::SeekTo(secs as f64));
         }
     });
+    ui.on_player_preview(|secs| thumbs::request(f64::from(secs)));
     let c = ctx.clone();
     ui.on_player_set_volume(move |v| {
         c.mouse_moved();
@@ -5808,6 +5875,9 @@ Place libmpv-2.dll (or mpv-1.dll) next to foyer.exe and restart."));
             }
             return;
         }
+        if id == prefs::SPEED_ROW {
+            return c.next_speed();
+        }
         c.send_control(match id {
             -10 => player::Control::AudioDelayBy(0.05),
             -11 => player::Control::AudioDelayBy(-0.05),
@@ -6042,6 +6112,7 @@ Place libmpv-2.dll (or mpv-1.dll) next to foyer.exe and restart."));
 
     load_posters(ui.as_weak());
     downloads::load();
+    prefs::init(&ui, &ctx);
     ctx.dl_sync_ui();
     ctx.try_saved_login();
     let result = slint::run_event_loop_until_quit();
