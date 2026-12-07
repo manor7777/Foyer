@@ -11,6 +11,9 @@
 //!
 //! Defaults carry over the fixes from FixEmby.ps1 (large read-ahead, sequential HLS reads).
 
+mod thumbs;
+pub use thumbs::Thumbnailer;
+
 use libloading::Library;
 use std::ffi::{c_char, c_double, c_int, c_void, CStr, CString};
 use std::path::PathBuf;
@@ -60,6 +63,8 @@ pub struct Options {
     pub keep_open: bool,
     /// Picture fit to start with: (mode, zoom percent), see `picture_props`.
     pub picture: (u8, i32),
+    /// Further mpv options chosen in the app (playback speed, subtitle look). `mpv.conf` still wins.
+    pub extra: Vec<(&'static str, String)>,
 }
 
 /// One audio or subtitle track in the current file.
@@ -97,6 +102,8 @@ pub enum Control {
     ResetAudioDelay,
     /// Volume levelling: 0 off, 1 level (even out loud and quiet parts), 2 compress (squash the range, with a limiter).
     SetAudioLevel(u8),
+    /// Playback speed (1.0 = normal); sound keeps its pitch.
+    SetSpeed(f64),
     /// -1 turns subtitles off
     SelectSub(i64),
     AddSubtitle { url: String, title: String, lang: String },
@@ -486,7 +493,7 @@ impl GlFns {
     unsafe fn load(loader: GlLoader) -> Option<GlFns> {
         macro_rules! f {
             ($n:literal) => {{
-                let p = loader(CStr::from_bytes_with_nul_unchecked(concat!($n, " ").as_bytes()));
+                let p = loader(CStr::from_bytes_with_nul_unchecked(concat!($n, "\0").as_bytes()));
                 if p.is_null() {
                     return None;
                 }
@@ -953,6 +960,9 @@ fn play_inner(url: &str, opts: &Options, controls: &Receiver<Control>, surface: 
         if opts.audio_level > 0 {
             set("af", audio_filter(opts.audio_level));
         }
+        for (k, v) in &opts.extra {
+            set(k, v);
+        }
         set("force-media-title", &opts.title);
         if opts.picture != (0, 100) {
             for (k, v) in picture_props(opts.picture.0, opts.picture.1) {
@@ -1053,6 +1063,9 @@ fn play_inner(url: &str, opts: &Options, controls: &Receiver<Control>, surface: 
         let mut tracks_due: Option<Instant> = Some(Instant::now() + Duration::from_millis(800));
         let mut sub_ids: Vec<i64> = Vec::new(); // selectable subtitle track ids, for cycling
         let mut sub_float: Option<bool> = None; // does this mpv accept a fractional sub-pos?
+        // Things that only change when asked for (or when a file loads): read once a second, not every poll.
+        let mut slow = SlowProps::default();
+        let mut slow_at: Option<Instant> = None;
         'play: loop {
             let mut forced_poll = false;
             let mut sub_pos: Option<f64> = None;
@@ -1122,6 +1135,9 @@ fn play_inner(url: &str, opts: &Options, controls: &Receiver<Control>, surface: 
                     }
                     Control::SetAudioLevel(l) => {
                         run(&["set", "af", audio_filter(l)]);
+                    }
+                    Control::SetSpeed(s) => {
+                        run(&["set", "speed", &s.to_string()]);
                     }
                     Control::SelectAudio(id) => {
                         run(&["set", "aid", &id.to_string()]);
@@ -1200,6 +1216,10 @@ fn play_inner(url: &str, opts: &Options, controls: &Receiver<Control>, surface: 
                     }
                     _ => None,
                 };
+                if forced_poll || tracks.is_some() || slow_at.is_none_or(|t| t.elapsed() >= Duration::from_secs(1)) {
+                    slow_at = Some(Instant::now());
+                    slow = SlowProps::read(&read_str);
+                }
                 on_tick(Tick {
                     position,
                     duration: read_str("duration").and_then(|s| s.parse().ok()).unwrap_or(0.0),
@@ -1207,12 +1227,12 @@ fn play_inner(url: &str, opts: &Options, controls: &Receiver<Control>, surface: 
                     eof: opts.keep_open && read_str("eof-reached").as_deref() == Some("yes"),
                     volume: read_str("volume").and_then(|s| s.parse().ok()).unwrap_or(100.0),
                     muted: read_str("mute").as_deref() == Some("yes"),
-                    aspect: read_str("video-params/aspect").and_then(|s| s.parse().ok()).unwrap_or(0.0),
-                    fps: read_str("container-fps").and_then(|s| s.parse().ok()).unwrap_or(0.0),
-                    audio: track_label(&read_str, "audio"),
-                    subtitle: track_label(&read_str, "sub"),
-                    audio_delay: read_str("audio-delay").and_then(|s| s.parse().ok()).unwrap_or(0.0),
-                    sub_delay: read_str("sub-delay").and_then(|s| s.parse().ok()).unwrap_or(0.0),
+                    aspect: slow.aspect,
+                    fps: slow.fps,
+                    audio: slow.audio.clone(),
+                    subtitle: slow.subtitle.clone(),
+                    audio_delay: slow.audio_delay,
+                    sub_delay: slow.sub_delay,
                     diag: if last_diag.elapsed() >= Duration::from_secs(if opts.debug_log.is_some() { 2 } else { 10 }) {
                         last_diag = Instant::now();
                         let g = |k: &str| read_str(k).unwrap_or_else(|| "-".into());
@@ -1267,6 +1287,30 @@ fn play_inner(url: &str, opts: &Options, controls: &Receiver<Control>, surface: 
             redact_log(path);
         }
         Ok(outcome)
+    }
+}
+
+#[derive(Default)]
+struct SlowProps {
+    aspect: f64,
+    fps: f64,
+    audio: String,
+    subtitle: String,
+    audio_delay: f64,
+    sub_delay: f64,
+}
+
+impl SlowProps {
+    fn read(read: &dyn Fn(&str) -> Option<String>) -> Self {
+        let number = |k: &str| read(k).and_then(|s| s.parse().ok()).unwrap_or(0.0);
+        SlowProps {
+            aspect: number("video-params/aspect"),
+            fps: number("container-fps"),
+            audio: track_label(read, "audio"),
+            subtitle: track_label(read, "sub"),
+            audio_delay: number("audio-delay"),
+            sub_delay: number("sub-delay"),
+        }
     }
 }
 

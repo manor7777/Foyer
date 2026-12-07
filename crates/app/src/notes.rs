@@ -51,7 +51,7 @@ pub fn load_notes() -> Vec<NoteRec> {
 fn save_notes(n: &[NoteRec]) {
     let _ = std::fs::create_dir_all(data_dir());
     if let Ok(t) = serde_json::to_string(n) {
-        let _ = std::fs::write(notes_path(), t);
+        let _ = foyer_core::write_atomic(&notes_path(), t.as_bytes());
     }
 }
 

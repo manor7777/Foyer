@@ -143,6 +143,10 @@ required = false
 [[package.metadata.android.uses_permission]]
 name = "android.permission.INTERNET"
 
+# "Download on Wi-Fi only" asks whether the connection is metered.
+[[package.metadata.android.uses_permission]]
+name = "android.permission.ACCESS_NETWORK_STATE"
+
 [[package.metadata.android.uses_permission]]
 name = "android.permission.CHANGE_WIFI_MULTICAST_STATE"
 

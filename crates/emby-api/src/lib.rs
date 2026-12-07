@@ -284,6 +284,8 @@ pub struct UserData {
     pub played_percentage: Option<f64>,
     pub unplayed_item_count: Option<i32>,
     pub is_favorite: bool,
+    /// RFC 3339.
+    pub last_played_date: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -386,6 +388,8 @@ pub struct Item {
     pub series_name: Option<String>,
     #[serde(deserialize_with = "de_opt_id")]
     pub series_id: Option<String>,
+    /// The series poster's tag, so a changed poster is a new URL (and not served from the picture cache).
+    pub series_primary_image_tag: Option<String>,
     #[serde(deserialize_with = "de_opt_id")]
     pub season_id: Option<String>,
     pub parent_index_number: Option<i32>,
@@ -423,6 +427,34 @@ pub struct Item {
     pub parent_logo_item_id: Option<String>,
     pub parent_logo_image_tag: Option<String>,
     pub chapters: Vec<Chapter>,
+    /// Jellyfin: the seek-bar tile sheets it has made, by media source then width.
+    pub trickplay: Option<HashMap<String, HashMap<String, Trickplay>>>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct Trickplay {
+    pub width: u32,
+    pub height: u32,
+    /// Pictures across and down one sheet.
+    pub tile_width: u32,
+    pub tile_height: u32,
+    pub thumbnail_count: u32,
+    /// Milliseconds between pictures.
+    pub interval: u64,
+}
+
+impl Trickplay {
+    /// (sheet number, x, y) of the picture for `secs`.
+    pub fn place(&self, secs: f64) -> Option<(u32, u32, u32)> {
+        let per_sheet = self.tile_width.checked_mul(self.tile_height).filter(|n| *n > 0)?;
+        if self.interval == 0 || self.thumbnail_count == 0 {
+            return None;
+        }
+        let n = ((secs.max(0.0) * 1000.0) as u64 / self.interval).min(u64::from(self.thumbnail_count - 1)) as u32;
+        let cell = n % per_sheet;
+        Some((n / per_sheet, cell % self.tile_width * self.width, cell / self.tile_width * self.height))
+    }
 }
 
 /// A chapter; the server also stores intro / credits markers as chapters with a `MarkerType`.
@@ -432,6 +464,8 @@ pub struct Chapter {
     pub start_position_ticks: i64,
     pub name: Option<String>,
     pub marker_type: Option<String>,
+    /// Set when the server has taken pictures from this file.
+    pub image_tag: Option<String>,
 }
 
 impl Chapter {
@@ -1414,7 +1448,8 @@ impl Client {
             return None;
         }
         let series = item.series_id.as_ref()?;
-        Some(format!("{}{}/Items/{}/Images/Primary?maxWidth={}&quality=90", self.base, self.pfx(), series, max_width))
+        let tag = item.series_primary_image_tag.as_ref().map(|t| format!("&tag={t}")).unwrap_or_default();
+        Some(format!("{}{}/Items/{}/Images/Primary?maxWidth={}&quality=90{tag}", self.base, self.pfx(), series, max_width))
     }
 
     pub fn person_image_url(&self, p: &Person, max_width: u32) -> Option<String> {
@@ -1423,6 +1458,60 @@ impl Client {
         }
         let tag = p.primary_image_tag.as_ref()?;
         Some(format!("{}{}/Items/{}/Images/Primary?maxWidth={}&quality=90&tag={}", self.base, self.pfx(), p.id, max_width, tag))
+    }
+
+    /// Jellyfin's tile sheets for this source, the narrowest of at least 320 pixels. Plain data it already
+    /// holds: asking never makes the server generate anything.
+    pub async fn trickplay(&self, uid: &str, item_id: &str, source_id: &str) -> Option<Trickplay> {
+        if self.kind != Kind::Jellyfin {
+            return None;
+        }
+        let item: Item = self.get(&format!("/Users/{uid}/Items/{item_id}"), &[("Fields", "Trickplay")]).await.ok()?;
+        let mut all = item.trickplay?;
+        let widths = match all.remove(source_id) {
+            Some(w) => w,
+            None => all.into_values().next()?,
+        };
+        widths.values().filter(|t| t.width >= 320).min_by_key(|t| t.width).or_else(|| widths.values().max_by_key(|t| t.width)).cloned()
+    }
+
+    pub fn trickplay_url(&self, item_id: &str, source_id: &str, width: u32, sheet: u32) -> Option<String> {
+        let token = self.token.as_deref()?;
+        Some(format!("{}/Videos/{item_id}/Trickplay/{width}/{sheet}.jpg?MediaSourceId={source_id}&api_key={token}", self.base))
+    }
+
+    /// Emby's seek-bar thumbnails (a BIF file). Only asked for when the server has already taken pictures
+    /// from the file: some versions build the BIF on request, which would use the server's disk.
+    pub async fn bif(&self, item: &Item) -> Option<Vec<u8>> {
+        if self.kind != Kind::Emby || !item.chapters.iter().any(|c| c.image_tag.is_some()) {
+            return None;
+        }
+        let r = self.req(reqwest::Method::GET, &format!("/Videos/{}/index.bif", item.id)).query(&[("Width", "320")]).send().await.ok()?;
+        let bytes = r.error_for_status().ok()?.bytes().await.ok()?;
+        // Anything bigger than this isn't a thumbnail index.
+        (bytes.len() < 64 * 1024 * 1024).then(|| bytes.to_vec())
+    }
+
+    /// The user's playlists (Emby and Jellyfin).
+    pub async fn playlists(&self, uid: &str) -> Result<Vec<Item>> {
+        Ok(self.get::<ItemList>(&format!("/Users/{uid}/Items"), &[("IncludeItemTypes", "Playlist"), ("Recursive", "true"), ("SortBy", "SortName")]).await?.items)
+    }
+
+    pub async fn playlist_add(&self, uid: &str, playlist: &str, item: &str) -> Result<()> {
+        self.req(reqwest::Method::POST, &format!("/Playlists/{playlist}/Items")).query(&[("Ids", item), ("UserId", uid)]).send().await?.error_for_status()?;
+        Ok(())
+    }
+
+    pub async fn playlist_new(&self, uid: &str, name: &str, item: &str) -> Result<()> {
+        let r = self.req(reqwest::Method::POST, "/Playlists");
+        // Jellyfin takes a body, Emby the same things in the address.
+        let r = if self.kind == Kind::Jellyfin {
+            r.json(&serde_json::json!({ "Name": name, "Ids": [item], "UserId": uid }))
+        } else {
+            r.query(&[("Name", name), ("Ids", item), ("UserId", uid)])
+        };
+        r.send().await?.error_for_status()?;
+        Ok(())
     }
 
     pub async fn fetch_bytes(&self, url: &str) -> Result<Vec<u8>> {

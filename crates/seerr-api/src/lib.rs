@@ -130,6 +130,13 @@ pub fn downloads_label(d: &[Download]) -> Option<String> {
     Some("Processing".to_string())
 }
 
+/// How far the running downloads are, 0 to 1; 0 when there are none or their sizes are unknown.
+pub fn downloads_fraction(d: &[Download]) -> f32 {
+    let size: f64 = d.iter().map(|x| x.size).sum();
+    let left: f64 = d.iter().map(|x| x.size_left).sum();
+    if size > 0.0 { ((size - left) / size).clamp(0.0, 1.0) as f32 } else { 0.0 }
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SeasonStatus {
@@ -359,6 +366,8 @@ pub struct PublicSettings {
     pub media_server_type: i32,
     pub local_login: bool,
     pub media_server_login: bool,
+    #[serde(rename = "movie4kEnabled")]
+    pub movie_4k_enabled: bool,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

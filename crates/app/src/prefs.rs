@@ -1,0 +1,168 @@
+//! Playback speed, "Play next" timing, subtitle look and the download network choice.
+
+use super::*;
+use foyer_core::{NEXT_PROMPT_SECS, SPEEDS};
+use std::sync::atomic::AtomicUsize;
+
+/// The audio menu's speed row.
+pub const SPEED_ROW: i32 = -30;
+/// Index into SPEEDS. Kept while Foyer runs, so the next episode plays at the same speed.
+static SPEED: AtomicUsize = AtomicUsize::new(0);
+/// What the player thread needs from the settings, refreshed on every change.
+static CHOSEN: Mutex<(Vec<(&'static str, String)>, usize)> = Mutex::new((Vec::new(), 0));
+
+fn speed() -> f64 {
+    SPEEDS[SPEED.load(Ordering::Relaxed) % SPEEDS.len()]
+}
+
+pub fn speed_row() -> TrackRow {
+    TrackRow { id: SPEED_ROW, label: format!("Speed: {}×  (press to change)", speed()).into(), selected: speed() != 1.0 }
+}
+
+pub fn player_options(live: bool) -> Vec<(&'static str, String)> {
+    let mut out = CHOSEN.lock().unwrap().0.clone();
+    if !live && speed() != 1.0 {
+        out.push(("speed", speed().to_string()));
+    }
+    out
+}
+
+/// Seconds before the end at which "Play next" appears when no credits are marked; 0 = at the end.
+pub fn next_lead() -> f64 {
+    NEXT_PROMPT_SECS[CHOSEN.lock().unwrap().1.min(NEXT_PROMPT_SECS.len() - 1)]
+}
+
+fn remember(cfg: &Config) {
+    *CHOSEN.lock().unwrap() = (cfg.subtitle_options(), cfg.next_prompt);
+}
+
+/// A PIN is a courtesy lock for a shared screen, not protection from someone with the files.
+fn pin_hash(profile: &SavedServer, pin: &str) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(format!("{}|{}|{pin}", profile.url, profile.user_id)).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Ids behind the names in the "Add to playlist" dialog.
+static PLAYLISTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+pub fn init(ui: &AppWindow, ctx: &Ctx) {
+    let g = ui.global::<Prefs>();
+    let c = ctx.clone();
+    g.on_request_4k(move || c.sr_request_4k());
+    let c = ctx.clone();
+    g.on_playlist_open(move |id| c.playlist_open(id.to_string()));
+    let c = ctx.clone();
+    g.on_playlist_add(move |i| c.playlist_put(Some(i), String::new()));
+    let c = ctx.clone();
+    g.on_playlist_new(move |name| c.playlist_put(None, name.trim().to_string()));
+    let c = ctx.clone();
+    g.on_pin_enter(move |pin| {
+        let Some(ui) = c.ui.upgrade() else { return };
+        let g = ui.global::<Prefs>();
+        let i = g.get_pin_for();
+        let right = c.st.lock().unwrap().cfg.servers.get(i.max(0) as usize).is_some_and(|s| s.pin == pin_hash(s, &pin));
+        if right {
+            g.set_pin_for(-1);
+            c.switch_now(i);
+        } else {
+            g.set_pin_error("That PIN isn't right.".into());
+        }
+    });
+    let c = ctx.clone();
+    g.on_pin_set(move |pin| {
+        let pin = pin.trim().to_string();
+        c.update_cfg(|cfg| {
+            let (url, user) = (cfg.server.clone(), cfg.user_id.clone());
+            if let Some(s) = cfg.servers.iter_mut().find(|s| s.url == url && s.user_id == user) {
+                s.pin = if pin.is_empty() { String::new() } else { pin_hash(s, &pin) };
+            }
+        });
+        if let Some(ui) = c.ui.upgrade() {
+            c.show_toast(&ui, if pin.is_empty() { "PIN removed.".into() } else { "PIN set for this profile.".into() });
+        }
+    });
+    {
+        let s = ctx.st.lock().unwrap();
+        remember(&s.cfg);
+        g.set_wifi_only(s.cfg.wifi_only_downloads);
+        g.set_next_index(s.cfg.next_prompt as i32);
+        g.set_sub_size(s.cfg.sub_size as i32);
+        g.set_sub_colour(s.cfg.sub_colour as i32);
+        g.set_sub_box(s.cfg.sub_box);
+    }
+    let c = ctx.clone();
+    g.on_changed(move || {
+        let Some(ui) = c.ui.upgrade() else { return };
+        let g = ui.global::<Prefs>();
+        c.update_cfg(|cfg| {
+            cfg.wifi_only_downloads = g.get_wifi_only();
+            cfg.next_prompt = g.get_next_index().max(0) as usize;
+            cfg.sub_size = g.get_sub_size().max(0) as usize;
+            cfg.sub_colour = g.get_sub_colour().max(0) as usize;
+            cfg.sub_box = g.get_sub_box();
+        });
+        remember(&c.st.lock().unwrap().cfg);
+    });
+}
+
+impl Ctx {
+    fn playlist_open(&self, item: String) {
+        let (Some((client, uid)), Some(ui)) = (self.session(), self.ui.upgrade()) else { return };
+        let g = ui.global::<Prefs>();
+        g.set_playlists(ModelRc::new(VecModel::default()));
+        PLAYLISTS.lock().unwrap().clear();
+        g.set_playlist_for(item.into());
+        let ctx = self.clone();
+        self.rt.spawn(async move {
+            let list = client.playlists(&uid).await;
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = ctx.ui.upgrade() else { return };
+                match list {
+                    Ok(list) => {
+                        *PLAYLISTS.lock().unwrap() = list.iter().map(|p| p.id.clone()).collect();
+                        let names: Vec<SharedString> = list.iter().map(|p| p.name.as_str().into()).collect();
+                        ui.global::<Prefs>().set_playlists(ModelRc::new(VecModel::from(names)));
+                    }
+                    Err(e) => ctx.show_toast(&ui, format!("Couldn't load playlists: {e}")),
+                }
+            });
+        });
+    }
+
+    /// Adds the chosen item to playlist number `index`, or to a new one called `name`.
+    fn playlist_put(&self, index: Option<i32>, name: String) {
+        let (Some((client, uid)), Some(ui)) = (self.session(), self.ui.upgrade()) else { return };
+        let g = ui.global::<Prefs>();
+        let item = g.get_playlist_for().to_string();
+        let playlist = index.and_then(|i| PLAYLISTS.lock().unwrap().get(i.max(0) as usize).cloned());
+        if playlist.is_none() && name.is_empty() {
+            return;
+        }
+        g.set_playlist_for("".into());
+        let ctx = self.clone();
+        self.rt.spawn(async move {
+            let done = match &playlist {
+                Some(p) => client.playlist_add(&uid, p, &item).await,
+                None => client.playlist_new(&uid, &name, &item).await,
+            };
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = ctx.ui.upgrade() {
+                    ctx.show_toast(&ui, match done {
+                        Ok(()) => "Added to the playlist.".into(),
+                        Err(e) => format!("Couldn't add it: {e}"),
+                    });
+                }
+            });
+        });
+    }
+
+    /// Steps to the next speed and updates the menu row.
+    pub fn next_speed(&self) {
+        SPEED.fetch_add(1, Ordering::Relaxed);
+        self.send_control(player::Control::SetSpeed(speed()));
+        if let Some(ui) = self.ui.upgrade() {
+            let rows: Vec<TrackRow> = ui.get_audio_tracks().iter().map(|r| if r.id == SPEED_ROW { speed_row() } else { r }).collect();
+            ui.set_audio_tracks(ModelRc::new(VecModel::from(rows)));
+        }
+    }
+}

@@ -123,3 +123,9 @@ pub fn poll_note_tap() -> Option<String> {
 pub fn launch_note_target() -> Option<String> {
     None
 }
+
+/// Only Android has a "Wi-Fi only" choice; desktops count every connection as unmetered.
+#[cfg(not(target_os = "android"))]
+pub fn metered() -> bool {
+    false
+}

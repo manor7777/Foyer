@@ -236,10 +236,40 @@ pub struct Config {
     /// Android: keep checking for notifications while Foyer is closed.
     #[serde(default = "yes")]
     pub background_notify: bool,
+    /// Android: start and resume downloads only on an unmetered network.
+    pub wifi_only_downloads: bool,
+    /// When "Play next" appears if the server marked no credits (index into NEXT_PROMPT_SECS).
+    pub next_prompt: usize,
+    /// Plain-text subtitles: size (index into SUB_SCALES), colour (into SUB_COLOURS) and a box behind them.
+    pub sub_size: usize,
+    pub sub_colour: usize,
+    pub sub_box: bool,
     /// Titles hidden from every list.
     pub hidden_items: Vec<Hide>,
     /// Movies, series and seasons removed from Continue Watching / Next Up.
     pub cw_hidden: Vec<Hide>,
+}
+
+/// Seconds before the end; 0 = only once the video has ended.
+pub const NEXT_PROMPT_SECS: [f64; 5] = [40.0, 20.0, 60.0, 90.0, 0.0];
+pub const SUB_SCALES: [f64; 4] = [0.75, 1.0, 1.3, 1.65];
+pub const SUB_COLOURS: [&str; 3] = ["#FFFFFF", "#FFE45C", "#BFBFBF"];
+pub const SPEEDS: [f64; 5] = [1.0, 1.25, 1.5, 2.0, 0.75];
+
+impl Config {
+    /// The mpv options for the chosen subtitle look. Picture subtitles (PGS, VobSub) can't be restyled.
+    pub fn subtitle_options(&self) -> Vec<(&'static str, String)> {
+        let mut out = vec![
+            ("sub-scale", SUB_SCALES[self.sub_size.min(SUB_SCALES.len() - 1)].to_string()),
+            ("sub-color", SUB_COLOURS[self.sub_colour.min(SUB_COLOURS.len() - 1)].to_string()),
+        ];
+        if self.sub_box {
+            // Older mpv draws a box from the back colour alone; newer ones need the style named too.
+            out.push(("sub-back-color", "#B0000000".to_string()));
+            out.push(("sub-border-style", "background-box".to_string()));
+        }
+        out
+    }
 }
 
 pub const CARD_SCALES: [f32; 5] = [0.6, 0.8, 1.0, 1.15, 1.3];
@@ -355,6 +385,11 @@ impl Default for Config {
             match_refresh: false,
             cec: false,
             background_notify: true,
+            wifi_only_downloads: false,
+            next_prompt: 0,
+            sub_size: 1,
+            sub_colour: 0,
+            sub_box: false,
             hidden_items: Vec::new(),
             cw_hidden: Vec::new(),
         }
@@ -369,6 +404,9 @@ pub struct SavedServer {
     pub user_id: String,
     pub user_name: String,
     pub token: String,
+    /// Salted hash of the PIN asked for when switching to this profile; empty = none.
+    #[serde(default)]
+    pub pin: String,
 }
 
 
@@ -437,17 +475,21 @@ pub fn save_config(c: &Config) {
         seal_secrets(&mut c, seal);
     }
     if let Ok(s) = serde_json::to_string_pretty(&c) {
-        // Write to a temp file and rename, so a crash mid-write can't leave a truncated config.
-        let tmp = data_dir().join("config.json.tmp");
-        if write_private(&tmp, &s).is_ok() {
-            let _ = std::fs::rename(&tmp, data_dir().join("config.json"));
-        }
+        let _ = write_atomic(&data_dir().join("config.json"), s.as_bytes());
     }
 }
 
-/// The settings hold the sign-in token, which is only sealed on Windows: elsewhere, keep other users out.
-fn write_private(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+/// Writes `path` through a temporary file and a rename, so a crash or a killed background job (Android
+/// stops them freely) can never leave a half-written file behind: readers see the old or the new one.
+/// The file is readable by this user only (the settings hold the sign-in token, which is only sealed on
+/// Windows).
+pub fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
+    // Each writer gets its own temporary file: two saving at once must not truncate each other's.
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(format!(".{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let tmp = std::path::PathBuf::from(tmp);
     let mut open = std::fs::OpenOptions::new();
     open.write(true).create(true).truncate(true);
     #[cfg(unix)]
@@ -455,7 +497,11 @@ fn write_private(path: &std::path::Path, text: &str) -> std::io::Result<()> {
         use std::os::unix::fs::OpenOptionsExt;
         open.mode(0o600);
     }
-    open.open(path)?.write_all(text.as_bytes())
+    let written = open.open(&tmp).and_then(|mut f| f.write_all(bytes)).and_then(|_| std::fs::rename(&tmp, path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    written
 }
 
 
@@ -470,8 +516,13 @@ pub const HOME_ROWS: [(&str, &str, &str); 6] = [
 
 /// The saved row order, with any rows it doesn't mention appended in the default order.
 pub fn home_order(cfg: &Config) -> Vec<String> {
-    let mut out: Vec<String> = cfg.row_order.iter().filter(|k| HOME_ROWS.iter().any(|r| r.0 == k.as_str())).cloned().collect();
-    out.dedup();
+    let mut out: Vec<String> = Vec::new();
+    // Known rows only, each once (a hand-edited or merged file can repeat one anywhere in the list).
+    for k in &cfg.row_order {
+        if HOME_ROWS.iter().any(|r| r.0 == k.as_str()) && !out.contains(k) {
+            out.push(k.clone());
+        }
+    }
     for (k, _, _) in HOME_ROWS {
         if !out.iter().any(|o| o == k) {
             out.push(k.to_string());
@@ -501,7 +552,7 @@ mod tests {
     #[test]
     fn secrets_are_sealed_and_never_lost() {
         let mut c = Config { token: "t".into(), seerr_cookie: "k".into(), ..Default::default() };
-        c.servers.push(SavedServer { kind: emby_api::Kind::Emby, url: "u".into(), user_id: "i".into(), user_name: "n".into(), token: "s".into() });
+        c.servers.push(SavedServer { kind: emby_api::Kind::Emby, url: "u".into(), user_id: "i".into(), user_name: "n".into(), token: "s".into(), pin: String::new() });
         let seal = |s: &str| Some(s.chars().rev().collect::<String>() + "!");
         let open = |s: &str| s.strip_suffix('!').map(|s| s.chars().rev().collect::<String>());
         seal_secrets(&mut c, seal);
@@ -513,6 +564,26 @@ mod tests {
         assert_eq!((c.token.as_str(), c.seerr_cookie.as_str(), c.servers[0].token.as_str()), ("t", "k", "s"));
         seal_secrets(&mut c, |_| None); // sealing failed: stays readable
         assert_eq!(c.token, "t");
+    }
+
+    #[test]
+    fn home_rows_are_listed_once_each() {
+        let cfg = Config { row_order: vec!["latest".into(), "media".into(), "latest".into(), "bogus".into()], ..Default::default() };
+        let order = home_order(&cfg);
+        assert_eq!(&order[..2], ["latest", "media"]);
+        assert_eq!(order.len(), HOME_ROWS.len());
+    }
+
+    #[test]
+    fn atomic_writes_replace_the_whole_file() {
+        let dir = std::env::temp_dir().join(format!("foyer-atomic-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("state.json");
+        write_atomic(&path, b"a much longer first version").unwrap();
+        write_atomic(&path, b"short").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"short");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "no temporary file left");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

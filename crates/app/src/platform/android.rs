@@ -318,3 +318,13 @@ pub fn multicast_lock(on: bool) {
         eprintln!("multicast lock failed: {e}");
     }
 }
+
+/// True on mobile data or any network marked as metered. Unknown counts as unmetered.
+pub fn metered() -> bool {
+    with_env(|env, act| {
+        let service = env.new_string("connectivity")?;
+        let mgr = env.call_method(act, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;", &[JValue::Object(&service)])?.l()?;
+        env.call_method(&mgr, "isActiveNetworkMetered", "()Z", &[])?.z()
+    })
+    .unwrap_or(false)
+}

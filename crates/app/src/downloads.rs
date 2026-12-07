@@ -17,6 +17,24 @@ pub struct Entry {
     /// 0 waiting, 1 downloading, 2 finished, 3 failed
     pub state: u8,
     pub error: String,
+    /// The server it comes from; empty in lists saved by older versions.
+    #[serde(default)]
+    pub server: String,
+}
+
+const INTERRUPTED: &str = "Interrupted";
+
+/// Keeps where playback stopped with a downloaded copy, so it resumes there with no server.
+pub fn save_position(id: &str, ticks: i64) {
+    let path = dir().join(format!("{}.json", file_part(id)));
+    let Some(mut item) = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) else { return };
+    let runtime = item["RunTimeTicks"].as_i64().unwrap_or(0);
+    let done = runtime > 0 && ticks >= runtime / 10 * 9;
+    if !item["UserData"].is_object() {
+        item["UserData"] = serde_json::json!({});
+    }
+    item["UserData"]["PlaybackPositionTicks"] = serde_json::json!(if done { 0 } else { ticks });
+    let _ = foyer_core::write_atomic(&path, item.to_string().as_bytes());
 }
 
 static LIST: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
@@ -36,7 +54,7 @@ fn persist() {
     let list = LIST.lock().unwrap().clone();
     let _ = std::fs::create_dir_all(dir());
     if let Ok(j) = serde_json::to_vec(&list) {
-        let _ = std::fs::write(dir().join("index.json"), j);
+        let _ = foyer_core::write_atomic(&dir().join("index.json"), &j);
     }
 }
 
@@ -45,7 +63,7 @@ pub fn load() {
     let mut list: Vec<Entry> = std::fs::read(dir().join("index.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     for e in list.iter_mut().filter(|e| e.state < 2) {
         e.state = 3;
-        e.error = "Interrupted".into();
+        e.error = INTERRUPTED.into();
     }
     *LIST.lock().unwrap() = list;
 }
@@ -237,7 +255,7 @@ impl Ctx {
                     }
                     l.retain(|e| !(e.id == i.id && e.offline == offline));
                     CANCEL.lock().unwrap().retain(|k| *k != key(&i.id, offline));
-                    l.push(Entry { id: i.id.clone(), title: title_of(i), subtitle: i.kind.clone(), offline, ..Default::default() });
+                    l.push(Entry { id: i.id.clone(), title: title_of(i), subtitle: i.kind.clone(), offline, server: client.base().to_string(), ..Default::default() });
                     queued.push((i.id.clone(), title_of(i)));
                 }
             }
@@ -248,10 +266,37 @@ impl Ctx {
                 return ctx.dl_toast("Already downloaded or downloading.".into());
             }
             ctx.dl_toast(format!("Downloading {}…", if queued.len() == 1 { queued[0].1.clone() } else { format!("{} items", queued.len()) }));
+            ctx.dl_run(client, uid, queued, offline).await;
+        });
+    }
+
+    /// Picks up downloads that were under way when Foyer last closed; the part already fetched is kept.
+    pub fn dl_resume(&self) {
+        let Some((client, uid)) = self.session() else { return };
+        let mut queued: [Vec<(String, String)>; 2] = Default::default();
+        for e in LIST.lock().unwrap().iter_mut().filter(|e| e.state == 3 && e.error == INTERRUPTED && (e.server.is_empty() || e.server == client.base())) {
+            e.state = 0;
+            e.error.clear();
+            queued[usize::from(e.offline)].push((e.id.clone(), e.title.clone()));
+        }
+        for (offline, queued) in [false, true].into_iter().zip(queued) {
+            if !queued.is_empty() {
+                let (ctx, client, uid) = (self.clone(), client.clone(), uid.clone());
+                self.rt.spawn(async move { ctx.dl_run(client, uid, queued, offline).await });
+            }
+        }
+    }
+
+    async fn dl_run(&self, client: Client, uid: String, queued: Vec<(String, String)>, offline: bool) {
+            let ctx = self.clone();
             let slots = SLOTS.get_or_init(|| Semaphore::new(2));
             let (mut ok, mut failed) = (0, 0);
             for (qid, title) in &queued {
                 let Ok(_permit) = slots.acquire().await else { return };
+                // "Wi-Fi only": wait here while the connection is metered.
+                while ctx.st.lock().unwrap().cfg.wifi_only_downloads && platform::metered() && LIST.lock().unwrap().iter().any(|e| e.id == *qid && e.offline == offline) {
+                    tokio::time::sleep(Duration::from_secs(20)).await;
+                }
                 // Cancelled or removed while it waited.
                 if !LIST.lock().unwrap().iter().any(|e| e.id == *qid && e.offline == offline && e.state == 0) {
                     continue;
@@ -290,7 +335,6 @@ impl Ctx {
                 let body = if failed == 0 { format!("{ok} items finished downloading.") } else { format!("{ok} finished, {failed} failed.") };
                 ctx.dl_done("Downloads complete", &body);
             }
-        });
     }
 
     /// A system notification plus the in-app message.
