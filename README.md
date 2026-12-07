@@ -56,7 +56,7 @@ Android support is new and has had limited testing on real devices. Please repor
 
 1. From the [latest release](https://github.com/manor7777/Foyer/releases/latest), download **`Foyer.deb`** (Ubuntu 22.04 or newer, Debian 12 or newer, Linux Mint and the like) or **`Foyer.rpm`** (Fedora). On 64-bit ARM, such as a Raspberry Pi 4 or 5, take **`Foyer-arm64.deb`** or **`Foyer-arm64.rpm`**.
 2. Install it from the folder you downloaded it to: `sudo apt install ./Foyer.deb` or `sudo dnf install ./Foyer.rpm`. The mpv library comes in with it.
-3. Updates: *Settings → About → Check for updates*, then *Download update*, downloads the new package in your browser; install it the same way.
+3. Updates: Foyer checks on start and installs the new package itself; your desktop asks for your password. Turn that off, or update by hand, under *Settings → About*.
 
 Linux support is new and has had limited testing. There is no tray icon, start at sign-in, window backdrop, refresh-rate matching, game controller or HDMI-CEC support there. Your own mpv options go in `~/.local/share/Foyer/mpv.conf`.
 

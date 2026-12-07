@@ -29,7 +29,7 @@ Foyer ships from this one codebase for **Windows** (`Foyer.exe` and the `Foyer.m
 - `.github/workflows/linux.yml` runs on every push and pull request: it builds both architectures, installs each package on clean Ubuntu, Debian and Fedora systems, starts it, and plays a clip through the app's video path (`crates/app/examples/videotest.rs`). If it fails, fix that before anything else.
 - OS-specific code lives in `crates/app/src/platform/` (`desktop.rs` is Linux).
 - libmpv is the system's own (`libmpv.so.2` or `.so.1`), so don't rely on mpv options newer than 0.34.
-- Updates open the package in the browser. Keep the asset names (`Foyer.deb`, `Foyer-arm64.deb`, `Foyer.rpm`, `Foyer-arm64.rpm`): installed copies look for them.
+- An installed package updates itself: signed download, then `pkexec apt-get`/`dnf` (browser only as a fallback). Keep the asset names (`Foyer.deb`, `Foyer-arm64.deb`, `Foyer.rpm`, `Foyer-arm64.rpm`): installed copies look for them.
 - Package contents and dependencies are in `crates/app/Cargo.toml`; check layouts with the preview's `linux` kind.
 
 ## Android

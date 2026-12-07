@@ -2,6 +2,14 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.34.1
+
+**Linux: Foyer installs its own updates**
+
+- **Linux:** *Install update* (and *Install updates automatically*) now downloads the new `.deb` or `.rpm`, checks its signed checksum and installs it with your package manager. Your desktop asks for your password, then Foyer restarts into the new version. A copy not installed from the package, or on a system without `pkexec` and `apt` or `dnf`, still opens the download in the browser. Updating *to* this version from 0.34.0 or earlier is still done by hand.
+- **Windows:** unchanged, it already updates itself.
+- **Android:** unchanged, updates open in the browser (Google Play Protect).
+
 ## Foyer 0.34.0
 
 **New (Windows, Linux and Android)**

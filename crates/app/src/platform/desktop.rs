@@ -40,7 +40,35 @@ pub fn open_folder(dir: &Path) {
     let _ = xdg_open(dir);
 }
 
-/// Opens the new package's download in the browser: installing it needs the system's package tool.
+/// The package manager for the release file this system takes (see `update::asset`).
+fn package_tool() -> &'static str {
+    if Path::new("/etc/debian_version").exists() { "/usr/bin/apt-get" } else { "/usr/bin/dnf" }
+}
+
+/// Whether this copy came from the .deb or .rpm and the system can upgrade it (a package manager, and pkexec to
+/// ask for the password). Worked out once: after an upgrade the running file no longer has its old path.
+pub fn can_install_package() -> bool {
+    static CAN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *CAN.get_or_init(|| {
+        cfg!(target_os = "linux") && std::env::current_exe().is_ok_and(|e| e == Path::new("/usr/bin/foyer")) && Path::new("/usr/bin/pkexec").exists() && Path::new(package_tool()).exists()
+    })
+}
+
+/// Installs a downloaded package; the desktop shows its password prompt. Blocks until it is done.
+pub fn install_package(file: &Path) -> Result<(), String> {
+    let out = std::process::Command::new("/usr/bin/pkexec").arg(package_tool()).args(["install", "-y"]).arg(file).output().map_err(|e| format!("Couldn't start the installer ({e})."))?;
+    match out.status.code() {
+        Some(0) => Ok(()),
+        Some(126) => Err("The password prompt was closed. Nothing was installed.".into()),
+        Some(127) => Err("The system didn't allow the install. Nothing was installed.".into()),
+        _ => {
+            let err = String::from_utf8_lossy(&out.stderr);
+            Err(format!("The package manager failed: {}", err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("no details")))
+        }
+    }
+}
+
+/// Opens the new package's download in the browser, for a copy that can't upgrade itself.
 pub fn update_open(url: &str) -> Result<(), String> {
     xdg_open(url)
 }
