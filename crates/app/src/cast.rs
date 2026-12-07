@@ -89,7 +89,7 @@ static IDS: Mutex<(String, String, String)> = Mutex::new((String::new(), String:
 
 async fn prepare(client: &Client, uid: &str, item_id: &str) -> Result<Prep, String> {
     let item = client.item(uid, item_id).await.map_err(|e| e.to_string())?;
-    let source = item.media_sources.first().map(|s| s.id.clone()).unwrap_or_else(|| item.id.clone());
+    let source = chosen_source(&item).map(|s| s.id.clone()).unwrap_or_else(|| item.id.clone());
     // Same audio choice as playing here: the detail page's pick, else English, else the file's default.
     let streams = audio_streams(&item);
     let pos = match &*AUDIO_PICK.lock().unwrap() {
@@ -99,7 +99,7 @@ async fn prepare(client: &Client, uid: &str, item_id: &str) -> Result<Prep, Stri
     .unwrap_or_else(|| default_audio(&streams));
     // Subtitles: the detail page's pick, else the remembered language / the file's default. They are burned
     // into the picture by the server, which works for every subtitle type on any Cast device.
-    let subs_all: Vec<&emby_api::MediaStream> = item.media_sources.first().map(|s| s.media_streams.iter().filter(|m| m.kind == "Subtitle").collect()).unwrap_or_default();
+    let subs_all: Vec<&emby_api::MediaStream> = chosen_source(&item).map(|s| s.media_streams.iter().filter(|m| m.kind == "Subtitle").collect()).unwrap_or_default();
     let sub_pos = match &*SUB_PICK.lock().unwrap() {
         Some((pid, pick)) if *pid == item.id => pick.and_then(|i| subs_all.iter().position(|s| s.index == i)).map_or(0, |p| p + 1),
         _ => default_sub(&subs_all, &SUB_PREF.lock().unwrap()),
@@ -126,7 +126,7 @@ async fn prepare(client: &Client, uid: &str, item_id: &str) -> Result<Prep, Stri
         prev,
         next,
         quality: *QUALITY.lock().unwrap(),
-        container: item.media_sources.first().and_then(|m| m.container.clone()).and_then(|c| c.split(',').next().map(str::to_ascii_lowercase)).unwrap_or_default(),
+        container: chosen_source(&item).and_then(|m| m.container.clone()).and_then(|c| c.split(',').next().map(str::to_ascii_lowercase)).unwrap_or_default(),
         file_audio,
         session: String::new(),
     };

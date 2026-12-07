@@ -1220,14 +1220,18 @@ component TrackMenu inherits PopupWindow {
     in property <bool> allow-search: false;
     in property <bool> allow-sync: false;
     in property <float> sync-value: 0;
+    // Zoom row (the picture menu): - / + step 5 %, the value in the middle resets the picture.
+    in property <bool> allow-zoom: false;
+    in property <int> zoom-value: 100;
     callback pick(int);
     callback search();
     callback sync(float);
+    callback zoom(int);
     // Only a click outside closes the menu: the sync - / + buttons must be clickable repeatedly. Choosing a row
     // closes it explicitly below.
     close-policy: PopupClosePolicy.close-on-click-outside;
     width: 340px;
-    height: min(380px, (root.items.length + (root.allow-search ? 1 : 0)) * 36px + 56px + (root.allow-sync ? 40px : 0px));
+    height: min(380px, (root.items.length + (root.allow-search ? 1 : 0)) * 36px + 56px + (root.allow-sync ? 40px : 0px) + (root.allow-zoom ? 40px : 0px));
     // TV remote: keys from the menu's rows stop at the popup, so move between them and close it here.
     FocusScope {
     focus-on-tab-navigation: false;
@@ -1285,6 +1289,38 @@ component TrackMenu inherits PopupWindow {
                     sb2 := Tap { clicked => { root.sync(b.d); } }
                 }
             }
+            if root.allow-zoom: HorizontalLayout {
+                height: 36px;
+                spacing: 4px;
+                Rectangle {
+                    width: 56px;
+                    border-radius: 6px;
+                    background: zo.has-hover ? #ffffff30 : #ffffff18;
+                    Text { text: "−"; color: white; font-size: 18px * Scale.text-scale; horizontal-alignment: center; vertical-alignment: center; }
+                    zo := Tap { clicked => { root.zoom(-5); } }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: 6px;
+                    background: zr.has-hover ? #ffffff18 : transparent;
+                    Text {
+                        text: root.zoom-value == 100 ? "Zoom 100%" : "Zoom " + root.zoom-value + "%  (reset)";
+                        color: #ffffffc0;
+                        font-size: 12px * Scale.text-scale;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    // click the value to put the picture back as it was
+                    zr := Tap { clicked => { root.zoom(0); } }
+                }
+                Rectangle {
+                    width: 56px;
+                    border-radius: 6px;
+                    background: zi.has-hover ? #ffffff30 : #ffffff18;
+                    Text { text: "+"; color: white; font-size: 18px * Scale.text-scale; horizontal-alignment: center; vertical-alignment: center; }
+                    zi := Tap { clicked => { root.zoom(5); } }
+                }
+            }
             ScrollView {
                 VerticalLayout {
                     spacing: 2px;
@@ -1302,6 +1338,62 @@ component TrackMenu inherits PopupWindow {
             }
         }
     }
+    }
+}
+
+/// The right-hand player controls: quality, audio, subtitles, picture, screenshot, pin and full screen.
+component PlayerTools inherits HorizontalLayout {
+    in property <bool> compact;
+    in property <bool> live;
+    in property <string> quality-label;
+    in property <string> audio-label;
+    in property <string> sub-label;
+    in property <bool> picture-changed;
+    in property <bool> on-top;
+    in-out property <bool> full-screen;
+    callback open-quality(length);
+    callback open-audio(length);
+    callback open-sub(length);
+    callback open-picture(length);
+    callback screenshot();
+    callback toggle-on-top();
+    spacing: 4px;
+    horizontal-stretch: 0;
+    if !root.live: Pill {
+        compact: root.compact;
+        icon: @image-url("icons/settings.svg");
+        label: root.quality-label;
+        clicked => { root.open-quality(self.absolute-position.x); }
+    }
+    Pill {
+        compact: root.compact;
+        icon: @image-url("icons/audio.svg");
+        label: root.audio-label;
+        clicked => { root.open-audio(self.absolute-position.x); }
+    }
+    Pill {
+        compact: root.compact;
+        icon: @image-url("icons/captions.svg");
+        label: root.sub-label;
+        clicked => { root.open-sub(self.absolute-position.x); }
+    }
+    IconButton {
+        icon: @image-url("icons/aspect.svg");
+        tint: root.picture-changed ? Palette.accent-background : white;
+        clicked => { root.open-picture(self.absolute-position.x); }
+    }
+    IconButton {
+        icon: @image-url("icons/camera.svg");
+        clicked => { root.screenshot(); }
+    }
+    if Device.desktop: IconButton {
+        icon: @image-url("icons/pin.svg");
+        tint: root.on-top ? Palette.accent-background : white;
+        clicked => { root.toggle-on-top(); }
+    }
+    if Device.desktop: IconButton {
+        icon: root.full-screen ? @image-url("icons/fullscreen-exit.svg") : @image-url("icons/fullscreen.svg");
+        clicked => { root.full-screen = !root.full-screen; }
     }
 }
 
@@ -2571,7 +2663,7 @@ export component AppWindow inherits Window {
     callback pip-resize(int);
     callback pip-resized();
     in property <float> video-aspect: 1.7778;
-    changed height => { Scale.window-h = self.height; root.pip-resized(); root.sub-lift(root.controls-op * 170px / max(root.height, 1px)); }
+    changed height => { Scale.window-h = self.height; root.pip-resized(); root.sub-lift(root.controls-op * (170px + root.bar-extra) / max(root.height, 1px)); }
     no-frame: root.pip;
     changed pip => { root.pip-changed(root.pip); }
     in property <[string]> discovered;
@@ -2589,6 +2681,10 @@ export component AppWindow inherits Window {
     in property <[string]> audio-options;
     in-out property <int> audio-index: 0;
     callback select-audio(int);
+    // A title's versions (3D / 2D, black & white / colour...): shown when there is more than one.
+    in property <[string]> version-options;
+    in-out property <int> version-index: 0;
+    callback select-version(int);
     in property <[string]> sub-options;
     in-out property <int> sub-index: 0;
     callback select-detail-sub(int);
@@ -2996,6 +3092,16 @@ export component AppWindow inherits Window {
     in property <string> quality-label: "Auto";
     in-out property <length> quality-menu-x: 0px;
     callback pick-quality(int);
+    // Picture fit (aspect ratio / fill / zoom), remembered per series.
+    in property <[TrackRow]> picture-rows;
+    in property <int> picture-zoom: 100;
+    in property <bool> picture-changed: false;
+    in-out property <length> picture-menu-x: 0px;
+    // A phone held upright can't fit every player control in one row: the menus and buttons go on a second.
+    out property <bool> two-row-bar: root.width < 760px;
+    out property <length> bar-extra: root.two-row-bar ? 44px : 0px;
+    callback pick-picture(int);
+    callback picture-zoom-by(int);
     in-out property <length> audio-menu-x: 0px;
     in-out property <length> sub-menu-x: 0px;
     in-out property <bool> sub-dialog-open: false;
@@ -3120,13 +3226,13 @@ export component AppWindow inherits Window {
     callback sub-lift(float);
     callback ui-busy(bool);
     changed controls-op => {
-        root.sub-lift(root.controls-op * 170px / max(root.height, 1px));
+        root.sub-lift(root.controls-op * (170px + root.bar-extra) / max(root.height, 1px));
         // Don't let the video's frame timing throttle redraws while the controls are up or fading.
         root.ui-busy(root.controls-op > 0);
     }
     // The lift is a fraction of the window height, so it must be recomputed when the height changes too (going
     // fullscreen with the controls up left a subtitle stranded mid-screen until the controls next faded).
-    changed full-player => { root.sub-lift(root.controls-op * 170px / max(root.height, 1px)); }
+    changed full-player => { root.sub-lift(root.controls-op * (170px + root.bar-extra) / max(root.height, 1px)); }
     // TV: when the controls fade, the remote's focus must not stay on a button that is no longer there.
     changed controls-on => {
         if (Device.tv || DpadNav.pad) && !root.controls-on && root.full-player { root-focus.focus(); }
@@ -6690,6 +6796,17 @@ export component AppWindow inherits Window {
                                     clicked => { root.desc-open = !root.desc-open; }
                                 }
                             }
+                            if detail.playable && root.version-options.length > 1: HorizontalLayout {
+                                Dropdown {
+                                    compact: true;
+                                    prefix: "Version: ";
+                                    horizontal-stretch: 1;
+                                    max-width: 528px;
+                                    model: root.version-options;
+                                    current-index <=> root.version-index;
+                                    selected => { root.select-version(self.current-index); }
+                                }
+                            }
                             // Audio and subtitles: two slim boxes side by side.
                             if detail.playable: HorizontalLayout {
                                 spacing: 8px;
@@ -7387,7 +7504,7 @@ export component AppWindow inherits Window {
             visible: root.controls-op > 0;
             opacity: root.controls-op;
             y: parent.height - self.height;
-            height: 150px;
+            height: 150px + root.bar-extra;
             background: @linear-gradient(180deg, #00000000 0%, #000000e6 100%);
             TouchArea {
                 pointer-event(e) => { root.player-pointer(e); }
@@ -7396,7 +7513,7 @@ export component AppWindow inherits Window {
               x: 16px;
               y: parent.height - self.height - 14px;
               width: parent.width - 32px;
-              height: 98px;
+              height: 98px + root.bar-extra;
               border-radius: 20px;
               background: #10141fb8;
               border-width: 1px;
@@ -7569,56 +7686,41 @@ export component AppWindow inherits Window {
                         vertical-alignment: center;
                         horizontal-stretch: 1;
                     }
-                    if !root.player-live: Pill {
+                    if !root.two-row-bar: PlayerTools {
                         compact: root.width < 900px;
-                        icon: @image-url("icons/settings.svg");
-                        label: root.quality-label;
-                        clicked => {
-                            root.quality-menu-x = self.absolute-position.x;
-                            root.menu-hold = true;
-                            quality-menu.show();
-                            if Device.tv { DpadNav.step(2); }
-                        }
-                    }
-                    Pill {
-                        compact: root.width < 900px;
-                        icon: @image-url("icons/audio.svg");
-                        label: root.player-audio;
-                        clicked => {
-                            root.audio-menu-x = self.absolute-position.x;
-                            root.menu-hold = true;
-                            audio-menu.show();
-                            if Device.tv { DpadNav.step(2); }
-                        }
-                    }
-                    Pill {
-                        compact: root.width < 900px;
-                        icon: @image-url("icons/captions.svg");
-                        label: root.player-sub;
-                        clicked => {
-                            root.sub-menu-x = self.absolute-position.x;
-                            root.menu-hold = true;
-                            sub-menu.show();
-                            if Device.tv { DpadNav.step(2); }
-                        }
-                    }
-                    IconButton {
-                        icon: @image-url("icons/camera.svg");
-                        clicked => { root.player-key("screenshot"); }
-                    }
-                    if Device.desktop: IconButton {
-                        icon: @image-url("icons/pin.svg");
-                        tint: root.on-top ? Palette.accent-background : white;
-                        clicked => {
-                            root.on-top = !root.on-top;
-                            root.set-on-top(root.on-top);
-                        }
-                    }
-                    if Device.desktop: IconButton {
-                        icon: root.full-screen ? @image-url("icons/fullscreen-exit.svg") : @image-url("icons/fullscreen.svg");
-                        clicked => { root.full-screen = !root.full-screen; }
+                        live: root.player-live;
+                        quality-label: root.quality-label;
+                        audio-label: root.player-audio;
+                        sub-label: root.player-sub;
+                        picture-changed: root.picture-changed;
+                        on-top: root.on-top;
+                        full-screen <=> root.full-screen;
+                        open-quality(x) => { root.quality-menu-x = x; root.menu-hold = true; quality-menu.show(); if Device.tv { DpadNav.step(2); } }
+                        open-audio(x) => { root.audio-menu-x = x; root.menu-hold = true; audio-menu.show(); if Device.tv { DpadNav.step(2); } }
+                        open-sub(x) => { root.sub-menu-x = x; root.menu-hold = true; sub-menu.show(); if Device.tv { DpadNav.step(2); } }
+                        open-picture(x) => { root.picture-menu-x = x; root.menu-hold = true; picture-menu.show(); if Device.tv { DpadNav.step(2); } }
+                        screenshot => { root.player-key("screenshot"); }
+                        toggle-on-top => { root.on-top = !root.on-top; root.set-on-top(root.on-top); }
                     }
                 }
+                    if root.two-row-bar: PlayerTools {
+                        height: 40px;
+                        alignment: end;
+                        compact: root.width < 900px;
+                        live: root.player-live;
+                        quality-label: root.quality-label;
+                        audio-label: root.player-audio;
+                        sub-label: root.player-sub;
+                        picture-changed: root.picture-changed;
+                        on-top: root.on-top;
+                        full-screen <=> root.full-screen;
+                        open-quality(x) => { root.quality-menu-x = x; root.menu-hold = true; quality-menu.show(); if Device.tv { DpadNav.step(2); } }
+                        open-audio(x) => { root.audio-menu-x = x; root.menu-hold = true; audio-menu.show(); if Device.tv { DpadNav.step(2); } }
+                        open-sub(x) => { root.sub-menu-x = x; root.menu-hold = true; sub-menu.show(); if Device.tv { DpadNav.step(2); } }
+                        open-picture(x) => { root.picture-menu-x = x; root.menu-hold = true; picture-menu.show(); if Device.tv { DpadNav.step(2); } }
+                        screenshot => { root.player-key("screenshot"); }
+                        toggle-on-top => { root.on-top = !root.on-top; root.set-on-top(root.on-top); }
+                    }
               }
             }
         }
@@ -8132,21 +8234,31 @@ export component AppWindow inherits Window {
     // player menus (PopupWindows can't live inside conditionals)
     quality-menu := TrackMenu {
         x: max(8px, min(root.quality-menu-x, root.width - self.width - 8px));
-        y: root.height - 122px - self.height;
+        y: root.height - 122px - root.bar-extra - self.height;
         heading: "Quality";
         items: root.quality-rows;
         pick(id) => { root.pick-quality(id); }
     }
     audio-menu := TrackMenu {
         x: max(8px, min(root.audio-menu-x, root.width - self.width - 8px));
-        y: root.height - 122px - self.height;
+        y: root.height - 122px - root.bar-extra - self.height;
         heading: "Audio";
         items: root.audio-tracks;
         pick(id) => { root.pick-audio(id); }
     }
+    picture-menu := TrackMenu {
+        x: max(8px, min(root.picture-menu-x, root.width - self.width - 8px));
+        y: root.height - 122px - root.bar-extra - self.height;
+        heading: "Picture (kept for this series)";
+        items: root.picture-rows;
+        allow-zoom: true;
+        zoom-value: root.picture-zoom;
+        zoom(d) => { root.picture-zoom-by(d); }
+        pick(id) => { root.pick-picture(id); }
+    }
     sub-menu := TrackMenu {
         x: max(8px, min(root.sub-menu-x, root.width - self.width - 8px));
-        y: root.height - 122px - self.height;
+        y: root.height - 122px - root.bar-extra - self.height;
         heading: "Subtitles";
         items: root.sub-tracks;
         allow-search: true;

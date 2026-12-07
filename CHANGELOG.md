@@ -2,6 +2,27 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.33.0
+
+**New: picture fit, zoom and aspect ratio in the player (Windows, Linux and Android)**
+
+- Thanks to G for reporting it: a video whose shape doesn't match the screen (a 2.39:1 film or a 4:3 show on an ultrawide or 16:9 screen) was boxed in with black bars on the sides and top, with no way to change it.
+- The player has a new **Picture** button beside subtitles. It offers *Original shape*, *Fill the screen* (crops the edges instead of showing bars), *Stretch to the screen*, and forced 16:9, 4:3, 2.39:1 and 1.85:1 shapes, plus a zoom row (− / +, 5% a step; tap the value to put everything back).
+- The choice is remembered for the whole series (or the movie), so the next episode opens the same way. Picking *Original shape* at 100% forgets it. The button turns the accent colour while a series has its own setting.
+- Android and touch: works with taps and with a TV remote's D-pad like the other player menus.
+
+**New: choosing between versions (Windows, Linux and Android; Emby, Jellyfin and Plex)**
+
+- A title with more than one file (3D and 2D, black & white and colour, extended cut…) used to play the server's first file with no way to see the others. The server's default still plays unless you pick another.
+- Before playing: a **Version** dropdown on the movie or episode page (shown only when there is more than one). Audio, subtitles and the file details switch to that version.
+- While playing: the versions are listed at the bottom of the quality menu; picking one carries on from the same spot.
+- The pick carries over the series: binge a show in black & white and every following episode that has a black & white file plays it. Picking the default again goes back to normal. The page's details line says how many versions there are.
+- Casting plays the picked version. Downloads still save the server's default file.
+
+**Fixed: player controls cut off on a phone held upright (Android)**
+
+- In portrait the bar was too wide for the screen, so the subtitles button and everything after it were off the edge. On narrow screens the menus and buttons now sit on a second row.
+
 ## Foyer 0.32.1
 
 **Fixed: Back and page memory (Android, Windows and Linux)**

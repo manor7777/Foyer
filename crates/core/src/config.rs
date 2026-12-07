@@ -1,6 +1,7 @@
 //! Settings (config.json), where Foyer keeps its files, and the home-row order.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -22,6 +23,32 @@ pub fn data_dir() -> PathBuf {
         let _ = std::fs::rename(&old, &dir);
     }
     dir
+}
+
+/// How the picture fills the screen. `mode`: 0 original shape, 1 fill (crop the edges), 2 stretch,
+/// 3 force 16:9, 4 force 4:3, 5 force 2.39:1, 6 force 1.85:1. `zoom` is a percentage (100 = none).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct Picture {
+    #[serde(default)]
+    pub mode: u8,
+    #[serde(default = "hundred")]
+    pub zoom: i32,
+}
+
+fn hundred() -> i32 {
+    100
+}
+
+impl Default for Picture {
+    fn default() -> Self {
+        Picture { mode: 0, zoom: 100 }
+    }
+}
+
+impl Picture {
+    pub fn is_default(&self) -> bool {
+        *self == Picture::default()
+    }
 }
 
 /// A series the user asked to be told about. `known` is every episode id seen so far.
@@ -102,6 +129,13 @@ pub struct Config {
     /// The subtitle language last picked on a detail page (3-letter code), or "off"; empty = no preference.
     #[serde(default)]
     pub sub_pref: String,
+    /// Picture fit chosen in the player, per series (or per movie / video id): kept until changed.
+    #[serde(default)]
+    pub pictures: BTreeMap<String, Picture>,
+    /// A version picked instead of the server's default, per series (or movie) id: "position:name",
+    /// where name is the part of the file name that tells the versions apart (such as "3D").
+    #[serde(default)]
+    pub versions: BTreeMap<String, String>,
     /// 0 solid, 1 Mica, 2 Acrylic.
     #[serde(default)]
     pub material: usize,
@@ -279,6 +313,8 @@ impl Default for Config {
             always_on_top: false,
             sub_lang: 0,
             sub_pref: String::new(),
+            pictures: BTreeMap::new(),
+            versions: BTreeMap::new(),
             material: 0,
             accent_mode: default_accent_mode(),
             accent_rgb: default_accent_rgb(),

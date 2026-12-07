@@ -58,6 +58,8 @@ pub struct Options {
     pub debug_log: Option<String>,
     /// Stay paused on the last frame at the end instead of closing (the host then sends `Finish`).
     pub keep_open: bool,
+    /// Picture fit to start with: (mode, zoom percent), see `picture_props`.
+    pub picture: (u8, i32),
 }
 
 /// One audio or subtitle track in the current file.
@@ -103,6 +105,28 @@ pub enum Control {
     SubPos(f64),
     /// Save the current frame (with subtitles) to this PNG path.
     Screenshot(String),
+    /// How the picture fills the window: mode (see `picture_props`) and zoom in percent (100 = none).
+    SetPicture { mode: u8, zoom: i32 },
+}
+
+/// The mpv properties behind a picture fit. `mode`: 0 the video's own shape, 1 fill the window (crop
+/// the edges), 2 stretch to the window, 3 force 16:9, 4 force 4:3, 5 force 2.39:1, 6 force 1.85:1.
+/// All of these exist in mpv 0.34 (the oldest libmpv the Linux packages accept).
+pub fn picture_props(mode: u8, zoom: i32) -> [(&'static str, String); 4] {
+    let aspect = match mode {
+        3 => "1.777778",
+        4 => "1.333333",
+        5 => "2.39",
+        6 => "1.85",
+        _ => "-1",
+    };
+    let zoom = (zoom.clamp(50, 300) as f64 / 100.0).log2();
+    [
+        ("video-aspect-override", aspect.to_string()),
+        ("panscan", if mode == 1 { "1.0" } else { "0.0" }.to_string()),
+        ("keepaspect", if mode == 2 { "no" } else { "yes" }.to_string()),
+        ("video-zoom", format!("{zoom:.4}")),
+    ]
 }
 
 /// Live playback state, polled a few times a second.
@@ -930,6 +954,11 @@ fn play_inner(url: &str, opts: &Options, controls: &Receiver<Control>, surface: 
             set("af", audio_filter(opts.audio_level));
         }
         set("force-media-title", &opts.title);
+        if opts.picture != (0, 100) {
+            for (k, v) in picture_props(opts.picture.0, opts.picture.1) {
+                set(k, &v);
+            }
+        }
         if opts.keep_open {
             set("keep-open", "yes");
         }
@@ -1106,6 +1135,11 @@ fn play_inner(url: &str, opts: &Options, controls: &Receiver<Control>, surface: 
                         run(&["screenshot-to-file", &path, "subtitles"]);
                     }
                     Control::SubPos(_) => {}
+                    Control::SetPicture { mode, zoom } => {
+                        for (k, v) in picture_props(mode, zoom) {
+                            run(&["set", k, &v]);
+                        }
+                    }
                     Control::AddSubtitle { url, title, lang } => {
                         run(&["sub-add", &url, "select", &title, &lang]);
                         tracks_due = Some(Instant::now() + Duration::from_millis(500));
