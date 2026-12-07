@@ -1,6 +1,9 @@
 //! Self-update from this project's GitHub releases.
 //!
-//! A release carries three files: `Foyer.exe`, `Foyer.exe.sha256` (the exe's SHA-256 plus a
+//! Windows replaces `Foyer.exe`; an installed Linux package hands the new `.deb`/`.rpm` to the package manager
+//! (the desktop asks for the password); Android opens the APK in the browser.
+//!
+//! A release carries three files per download, for example `Foyer.exe`, `Foyer.exe.sha256` (its SHA-256 plus a
 //! `version=` line) and `Foyer.exe.sha256.sig`, an ECDSA P-256 signature of that checksum file made
 //! in CI with a key only the repository's secrets hold. The download is installed only if the
 //! signature verifies against the public key built in below and the exe matches the signed hash,
@@ -16,9 +19,11 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 const LATEST: &str = "https://api.github.com/repos/manor7777/Foyer/releases/latest";
-/// Only the Windows build replaces itself. Android and Linux download the new package in the browser, and
-/// the system installs it.
-const BROWSER_UPDATES: bool = !cfg!(windows);
+/// Windows replaces itself and an installed Linux package upgrades itself. Android, and a Linux copy that wasn't
+/// installed from a package, download in the browser instead.
+fn browser_updates() -> bool {
+    !cfg!(windows) && !crate::platform::can_install_package()
+}
 
 /// The release file this copy updates from.
 fn asset() -> &'static str {
@@ -153,9 +158,18 @@ async fn fetch(http: &reqwest::Client, url: &str) -> Result<Vec<u8>, String> {
     r.bytes().await.map(|b| b.to_vec()).map_err(|e| e.without_url().to_string())
 }
 
-/// Downloads, verifies and swaps in the new exe. The running exe is renamed to `.old` (Windows
-/// allows that, not deleting), so the next start picks up the new one.
-#[cfg_attr(target_os = "android", allow(unreachable_code, unused_variables, unused_mut))]
+/// Whether `data` is the kind of file this copy installs.
+fn right_kind(asset: &str, data: &[u8]) -> bool {
+    let magic: &[u8] = match asset.rsplit('.').next() {
+        Some("exe") => b"MZ",
+        Some("deb") => b"!<arch>\n",
+        Some("rpm") => &[0xed, 0xab, 0xee, 0xdb],
+        _ => b"PK",
+    };
+    data.starts_with(magic)
+}
+
+/// Downloads, verifies and installs the new version, which the next start picks up.
 pub async fn install(rel: &Release, progress: impl Fn(u32)) -> Result<(), String> {
     let http = http()?;
     let sha = fetch(&http, &rel.sha_url).await?;
@@ -165,15 +179,6 @@ pub async fn install(rel: &Release, progress: impl Fn(u32)) -> Result<(), String
     if signed_version != rel.version {
         return Err("The release's signed version does not match its name. Nothing was installed.".into());
     }
-
-    #[cfg(not(target_os = "android"))]
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    #[cfg(not(target_os = "android"))]
-    let new = exe.with_extension("exe.new");
-    #[cfg(not(target_os = "android"))]
-    let old = exe.with_extension("exe.old");
-    #[cfg(not(target_os = "android"))]
-    let _ = std::fs::remove_file(&new);
 
     let mut resp = http.get(&rel.exe_url).timeout(Duration::from_secs(900)).send().await.and_then(|r| r.error_for_status()).map_err(|e| e.without_url().to_string())?;
     let total = resp.content_length().unwrap_or(rel.exe_size);
@@ -189,19 +194,22 @@ pub async fn install(rel: &Release, progress: impl Fn(u32)) -> Result<(), String
             }
         }
     }
-    #[cfg(not(target_os = "android"))]
-    if !data.starts_with(b"MZ") {
-        return Err("The download is not a Windows program.".into());
-    }
-    #[cfg(target_os = "android")]
-    if !data.starts_with(b"PK") {
-        return Err("The download is not an Android app.".into());
+    if !right_kind(asset(), &data) {
+        return Err("The download is not a Foyer package for this system. Nothing was installed.".into());
     }
     if hex(&Sha256::digest(&data)) != wanted {
         return Err("The download doesn't match its signed checksum. Nothing was installed.".into());
     }
-    #[cfg(not(target_os = "android"))]
-    {
+    apply(data).await
+}
+
+/// The running exe is renamed to `.old` (Windows allows that, not deleting) and the new one takes its name.
+#[cfg(windows)]
+async fn apply(data: Vec<u8>) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let new = exe.with_extension("exe.new");
+    let old = exe.with_extension("exe.old");
+    let _ = std::fs::remove_file(&new);
     std::fs::write(&new, &data).map_err(|e| format!("Couldn't save the update ({e})."))?;
 
     if old.exists() && std::fs::remove_file(&old).is_err() {
@@ -214,11 +222,23 @@ pub async fn install(rel: &Release, progress: impl Fn(u32)) -> Result<(), String
         let _ = std::fs::remove_file(&new);
         return Err(format!("Couldn't put the new version in place ({e})."));
     }
-    }
     Ok(())
 }
 
-/// Android and Linux: opens the release package's link in the browser. Nothing is downloaded or installed by Foyer
+/// Saves the package and has the system's package manager install it.
+#[cfg(not(windows))]
+async fn apply(data: Vec<u8>) -> Result<(), String> {
+    let dir = crate::platform::data_base().join("Foyer").join("update");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Couldn't save the update ({e})."))?;
+    let file = dir.join(asset());
+    std::fs::write(&file, &data).map_err(|e| format!("Couldn't save the update ({e})."))?;
+    let package = file.clone();
+    let result = tokio::task::spawn_blocking(move || crate::platform::install_package(&package)).await.map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(&file);
+    result
+}
+
+/// Android, and Linux without a package install: opens the release package's link in the browser. Nothing is downloaded or installed by Foyer
 /// itself there. On Android it has no install permission (which Google Play Protect blocks) and the installer refuses
 /// anything not signed with Foyer's key; on Linux installing a package needs the system's tools.
 #[cfg(not(windows))]
@@ -243,7 +263,7 @@ fn downloading_message(version: &str) -> String {
 
 /// Removes files an earlier update left behind.
 pub fn cleanup() {
-    if BROWSER_UPDATES {
+    if !cfg!(windows) {
         return;
     }
     let Ok(exe) = std::env::current_exe() else { return };
@@ -258,6 +278,10 @@ pub fn cleanup() {
 }
 
 fn exe_path() -> Option<PathBuf> {
+    // After a package upgrade Linux reports the running file as deleted; the new one is at the installed path.
+    if cfg!(target_os = "linux") {
+        return Some(PathBuf::from("/usr/bin/foyer"));
+    }
     std::env::current_exe().ok()
 }
 
@@ -278,11 +302,13 @@ impl Ctx {
     /// right away when automatic installation is on and nothing is playing.
     pub fn update_startup(&self) {
         cleanup();
+        let in_app = !browser_updates();
+        self.update_ui(move |ui| ui.set_update_in_app(in_app));
         let (check, install) = {
             let s = self.st.lock().unwrap();
-            // Android and Linux never install by themselves (they open the download in the browser). A copy that was just started
+            // Copies that update through the browser never install by themselves. A copy that was just started
             // by an update restart doesn't install again either, so a swap that failed can't turn into a restart loop.
-            (s.cfg.update_check, s.cfg.update_install && !BROWSER_UPDATES && !std::env::args().any(|a| a == "--restarted"))
+            (s.cfg.update_check, s.cfg.update_install && in_app && !std::env::args().any(|a| a == "--restarted"))
         };
         if !check {
             return;
@@ -327,7 +353,7 @@ impl Ctx {
                 if auto_install && !playing {
                     self.update_install_inner(true).await;
                 } else if !manual {
-                    self.notify_user("Update available".into(), if BROWSER_UPDATES { format!("Foyer {v} is ready to download (Settings → About).") } else { format!("Foyer {v} is ready to install (Settings → About).") }, Some("settings".into()));
+                    self.notify_user("Update available".into(), if browser_updates() { format!("Foyer {v} is ready to download (Settings → About).") } else { format!("Foyer {v} is ready to install (Settings → About).") }, Some("settings".into()));
                 }
             }
             Err(e) => {
@@ -348,7 +374,7 @@ impl Ctx {
     /// `auto`: installed by the automatic setting rather than the button, so Foyer also restarts itself once idle.
     async fn update_install_inner(&self, auto: bool) {
         let Some(rel) = FOUND.lock().unwrap().clone() else { return };
-        if BROWSER_UPDATES {
+        if browser_updates() {
             let (v, url) = (rel.version.clone(), rel.exe_url.clone());
             let result = open_download(&url);
             applog(&format!("update download opened: {v} ({})", if result.is_ok() { "ok" } else { "failed" }));
@@ -367,7 +393,8 @@ impl Ctx {
         });
         let ctx = self.clone();
         let result = install(&rel, |pct| {
-            ctx.update_ui(move |ui| ui.set_update_status(format!("Downloading the update… {pct}%").into()));
+            let msg = if pct == 100 && cfg!(target_os = "linux") { "Installing… enter your password if asked.".to_string() } else { format!("Downloading the update… {pct}%") };
+            ctx.update_ui(move |ui| ui.set_update_status(msg.into()));
         })
         .await;
         match result {
@@ -391,6 +418,9 @@ impl Ctx {
             }
             Err(e) => {
                 applog(&format!("update failed: {e}"));
+                if auto {
+                    self.notify_user("Update not installed".into(), format!("Foyer {} can be installed from Settings → About.", rel.version), Some("settings".into()));
+                }
                 self.update_ui(move |ui| {
                     ui.set_update_installing(false);
                     ui.set_update_status(format!("Update failed: {e}").into());
@@ -476,6 +506,14 @@ mod tests {
         assert_eq!(linux_asset(true, true), "Foyer-arm64.deb");
         assert_eq!(linux_asset(false, false), "Foyer.rpm");
         assert_eq!(linux_asset(false, true), "Foyer-arm64.rpm");
+    }
+
+    #[test]
+    fn checks_the_file_kind() {
+        assert!(right_kind("Foyer.exe", b"MZ.."));
+        assert!(right_kind("Foyer-arm64.deb", b"!<arch>\ndebian-binary"));
+        assert!(right_kind("Foyer.rpm", &[0xed, 0xab, 0xee, 0xdb, 3]));
+        assert!(!right_kind("Foyer.deb", b"<html>"));
     }
 
     #[test]

@@ -64,6 +64,8 @@ maintainer = "manor7777 <manor7777@users.noreply.github.com>"
 copyright = "manor7777"
 extended-description = "A native client for Emby, Jellyfin and Plex servers, with playback by mpv."
 section = "video"
+# Lets Foyer install its own updates (the desktop asks for the password).
+recommends = "pkexec | policykit-1"
 priority = "optional"
 depends = "$auto, libmpv2 | libmpv1, libfontconfig1, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libx11-xcb1, libxcursor1, libxrandr2, libxi6, libgl1, libegl1, libwayland-client0, libwayland-cursor0, libwayland-egl1, xdg-utils"
 assets = [
@@ -84,6 +86,9 @@ assets = [
     { source = "assets/app.png", dest = "/usr/share/icons/hicolor/256x256/apps/foyer.png", mode = "644" },
     { source = "../../LICENSE", dest = "/usr/share/licenses/foyer/LICENSE", mode = "644" },
 ]
+
+[package.metadata.generate-rpm.recommends]
+polkit = "*"
 
 # Fedora's package names.
 [package.metadata.generate-rpm.requires]

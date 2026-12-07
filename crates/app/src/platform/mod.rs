@@ -34,6 +34,17 @@ mod desktop;
 #[cfg(not(any(windows, target_os = "android")))]
 pub use desktop::*;
 
+/// Linux only: see `desktop.rs`.
+#[cfg(any(windows, target_os = "android"))]
+pub fn can_install_package() -> bool {
+    false
+}
+
+#[cfg(target_os = "android")]
+pub fn install_package(_file: &std::path::Path) -> Result<(), String> {
+    Err("Updates can't be installed on this system.".into())
+}
+
 /// What the app is running on. Decides tap-target sizes and whether a remote's D-pad drives focus.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FormFactor {

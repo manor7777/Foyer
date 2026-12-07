@@ -2793,6 +2793,8 @@ export component AppWindow inherits Window {
     in-out property <bool> update-checking: false;
     in-out property <bool> update-available: false;
     in-out property <bool> update-installing: false;
+    // Foyer can install updates itself (Windows, and Linux installed from a package).
+    in-out property <bool> update-in-app: false;
     in-out property <bool> update-ready: false;
     in-out property <bool> update-check-on: true;
     in-out property <bool> update-install-on: true;
@@ -5354,7 +5356,7 @@ export component AppWindow inherits Window {
                             title: "Foyer " + root.app-version;
                             description: root.update-status == "" ? "A native Rust media client. Playback by mpv." : root.update-status;
                             Button {
-                                text: root.update-ready ? "Restart now" : (root.update-available ? (Device.windows ? "Install update" : "Download update") : "Check for updates");
+                                text: root.update-ready ? "Restart now" : (root.update-available ? (root.update-in-app ? "Install update" : "Download update") : "Check for updates");
                                 enabled: !root.update-checking && !root.update-installing;
                                 clicked => {
                                     if root.update-ready { root.restart-app(); }
@@ -5365,16 +5367,16 @@ export component AppWindow inherits Window {
                         }
                         SettingRow {
                             title: "Check for updates on start";
-                            description: Device.linux ? "Looks for a newer release when Foyer opens." : "Looks for a newer release when Foyer opens. Updates are only installed if their signature is valid.";
-                            divider: Device.windows;
+                            description: !root.update-in-app && Device.linux ? "Looks for a newer release when Foyer opens." : "Looks for a newer release when Foyer opens. Updates are only installed if their signature is valid.";
+                            divider: root.update-in-app;
                             ToggleSwitch {
                                 checked <=> root.update-check-on;
                                 toggled(c) => { root.set-update-check-on(c); }
                             }
                         }
-                        if Device.windows: SettingRow {
+                        if root.update-in-app: SettingRow {
                             title: "Install updates automatically";
-                            description: "Downloads a new version in the background, then restarts Foyer by itself once nothing is playing or downloading (back to the tray if it was hidden there).";
+                            description: Device.linux ? "Downloads a new version when Foyer opens and asks for your password to install it, then restarts Foyer once nothing is playing or downloading." : "Downloads a new version in the background, then restarts Foyer by itself once nothing is playing or downloading (back to the tray if it was hidden there).";
                             divider: false;
                             ToggleSwitch {
                                 checked <=> root.update-install-on;
