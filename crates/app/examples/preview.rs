@@ -49,6 +49,7 @@ fn main() {
         ui.set_audio_options(slint::ModelRc::new(slint::VecModel::from(vec![slint::SharedString::from("English - EAC3 5.1 (Default)")])));
         ui.set_sub_options(slint::ModelRc::new(slint::VecModel::from(vec![slint::SharedString::from("Off"), slint::SharedString::from("English - SubRip")])));
         ui.set_sub_index(1);
+        ui.set_version_options(slint::ModelRc::new(slint::VecModel::from(vec![slint::SharedString::from("Colour · 1080p"), slint::SharedString::from("Black & White · 1080p")])));
         ui.set_can_go_back(true);
     }
     if std::env::var("PREVIEW_ACCENT").is_ok() {

@@ -121,6 +121,8 @@ fn main() {
             audio_level: 0,
             debug_log: Some(log.to_string_lossy().into_owned()),
             keep_open: false,
+            // Exercises the picture-fit options (fill + 110% zoom) on the oldest libmpv the packages accept.
+            picture: (1, 110),
         };
         let outcome = player::play(&url, &opts, &controls, &surface, &mut |_| {});
         let ok = outcome == player::Outcome::Finished && seen_by_player.load(Ordering::SeqCst);

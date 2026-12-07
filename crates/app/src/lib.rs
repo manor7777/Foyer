@@ -1,6 +1,7 @@
 use emby_api::{Browse, Client, ImageKind, Item, MediaStream, User, TICKS_PER_SEC};
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel, Weak};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -103,7 +104,7 @@ use notes::NoteRec;
 use seerr::SeerrState;
 use foyer_core::color::{parse_hex, rgb_to_hsv};
 use foyer_core::{
-    clock, data_dir, decide, duration_label, fmt_bps, fmt_size, home_order, load_config, quality_label, save_config, skip_step_index, Config, Quality, SavedServer, AUTOPLAY_STREAK_LIMIT,
+    Picture, clock, data_dir, decide, duration_label, fmt_bps, fmt_size, home_order, load_config, quality_label, save_config, skip_step_index, Config, Quality, SavedServer, AUTOPLAY_STREAK_LIMIT,
     CARD_SCALES, HOME_ROWS, PRESETS, SKIP_STEPS,
 };
 
@@ -184,6 +185,45 @@ struct NowPlaying {
     item: String,
     source: String,
     added: std::collections::HashSet<i32>,
+    /// Where this title's picture fit and version are remembered (the series, else the item).
+    key: String,
+    picture: Picture,
+    /// The item's versions as the menu shows them, which one is playing, and what to remember for each.
+    versions: Vec<String>,
+    version: usize,
+    version_prefs: Vec<Option<String>>,
+}
+
+const PICTURE_MODES: [&str; 7] = [
+    "Original shape",
+    "Fill the screen (crops the edges)",
+    "Stretch to the screen",
+    "Force 16:9",
+    "Force 4:3",
+    "Force 2.39:1 (wide cinema)",
+    "Force 1.85:1",
+];
+
+fn picture_rows(p: Picture) -> Vec<TrackRow> {
+    PICTURE_MODES.iter().enumerate().map(|(i, l)| TrackRow { id: i as i32, label: (*l).into(), selected: p.mode == i as u8 }).collect()
+}
+
+/// Shows the picture menu's state for what is playing now.
+fn show_picture(ui: &AppWindow, p: Picture) {
+    ui.set_picture_rows(ModelRc::new(VecModel::from(picture_rows(p))));
+    ui.set_picture_zoom(p.zoom);
+    ui.set_picture_changed(!p.is_default());
+}
+
+/// Version rows at the end of the quality menu (ids 100 and up), when the item has more than one.
+fn refresh_version_rows(ui: &AppWindow, now: &NowPlaying) {
+    let mut rows: Vec<TrackRow> = ui.get_quality_rows().iter().filter(|r| r.id < 100).collect();
+    if now.versions.len() > 1 {
+        for (i, l) in now.versions.iter().enumerate() {
+            rows.push(TrackRow { id: 100 + i as i32, label: format!("Version: {l}").into(), selected: i == now.version });
+        }
+    }
+    ui.set_quality_rows(ModelRc::new(VecModel::from(rows)));
 }
 
 fn quality_rows(q: Quality, resolved: &str) -> Vec<TrackRow> {
@@ -654,6 +694,8 @@ struct State {
     hide_target: Option<HideTarget>,
     /// Emby stream indexes behind the detail page's audio dropdown.
     audio_streams: Vec<i32>,
+    /// The playable item on the detail page (for switching between its versions).
+    detail_item: Option<Item>,
     /// Emby stream index and language behind each subtitle dropdown entry after "Off".
     sub_streams: Vec<(i32, String)>,
     player_tx: Option<std::sync::mpsc::Sender<player::Control>>,
@@ -745,6 +787,7 @@ impl Ctx {
                 season_ids: Vec::new(),
                 hide_target: None,
                 audio_streams: Vec::new(),
+                detail_item: None,
                 sub_streams: Vec::new(),
                 player_tx: None,
                 remote: None,
@@ -2139,6 +2182,7 @@ impl Ctx {
             ui.set_detail_cast(ModelRc::new(VecModel::<Card>::default()));
             ui.set_related(ModelRc::new(VecModel::<Card>::default()));
             ui.set_info_rows(ModelRc::new(VecModel::<InfoRow>::default()));
+            ui.set_version_options(ModelRc::new(VecModel::<SharedString>::default()));
             ui.set_info_open(false);
             ui.set_desc_open(false);
             ui.set_page("detail".into());
@@ -2436,27 +2480,15 @@ impl Ctx {
             jobs.extend(related_cards.iter().enumerate().filter_map(|(i, c)| c.image.clone().map(|u| (Slot::Related(i), u))));
             let related_offset = related_index as f32 * 254.0 * CARD_SCALES[ctx.st.lock().unwrap().cfg.card_scale.min(CARD_SCALES.len() - 1)];
 
-            let (audio_labels, audio_default, audio_idx) = {
-                let streams = if item.is_playable() { audio_streams(&item) } else { Vec::new() };
-                let labels: Vec<SharedString> = streams
-                    .iter()
-                    .enumerate()
-                    .map(|(n, a)| a.display_title.clone().or(a.title.clone()).or(a.language.clone()).unwrap_or_else(|| format!("Track {}", n + 1)).into())
-                    .collect();
-                (labels, default_audio(&streams), streams.iter().map(|a| a.index).collect::<Vec<_>>())
-            };
             *AUDIO_PICK.lock().unwrap() = None;
             *SUB_PICK.lock().unwrap() = None;
-            let (sub_labels, sub_default, sub_idx) = {
-                let streams = if item.is_playable() { sub_streams(&item) } else { Vec::new() };
-                let mut labels: Vec<SharedString> = vec!["Off".into()];
-                labels.extend(streams.iter().enumerate().map(|(n, a)| SharedString::from(a.display_title.clone().or(a.title.clone()).or(a.language.clone()).unwrap_or_else(|| format!("Subtitle {}", n + 1)))));
-                let pref = SUB_PREF.lock().unwrap().clone();
-                (labels, default_sub(&streams, &pref), streams.iter().map(|a| (a.index, a.language.clone().unwrap_or_default().to_ascii_lowercase())).collect::<Vec<_>>())
-            };
+            let tracks = DetailTracks::of(&item);
+            let versions: Vec<SharedString> = if item.is_playable() { version_labels(&item).into_iter().map(SharedString::from).collect() } else { Vec::new() };
+            let version_index = chosen_index(&item) as i32;
             {
                 let mut s = ctx.st.lock().unwrap();
-                s.sub_streams = sub_idx;
+                s.sub_streams = tracks.sub_idx.clone();
+                s.detail_item = item.is_playable().then(|| item.clone());
                 s.series_id = (item.kind == "Series").then(|| item.id.clone());
                 s.season_ids = season_ids;
                 s.hide_target = Some(HideTarget {
@@ -2468,7 +2500,7 @@ impl Ctx {
                     season_id: item.season_id.clone().unwrap_or_default(),
                     season_name: item.parent_index_number.map(|n| format!("Season {n}")).unwrap_or_default(),
                 });
-                s.audio_streams = audio_idx;
+                s.audio_streams = tracks.audio_idx.clone();
             }
             let following = item.kind == "Series" && ctx.is_following(&item.id);
             let d_series_id = if item.kind == "Episode" || item.kind == "Season" { item.series_id.clone().unwrap_or_default() } else { String::new() };
@@ -2496,10 +2528,9 @@ impl Ctx {
                     series_id: d_series_id.into(),
                 });
                 ui.set_following(following);
-                ui.set_audio_options(ModelRc::new(VecModel::from(audio_labels)));
-                ui.set_audio_index(audio_default as i32);
-                ui.set_sub_options(ModelRc::new(VecModel::from(sub_labels)));
-                ui.set_sub_index(sub_default as i32);
+                tracks.show(&ui);
+                ui.set_version_options(ModelRc::new(VecModel::from(versions)));
+                ui.set_version_index(version_index);
                 ui.set_info_rows(ModelRc::new(VecModel::from(info_rows)));
                 ui.set_seasons(ModelRc::new(VecModel::from(season_names.into_iter().map(SharedString::from).collect::<Vec<_>>())));
                 ui.set_season_index(season_index as i32);
@@ -2519,6 +2550,31 @@ impl Ctx {
             });
             ctx.spawn_images(&client, my, jobs);
         });
+    }
+
+    /// The detail page's version dropdown: kept for the whole series (or the movie), and the audio,
+    /// subtitle and file details switch to that version's.
+    fn select_version(&self, index: i32) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let Some(item) = self.st.lock().unwrap().detail_item.clone() else { return };
+        if item.id != ui.get_detail().id.as_str() {
+            return;
+        }
+        self.remember_version(pref_key(&item), version_pref(&item, index.max(0) as usize));
+        *AUDIO_PICK.lock().unwrap() = None;
+        *SUB_PICK.lock().unwrap() = None;
+        let tracks = DetailTracks::of(&item);
+        {
+            let mut s = self.st.lock().unwrap();
+            s.audio_streams = tracks.audio_idx.clone();
+            s.sub_streams = tracks.sub_idx.clone();
+        }
+        tracks.show(&ui);
+        let (summary, rows) = media_info(&item);
+        let mut d = ui.get_detail();
+        d.summary = summary.into();
+        ui.set_detail(d);
+        ui.set_info_rows(ModelRc::new(VecModel::from(rows)));
     }
 
     fn select_audio(&self, index: i32) {
@@ -3402,6 +3458,10 @@ impl Ctx {
 
     /// Changes quality from the player menu; restarts at the current position if playing.
     fn pick_quality(&self, idx: i32) {
+        if idx >= 100 {
+            self.pick_version((idx - 100) as usize);
+            return;
+        }
         let q = match idx {
             0 => Quality::Auto,
             1 => Quality::Direct,
@@ -3416,10 +3476,92 @@ impl Ctx {
         ui.set_menu_hold(false);
         ui.set_quality_label(quality_label(q, "").into());
         ui.set_quality_rows(ModelRc::new(VecModel::from(quality_rows(q, ""))));
+        refresh_version_rows(&ui, &self.now.lock().unwrap());
         if ui.get_playing() && !ui.get_player_live() {
             *self.restart.lock().unwrap() = Some((ui.get_player_pos() as f64).max(0.0));
             self.send_control(player::Control::Quit);
         }
+    }
+
+    /// Switches the playing title to another version (from the quality menu) at the same position.
+    /// The choice is kept for the rest of the series.
+    fn pick_version(&self, i: usize) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        ui.set_menu_hold(false);
+        let (key, pref, same) = {
+            let now = self.now.lock().unwrap();
+            if i >= now.versions.len() {
+                return;
+            }
+            (now.key.clone(), now.version_prefs.get(i).cloned().flatten(), i == now.version)
+        };
+        if same {
+            return;
+        }
+        self.remember_version(key, pref);
+        if ui.get_playing() && !ui.get_player_live() {
+            *self.restart.lock().unwrap() = Some((ui.get_player_pos() as f64).max(0.0));
+            self.send_control(player::Control::Quit);
+        }
+    }
+
+    fn remember_version(&self, key: String, pref: Option<String>) {
+        if key.is_empty() {
+            return;
+        }
+        {
+            let mut v = VERSIONS.lock().unwrap();
+            match &pref {
+                Some(p) => v.insert(key.clone(), p.clone()),
+                None => v.remove(&key),
+            };
+        }
+        self.update_cfg(|c| {
+            match pref {
+                Some(p) => c.versions.insert(key, p),
+                None => c.versions.remove(&key),
+            };
+        });
+    }
+
+    /// The player's picture menu: a fit (`mode` >= 0) or a zoom step (`zoom_by`, 0 resets everything).
+    fn change_picture(&self, mode: Option<u8>, zoom_by: Option<i32>) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let (key, p) = {
+            let mut now = self.now.lock().unwrap();
+            if let Some(m) = mode {
+                now.picture.mode = m.min(PICTURE_MODES.len() as u8 - 1);
+            }
+            match zoom_by {
+                Some(0) => now.picture = Picture::default(),
+                Some(d) => now.picture.zoom = (now.picture.zoom + d).clamp(50, 300),
+                None => {}
+            }
+            (now.key.clone(), now.picture)
+        };
+        if mode.is_some() {
+            ui.set_menu_hold(false);
+        }
+        self.send_control(player::Control::SetPicture { mode: p.mode, zoom: p.zoom });
+        show_picture(&ui, p);
+        if key.is_empty() {
+            return;
+        }
+        {
+            let mut m = PICTURES.lock().unwrap();
+            if p.is_default() {
+                m.remove(&key);
+            } else {
+                m.insert(key.clone(), p);
+            }
+        }
+        self.update_cfg(|c| {
+            if p.is_default() {
+                c.pictures.remove(&key);
+            } else {
+                c.pictures.insert(key, p);
+            }
+        });
     }
 
     fn play_live(&self, channel_id: String, name: String) {
@@ -3646,7 +3788,7 @@ async fn next_up_items(client: &Client, uid: &str, resume: &[Item], server: Vec<
 /// expandable file/codec details for the detail page.
 fn media_info(item: &Item) -> (String, Vec<InfoRow>) {
     let mut rows: Vec<InfoRow> = Vec::new();
-    let Some(src) = item.media_sources.first() else { return (String::new(), rows) };
+    let Some(src) = chosen_source(item) else { return (String::new(), rows) };
     let head = |t: &str| InfoRow { head: true, label: t.into(), value: "".into() };
     let row = |l: &str, v: String| InfoRow { head: false, label: l.into(), value: v.into() };
 
@@ -3729,6 +3871,9 @@ fn media_info(item: &Item) -> (String, Vec<InfoRow>) {
         }
     }
     parts.push(if subs.is_empty() { "No subtitles".into() } else { format!("{} subtitle track{}", subs.len(), if subs.len() == 1 { "" } else { "s" }) });
+    if item.media_sources.len() > 1 {
+        parts.push(format!("{} versions", item.media_sources.len()));
+    }
     (parts.join("  ·  "), rows)
 }
 
@@ -3976,7 +4121,7 @@ static SUB_PREF: Mutex<String> = Mutex::new(String::new());
 /// Subtitles Foyer can switch on itself: external files and embedded text tracks (both are
 /// handed to the player from the server). Picture subtitles stay with the player's own menu.
 fn sub_streams(item: &Item) -> Vec<&MediaStream> {
-    item.media_sources.first().map(|s| s.media_streams.iter().filter(|m| m.kind == "Subtitle" && (m.is_external || m.is_text_subtitle_stream)).collect()).unwrap_or_default()
+    chosen_source(item).map(|s| s.media_streams.iter().filter(|m| m.kind == "Subtitle" && (m.is_external || m.is_text_subtitle_stream)).collect()).unwrap_or_default()
 }
 
 /// Dropdown position (0 = Off) to start with: the remembered language, else the file's own
@@ -3995,8 +4140,129 @@ fn default_sub(streams: &[&MediaStream], pref: &str) -> usize {
     streams.iter().position(|s| s.is_default || s.is_forced).map_or(0, |p| p + 1)
 }
 
+/// The detail page's audio and subtitle dropdowns for the version that will play.
+struct DetailTracks {
+    audio_labels: Vec<SharedString>,
+    audio_default: usize,
+    audio_idx: Vec<i32>,
+    sub_labels: Vec<SharedString>,
+    sub_default: usize,
+    sub_idx: Vec<(i32, String)>,
+}
+
+impl DetailTracks {
+    fn of(item: &Item) -> Self {
+        let streams = if item.is_playable() { audio_streams(item) } else { Vec::new() };
+        let audio_labels = streams
+            .iter()
+            .enumerate()
+            .map(|(n, a)| a.display_title.clone().or(a.title.clone()).or(a.language.clone()).unwrap_or_else(|| format!("Track {}", n + 1)).into())
+            .collect();
+        let audio_default = default_audio(&streams);
+        let audio_idx = streams.iter().map(|a| a.index).collect();
+        let streams = if item.is_playable() { sub_streams(item) } else { Vec::new() };
+        let mut sub_labels: Vec<SharedString> = vec!["Off".into()];
+        sub_labels.extend(streams.iter().enumerate().map(|(n, a)| SharedString::from(a.display_title.clone().or(a.title.clone()).or(a.language.clone()).unwrap_or_else(|| format!("Subtitle {}", n + 1)))));
+        let pref = SUB_PREF.lock().unwrap().clone();
+        let sub_default = default_sub(&streams, &pref);
+        let sub_idx = streams.iter().map(|a| (a.index, a.language.clone().unwrap_or_default().to_ascii_lowercase())).collect();
+        DetailTracks { audio_labels, audio_default, audio_idx, sub_labels, sub_default, sub_idx }
+    }
+
+    fn show(&self, ui: &AppWindow) {
+        ui.set_audio_options(ModelRc::new(VecModel::from(self.audio_labels.clone())));
+        ui.set_audio_index(self.audio_default as i32);
+        ui.set_sub_options(ModelRc::new(VecModel::from(self.sub_labels.clone())));
+        ui.set_sub_index(self.sub_default as i32);
+    }
+}
+
+/// Picture fit and version choices per series (or movie), mirrored from the config for the player thread.
+static PICTURES: Mutex<BTreeMap<String, Picture>> = Mutex::new(BTreeMap::new());
+static VERSIONS: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
+
+/// Where per-series choices are kept: the series for an episode, else the item itself.
+fn pref_key(item: &Item) -> String {
+    item.series_id.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| item.id.clone())
+}
+
+/// What tells each version of an item apart: its name (or file name) without the words every
+/// version shares, so "Show S01E01 - Black & White" becomes "Black & White".
+fn version_tags(item: &Item) -> Vec<String> {
+    let names: Vec<String> = item
+        .media_sources
+        .iter()
+        .map(|m| {
+            m.name.clone().filter(|n| !n.trim().is_empty()).or_else(|| {
+                let p = m.path.as_deref()?;
+                let file = p.rsplit(['/', '\\']).next()?;
+                Some(file.rsplit_once('.').map_or(file, |(stem, _)| stem).to_string())
+            })
+            .unwrap_or_default()
+        })
+        .collect();
+    if names.len() < 2 {
+        return names;
+    }
+    let sep = |c: char| c.is_whitespace() || "-_.()[]{}".contains(c);
+    let words: Vec<Vec<&str>> = names.iter().map(|n| n.split(sep).filter(|w| !w.is_empty()).collect()).collect();
+    let min = words.iter().map(Vec::len).min().unwrap_or(0);
+    let same = |at: &dyn Fn(&[&str]) -> usize| words.iter().all(|w| w[at(w)].eq_ignore_ascii_case(words[0][at(&words[0])]));
+    let pre = (0..min).take_while(|&i| same(&|_| i)).count();
+    let suf = (0..min - pre).take_while(|&i| same(&|w| w.len() - 1 - i)).count();
+    words
+        .iter()
+        .zip(&names)
+        .map(|(w, full)| {
+            let t = w[pre..w.len() - suf].join(" ");
+            if t.is_empty() { full.clone() } else { t }
+        })
+        .collect()
+}
+
+/// The version list for menus: the tag, then the picture height when the tag doesn't already say it.
+fn version_labels(item: &Item) -> Vec<String> {
+    version_tags(item)
+        .into_iter()
+        .zip(&item.media_sources)
+        .enumerate()
+        .map(|(i, (tag, src))| {
+            let tag = if tag.is_empty() { format!("Version {}", i + 1) } else { tag };
+            let h = src.media_streams.iter().find(|m| m.kind == "Video").and_then(|v| v.height);
+            match h {
+                Some(h) if !tag.contains(&h.to_string()) => format!("{tag} · {h}p"),
+                _ => tag,
+            }
+        })
+        .collect()
+}
+
+/// Which version plays: the one picked for this series (or movie) when this item has it, else the
+/// server's default (the first).
+fn chosen_index(item: &Item) -> usize {
+    let n = item.media_sources.len();
+    if n < 2 {
+        return 0;
+    }
+    let Some(saved) = VERSIONS.lock().unwrap().get(&pref_key(item)).cloned() else { return 0 };
+    let (pos, tag) = match saved.split_once(':') {
+        Some((p, t)) => (p.parse::<usize>().ok(), t.to_string()),
+        None => (None, saved),
+    };
+    version_tags(item).iter().position(|t| t.eq_ignore_ascii_case(&tag)).or(pos.filter(|p| *p < n)).unwrap_or(0)
+}
+
+fn chosen_source(item: &Item) -> Option<&emby_api::MediaSource> {
+    item.media_sources.get(chosen_index(item))
+}
+
+/// The value kept in `Config::versions` for picking version `idx` of `item` (None = the default).
+fn version_pref(item: &Item, idx: usize) -> Option<String> {
+    (idx > 0).then(|| format!("{idx}:{}", version_tags(item).get(idx).cloned().unwrap_or_default()))
+}
+
 fn audio_streams(item: &Item) -> Vec<&MediaStream> {
-    item.media_sources.first().map(|s| s.media_streams.iter().filter(|m| m.kind == "Audio").collect()).unwrap_or_default()
+    chosen_source(item).map(|s| s.media_streams.iter().filter(|m| m.kind == "Audio").collect()).unwrap_or_default()
 }
 
 fn is_english(s: &MediaStream) -> bool {
@@ -4056,7 +4322,7 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
                     Err(e) => return PlayResult::Failed(format!("Couldn't load the item: {e}")),
                 },
             };
-            let source = item.media_sources.first().map(|s| s.id.clone()).unwrap_or_else(|| item.id.clone());
+            let source = chosen_source(&item).map(|s| s.id.clone()).unwrap_or_else(|| item.id.clone());
             // Auto = direct play unless a speed test shows the file won't fit through the link.
             let src_bps = item.media_sources.iter().find(|m| m.id == source).or(item.media_sources.first()).and_then(|m| m.bitrate);
             let measured = if *quality == Quality::Auto && src_bps.is_some() && local_path.is_none() { env.bandwidth(rt, client) } else { None };
@@ -4153,6 +4419,11 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
         if let Some(item) = &item {
             now.item = item.id.clone();
             now.source = source_id.clone();
+            now.key = pref_key(item);
+            now.picture = PICTURES.lock().unwrap().get(&now.key).copied().unwrap_or_default();
+            now.versions = version_labels(item);
+            now.version = item.media_sources.iter().position(|m| m.id == source_id).unwrap_or(0);
+            now.version_prefs = (0..item.media_sources.len()).map(|i| version_pref(item, i)).collect();
             let src = item.media_sources.iter().find(|m| m.id == source_id).or(item.media_sources.first());
             if let Some(src) = src {
                 // Embedded text subtitles are fetched from the server too, so mpv never demuxes them out of the stream.
@@ -4176,6 +4447,17 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
             }
         }
     }
+    let picture = env.now.lock().unwrap().picture;
+    {
+        let (weak, now) = (env.ui.clone(), env.now.clone());
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                let now = now.lock().unwrap();
+                show_picture(&ui, now.picture);
+                refresh_version_rows(&ui, &now);
+            }
+        });
+    }
     let (rtx, rh) = spawn_reporter(rt, client.clone(), item_id.clone(), source_id, session, method);
 
     // Show the title in the control strip.
@@ -4197,7 +4479,7 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
     let mut last_report = Instant::now();
     let outcome = player::play(
         &url,
-        &player::Options { title, start_secs: start, external_subs: ext_subs, decoupled, audio_pos, hw_decode: env.hw_decode, hw_mode: env.hw_mode as u8, audio_level: env.audio_level, keep_open: !env.autoplay && next_ep.is_some(), debug_log: DEBUG.load(Ordering::Relaxed).then(|| logs_dir().join("mpv.log").to_string_lossy().into_owned()) },
+        &player::Options { title, start_secs: start, external_subs: ext_subs, decoupled, audio_pos, hw_decode: env.hw_decode, hw_mode: env.hw_mode as u8, audio_level: env.audio_level, keep_open: !env.autoplay && next_ep.is_some(), picture: (picture.mode, picture.zoom), debug_log: DEBUG.load(Ordering::Relaxed).then(|| logs_dir().join("mpv.log").to_string_lossy().into_owned()) },
         &env.controls,
         &env.surface,
         &mut |t| {
@@ -4606,6 +4888,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
     }
     let cfg = load_config();
     *SUB_PREF.lock().unwrap() = cfg.sub_pref.clone();
+    *PICTURES.lock().unwrap() = cfg.pictures.clone();
+    *VERSIONS.lock().unwrap() = cfg.versions.clone();
     let ctx = Ctx::new(ui.as_weak(), rt.handle().clone(), surface, cfg, false);
     #[cfg(target_os = "android")]
     {
@@ -4759,6 +5043,12 @@ pub fn run() -> Result<(), slint::PlatformError> {
     ui.on_select_season(move |i| c.select_season(i));
     let c = ctx.clone();
     ui.on_select_audio(move |i| c.select_audio(i));
+    let c = ctx.clone();
+    ui.on_select_version(move |i| c.select_version(i));
+    let c = ctx.clone();
+    ui.on_pick_picture(move |i| c.change_picture(Some(i.clamp(0, 255) as u8), None));
+    let c = ctx.clone();
+    ui.on_picture_zoom_by(move |d| c.change_picture(None, Some(d)));
     let c = ctx.clone();
     ui.on_select_detail_sub(move |i| c.select_detail_sub(i));
     let c = ctx.clone();
@@ -5866,5 +6156,44 @@ mod home_tests {
         assert!(model.row_data(1).unwrap().cards == kept);
         let ids: Vec<String> = kept.iter().map(|c| c.id.to_string()).collect();
         assert_eq!(ids, ["c", "a"]);
+    }
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+
+    fn ep(id: &str, series: &str, names: &[&str]) -> Item {
+        Item {
+            id: id.into(),
+            series_id: Some(series.into()),
+            media_sources: names.iter().enumerate().map(|(i, n)| emby_api::MediaSource { id: format!("{id}-{i}"), name: Some((*n).into()), ..Default::default() }).collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn versions_are_told_apart_by_the_words_that_differ() {
+        let a = ep("e1", "s", &["Show S01E01 - Colour", "Show S01E01 - Black & White"]);
+        assert_eq!(version_tags(&a), vec!["Colour", "Black & White"]);
+        let b = ep("e2", "s", &["Film (2D)", "Film (3D)"]);
+        assert_eq!(version_tags(&b), vec!["2D", "3D"]);
+        let c = ep("e3", "s", &["Film", "Film - Extended"]);
+        assert_eq!(version_tags(&c), vec!["Film", "Extended"]);
+    }
+
+    #[test]
+    fn a_picked_version_carries_over_the_series() {
+        // Later episodes list the versions in another order: the name wins over the position.
+        let first = ep("e1", "series-x", &["Show S01E01 - Colour", "Show S01E01 - Black & White"]);
+        let next = ep("e2", "series-x", &["Show S01E02 - Black & White", "Show S01E02 - Colour"]);
+        let other = ep("e9", "series-y", &["Other - Colour", "Other - Black & White"]);
+        VERSIONS.lock().unwrap().insert("series-x".into(), version_pref(&first, 1).unwrap());
+        assert_eq!(chosen_index(&first), 1);
+        assert_eq!(chosen_index(&next), 0);
+        assert_eq!(chosen_source(&next).unwrap().id, "e2-0");
+        assert_eq!(chosen_index(&other), 0);
+        assert_eq!(version_pref(&first, 0), None);
+        VERSIONS.lock().unwrap().remove("series-x");
     }
 }
