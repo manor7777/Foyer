@@ -41,15 +41,9 @@ pub fn open_folder(dir: &Path) {
 }
 
 /// The package manager for the release file this system takes (see `update::asset`): apt on Debian and Ubuntu,
-/// dnf on Fedora, zypper on openSUSE.
+/// dnf on Fedora. Anything else updates through the browser.
 fn package_tool() -> &'static str {
-    if Path::new("/etc/debian_version").exists() {
-        "/usr/bin/apt-get"
-    } else if Path::new("/usr/bin/dnf").exists() {
-        "/usr/bin/dnf"
-    } else {
-        "/usr/bin/zypper"
-    }
+    if Path::new("/etc/debian_version").exists() { "/usr/bin/apt-get" } else { "/usr/bin/dnf" }
 }
 
 /// The package manager's arguments for installing one local file.
@@ -57,9 +51,6 @@ fn install_args(tool: &str) -> Vec<&'static str> {
     if tool.ends_with("apt-get") {
         // Wait for another install (automatic updates, say) instead of failing on the lock straight away.
         vec!["-o", "DPkg::Lock::Timeout=180", "install", "-y"]
-    } else if tool.ends_with("zypper") {
-        // Foyer's package carries no RPM signature: the download was already checked against the signed checksum.
-        vec!["--non-interactive", "install", "--allow-unsigned-rpm"]
     } else {
         vec!["install", "-y"]
     }
@@ -104,7 +95,6 @@ mod tests {
     #[test]
     fn install_arguments_per_tool() {
         assert!(install_args("/usr/bin/apt-get").contains(&"DPkg::Lock::Timeout=180"));
-        assert!(install_args("/usr/bin/zypper").contains(&"--allow-unsigned-rpm"));
         assert_eq!(install_args("/usr/bin/dnf"), vec!["install", "-y"]);
     }
 }

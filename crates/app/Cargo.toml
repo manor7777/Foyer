@@ -95,8 +95,7 @@ assets = [
 [package.metadata.generate-rpm.recommends]
 polkit = "*"
 
-# Libraries by name rather than by package, so the same .rpm installs on Fedora (dnf) and openSUSE (zypper),
-# whose packages are named differently but provide the same libraries.
+# Libraries by name rather than by Fedora's package names, so a renamed package doesn't break the install.
 [package.metadata.generate-rpm.requires]
 "libmpv.so.2()(64bit)" = "*"
 "libfontconfig.so.1()(64bit)" = "*"
