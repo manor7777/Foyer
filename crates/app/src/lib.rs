@@ -195,7 +195,17 @@ struct NowPlaying {
     versions: Vec<String>,
     version: usize,
     version_prefs: Vec<Option<String>>,
+    /// Emby stream indexes of the audio tracks in file order (mpv's track 1, 2...); empty when transcoding,
+    /// where the server sends just the one chosen track. For switching tracks from another device.
+    audio_order: Vec<i32>,
+    /// Emby stream indexes of the subtitles handed to mpv as separate files, in the order they were added.
+    sub_order: Vec<i32>,
+    /// mpv's subtitle track ids, as last reported.
+    sub_ids: Vec<i64>,
 }
+
+/// Items another device asked to play after the current one ("play next" / "play last" from the server's remote).
+static REMOTE_QUEUE: Mutex<std::collections::VecDeque<String>> = Mutex::new(std::collections::VecDeque::new());
 
 const PICTURE_MODES: [&str; 7] = [
     "Original shape",
@@ -357,18 +367,77 @@ fn images_dir() -> PathBuf {
 /// picture is a new URL. Old and excess files are pruned at start.
 async fn cached_image(client: &Client, url: &str) -> Result<Vec<u8>, emby_api::Error> {
     let path = image_cache_path(url);
-    if let Ok(b) = std::fs::read(&path) {
+    // Disk work off the async workers, so a slow card (an SD card on a TV stick) doesn't hold up the network.
+    let p = path.clone();
+    let hit = tokio::task::spawn_blocking(move || {
+        let b = std::fs::read(&p).ok()?;
         // Used now: the cache is pruned oldest-first by this time, so pictures seen often stay.
-        if let Ok(f) = std::fs::File::options().append(true).open(&path) {
+        if let Ok(f) = std::fs::File::options().append(true).open(&p) {
             let _ = f.set_modified(std::time::SystemTime::now());
         }
+        Some(b)
+    })
+    .await
+    .ok()
+    .flatten();
+    if let Some(b) = hit {
         return Ok(b);
     }
     let bytes = client.fetch_bytes(url).await?;
-    let _ = std::fs::create_dir_all(images_dir());
+    let b = bytes.clone();
     // Atomic: a picture cut short by a crash or a closed app would otherwise be served from the cache for a month.
-    let _ = foyer_core::write_atomic(&path, &bytes);
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = std::fs::create_dir_all(images_dir());
+        let _ = foyer_core::write_atomic(&path, &b);
+    })
+    .await;
     Ok(bytes)
+}
+
+/// Decoded pictures kept in memory, so going back to a page shows its posters at once instead of reading and
+/// decoding every file again. Least recently used ones go first once over the budget.
+struct DecodedCache {
+    map: std::collections::HashMap<String, (SharedPixelBuffer<Rgba8Pixel>, u64)>,
+    bytes: usize,
+    tick: u64,
+}
+
+static DECODED: Mutex<Option<DecodedCache>> = Mutex::new(None);
+
+/// Phones and TV sticks have far less memory than a desktop.
+fn decoded_budget() -> usize {
+    if cfg!(target_os = "android") { 48 << 20 } else { 160 << 20 }
+}
+
+fn decoded_get(url: &str) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
+    let mut g = DECODED.lock().unwrap();
+    let c = g.as_mut()?;
+    c.tick += 1;
+    let tick = c.tick;
+    let e = c.map.get_mut(url)?;
+    e.1 = tick;
+    Some(e.0.clone())
+}
+
+fn decoded_put(url: &str, buf: &SharedPixelBuffer<Rgba8Pixel>) {
+    let size = buf.as_bytes().len();
+    let budget = decoded_budget();
+    if size > budget / 8 {
+        return; // a huge backdrop would push out dozens of posters
+    }
+    let mut g = DECODED.lock().unwrap();
+    let c = g.get_or_insert_with(|| DecodedCache { map: Default::default(), bytes: 0, tick: 0 });
+    c.tick += 1;
+    if let Some(old) = c.map.insert(url.to_string(), (buf.clone(), c.tick)) {
+        c.bytes -= old.0.as_bytes().len();
+    }
+    c.bytes += size;
+    while c.bytes > budget {
+        let Some(oldest) = c.map.iter().min_by_key(|(_, v)| v.1).map(|(k, _)| k.clone()) else { break };
+        if let Some(v) = c.map.remove(&oldest) {
+            c.bytes -= v.0.as_bytes().len();
+        }
+    }
 }
 
 fn image_cache_path(url: &str) -> PathBuf {
@@ -423,6 +492,22 @@ mod cache_tests {
         prune_dir(&dir, Duration::from_secs(50), 1000);
         assert!(dir.join("new").exists() && !dir.join("mid").exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn decoded_pictures_stay_within_the_budget() {
+        let side = 400u32; // 640 KB each
+        let buf = SharedPixelBuffer::<Rgba8Pixel>::new(side, side);
+        let n = decoded_budget() / buf.as_bytes().len() + 10;
+        for i in 0..n {
+            decoded_put(&format!("u{i}"), &buf);
+            // keep the first one in use, so it is never the least recently used
+            assert!(decoded_get("u0").is_some());
+        }
+        let bytes = DECODED.lock().unwrap().as_ref().unwrap().bytes;
+        assert!(bytes <= decoded_budget());
+        assert!(decoded_get("u1").is_none(), "an old, unused picture went first");
+        assert!(decoded_get(&format!("u{}", n - 1)).is_some());
     }
 }
 
@@ -739,6 +824,8 @@ struct State {
     fav_letter: String,
     /// The season last picked on each series' page (series id -> season id), so going back lands on it.
     picked_season: std::collections::HashMap<String, String>,
+    /// The genre page being shown (name, item types) and how far into it "Load more" has got.
+    genre_more: Option<(String, String, usize)>,
 }
 
 /// What the library page is currently showing.
@@ -820,6 +907,7 @@ impl Ctx {
                 fav_query: String::new(),
                 fav_letter: String::new(),
                 picked_season: Default::default(),
+                genre_more: None,
             })),
             gen: Arc::new(AtomicU64::new(0)),
             detect_gen: Arc::new(AtomicU64::new(0)),
@@ -857,23 +945,45 @@ impl Ctx {
     }
 
     fn spawn_images(&self, client: &Client, my: u64, jobs: Vec<(Slot, String)>) {
+        // Pictures already decoded this session go straight on screen, in one hop to the UI thread.
+        let mut hits = Vec::new();
+        let mut misses = Vec::new();
         for (slot, url) in jobs {
+            match decoded_get(&url) {
+                Some(buf) => hits.push((slot, buf)),
+                None => misses.push((slot, url)),
+            }
+        }
+        if !hits.is_empty() {
+            self.post(my, move |ui| {
+                for (slot, buf) in hits {
+                    apply_image(ui, slot, Image::from_rgba8(buf));
+                }
+            });
+        }
+        for (slot, url) in misses {
             let (ctx, client) = (self.clone(), client.clone());
             self.rt.spawn(async move {
-                let Ok(_permit) = ctx.sem.clone().acquire_owned().await else { return };
-                if ctx.gen.load(Ordering::SeqCst) != my {
-                    return;
-                }
-                // A flaky mobile connection often drops one picture: try again a couple of times.
-                let mut got = cached_image(&client, &url).await;
-                for wait_ms in [600u64, 1800] {
-                    if got.is_ok() || ctx.gen.load(Ordering::SeqCst) != my {
-                        break;
+                // A flaky mobile connection often drops one picture: try again a couple of times. The download slot
+                // is only held while fetching, not while waiting to retry, so one bad picture doesn't hold up others.
+                let mut got = None;
+                for wait_ms in [0u64, 600, 1800] {
+                    if wait_ms > 0 {
+                        tokio::time::sleep(Duration::from_millis(wait_ms)).await;
                     }
-                    tokio::time::sleep(Duration::from_millis(wait_ms)).await;
-                    got = cached_image(&client, &url).await;
+                    let Ok(_permit) = ctx.sem.clone().acquire_owned().await else { return };
+                    if ctx.gen.load(Ordering::SeqCst) != my {
+                        return;
+                    }
+                    match cached_image(&client, &url).await {
+                        Ok(b) => {
+                            got = Some(b);
+                            break;
+                        }
+                        Err(_) => continue,
+                    }
                 }
-                let Ok(bytes) = got else {
+                let Some(bytes) = got else {
                     // stop the shimmer; the card falls back to its title
                     ctx.post(my, move |ui| apply_image(ui, slot, Image::default()));
                     return;
@@ -887,7 +997,10 @@ impl Ctx {
                 .ok()
                 .flatten();
                 match decoded {
-                    Some(buf) => ctx.post(my, move |ui| apply_image(ui, slot, Image::from_rgba8(buf))),
+                    Some(buf) => {
+                        decoded_put(&url, &buf);
+                        ctx.post(my, move |ui| apply_image(ui, slot, Image::from_rgba8(buf)));
+                    }
                     None => {
                         // Not a picture (an error page, or a damaged file): forget it so the next look fetches it
                         // again, and stop the shimmer so the card falls back to its title.
@@ -1319,8 +1432,13 @@ impl Ctx {
             }
             let _ = slint::invoke_from_event_loop(move || {
                 let Some(ui) = ctx.ui.upgrade() else { return };
-                let home = matches!(ctx.st.lock().unwrap().nav.last(), Some(Page::Home));
-                if home && ui.get_page().as_str() == "home" && !ui.get_busy() {
+                // Not while something plays: our own progress reports would refresh Home every few seconds (it is
+                // reloaded anyway when the player closes).
+                let (home, playing) = {
+                    let s = ctx.st.lock().unwrap();
+                    (matches!(s.nav.last(), Some(Page::Home)), s.playing)
+                };
+                if home && !playing && ui.get_page().as_str() == "home" && !ui.get_busy() {
                     ctx.load_home(true);
                 }
             });
@@ -1390,7 +1508,40 @@ impl Ctx {
             let mut resume = resume.unwrap_or_default();
             resume.retain(|i| !hide::hidden(&cfg, i, true));
             let order = home_order(&ctx.st.lock().unwrap().cfg);
-            let mut next = Some(next.unwrap_or_default().into_iter().filter(|i| !hide::hidden(&cfg, i, true)).collect::<Vec<_>>());
+            let next = next.unwrap_or_default().into_iter().filter(|i| !hide::hidden(&cfg, i, true)).collect::<Vec<_>>();
+            // Every row's request starts now, together; the rows are still added in the chosen order as each one lands.
+            let wanted = |k: &str| order.iter().any(|o| o == k) && shown(k);
+            let next_task = wanted("nextup").then(|| {
+                let (c, u, r) = (client.clone(), uid.clone(), resume.clone());
+                tokio::spawn(async move { next_up_items(&c, &u, &r, next).await })
+            });
+            let requests_task = (wanted("requests") && {
+                let s = ctx.st.lock().unwrap();
+                s.cfg.seerr_enabled && s.sr.client.is_some()
+            })
+            .then(|| {
+                let c = ctx.clone();
+                tokio::spawn(async move { c.sr_home_cards().await })
+            });
+            let mut latest_tasks: Vec<_> = if wanted("latest") {
+                views
+                    .iter()
+                    .take(6)
+                    .filter(|v| matches!(v.collection_type.as_deref(), Some("movies" | "tvshows" | "homevideos" | "boxsets" | "music")))
+                    .map(|v| {
+                        let (c, u, id) = (client.clone(), uid.clone(), v.id.clone());
+                        (v.name.clone(), tokio::spawn(async move { c.latest(&u, &id).await }))
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let mut released_task = wanted("released").then(|| {
+                let (c, u) = (client.clone(), uid.clone());
+                let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+                tokio::spawn(async move { c.recently_released(&u, &today).await })
+            });
+            let (mut next_task, mut requests_task) = (next_task, requests_task);
             for key in order {
                 if !shown(&key) {
                     continue;
@@ -1399,34 +1550,30 @@ impl Ctx {
                     "media" => add_cards("My Media", true, to_cards(&views, true), &ctx),
                     "continue" => add_cards("Continue Watching", true, to_cards(&resume, true), &ctx),
                     "nextup" => {
-                        let n = next_up_items(&client, &uid, &resume, next.take().unwrap_or_default()).await;
-                        add_cards("Next Up", true, to_cards(&n, true), &ctx);
+                        if let Some(t) = next_task.take() {
+                            let n = t.await.unwrap_or_default();
+                            add_cards("Next Up", true, to_cards(&n, true), &ctx);
+                        }
                     }
                     "requests" => {
-                        let ready = {
-                            let s = ctx.st.lock().unwrap();
-                            s.cfg.seerr_enabled && s.sr.client.is_some()
-                        };
-                        if ready {
-                            let cards = ctx.sr_home_cards().await;
-                            add_cards("My requests", false, cards, &ctx);
+                        if let Some(t) = requests_task.take() {
+                            add_cards("My requests", false, t.await.unwrap_or_default(), &ctx);
                         }
                     }
                     "latest" => {
-                        for v in views.iter().take(6) {
-                            if matches!(v.collection_type.as_deref(), Some("movies" | "tvshows" | "homevideos" | "boxsets" | "music")) {
-                                match ctx.session_client().latest(&uid, &v.id).await {
-                                    Ok(latest) => add_cards(&format!("Recently added to {}", v.name), false, to_cards(&latest, false), &ctx),
-                                    Err(_) => failed = true,
-                                }
+                        for (name, t) in std::mem::take(&mut latest_tasks) {
+                            match t.await {
+                                Ok(Ok(latest)) => add_cards(&format!("Recently added to {name}"), false, to_cards(&latest, false), &ctx),
+                                _ => failed = true,
                             }
                         }
                     }
                     "released" => {
-                        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-                        match client.recently_released(&uid, &today).await {
-                            Ok(list) => add_cards("Recently released", false, to_cards(&list, false), &ctx),
-                            Err(_) => failed = true,
+                        if let Some(t) = released_task.take() {
+                            match t.await {
+                                Ok(Ok(list)) => add_cards("Recently released", false, to_cards(&list, false), &ctx),
+                                _ => failed = true,
+                            }
                         }
                     }
                     _ => {}
@@ -1435,24 +1582,29 @@ impl Ctx {
             if !quiet {
                 ctx.post(my, |ui| ui.set_busy(false));
             } else if !failed {
-                let jobs = fresh
-                    .iter()
-                    .enumerate()
-                    .flat_map(|(r, (_, _, cards))| cards.iter().enumerate().filter_map(move |(c, card)| card.image.clone().map(|u| (Slot::Home(r, c), u))))
-                    .collect();
+                let urls: Vec<Vec<Option<String>>> = fresh.iter().map(|(_, _, cards)| cards.iter().map(|c| c.image.clone()).collect()).collect();
+                let ctx2 = ctx.clone();
                 ctx.post(my, move |ui| {
                     let rows = fresh.into_iter().map(|(title, wide, cards)| Row { title: title.into(), wide, cards: cards_model(&cards) }).collect();
-                    if let Some(m) = ui.get_rows().as_any().downcast_ref::<VecModel<Row>>() {
-                        merge_rows(m, rows);
+                    let model = ui.get_rows();
+                    let Some(m) = model.as_any().downcast_ref::<VecModel<Row>>() else { return };
+                    merge_rows(m, rows);
+                    // Only cards still without a picture: the ones already on screen kept theirs in the merge.
+                    let mut jobs = Vec::new();
+                    for (r, row_urls) in urls.into_iter().enumerate() {
+                        let Some(row) = m.row_data(r) else { continue };
+                        for (c, url) in row_urls.into_iter().enumerate() {
+                            if let (Some(u), Some(card)) = (url, row.cards.row_data(c)) {
+                                if card.loading {
+                                    jobs.push((Slot::Home(r, c), u));
+                                }
+                            }
+                        }
                     }
+                    ctx2.spawn_images(&client, my, jobs);
                 });
-                ctx.spawn_images(&client, my, jobs);
             }
         });
-    }
-
-    fn session_client(&self) -> Client {
-        self.st.lock().unwrap().client.clone().expect("signed in")
     }
 
     fn show_person(&self, id: String) {
@@ -1474,19 +1626,79 @@ impl Ctx {
     }
 
     fn show_genre(&self, name: String, kind: String) {
-        let Some((client, uid)) = self.session() else { return };
-        let my = self.begin();
+        {
+            let mut st = self.st.lock().unwrap();
+            st.genre_more = Some((name.clone(), kind, 0));
+            st.lib.parent.clear(); // "Load more" now means more of this genre
+        }
         if let Some(ui) = self.ui.upgrade() {
             ui.set_cards(ModelRc::new(VecModel::<Card>::default()));
-            ui.set_grid_title(name.clone().into());
+            ui.set_grid_title(name.into());
             ui.set_page("grid".into());
         }
+        self.load_genre(false);
+    }
+
+    /// The first (or next) page of the genre on screen. A big library's genre is far too long for one request.
+    fn load_genre(&self, append: bool) {
+        const PAGE: usize = 120;
+        let Some((client, uid)) = self.session() else { return };
+        let Some((name, kind, offset)) = self.st.lock().unwrap().genre_more.clone() else { return };
+        let offset = if append { offset } else { 0 };
+        let my = if append { self.gen.load(Ordering::SeqCst) } else { self.begin() };
         let ctx = self.clone();
         self.rt.spawn(async move {
-            match client.by_genre(&uid, &name, &kind).await {
-                Ok(items) => ctx.show_grid(my, &client, name, items, "grid"),
+            match client.genre_page(&uid, &name, &kind, offset, PAGE).await {
+                Ok((items, total)) => {
+                    let loaded = offset + items.len();
+                    {
+                        let mut st = ctx.st.lock().unwrap();
+                        match st.genre_more.as_mut() {
+                            Some(g) if g.0 == name && g.1 == kind => g.2 = loaded,
+                            _ => return,
+                        }
+                    }
+                    if append {
+                        ctx.append_grid(my, &client, items, loaded < total);
+                    } else {
+                        ctx.show_grid(my, &client, name, items, "grid");
+                        ctx.post(my, move |ui| ui.set_lib_can_more(loaded < total));
+                    }
+                }
                 Err(e) => ctx.fail(my, e),
             }
+        });
+    }
+
+    /// "Load more" on a grid page: the library's next page, or the genre's.
+    fn grid_more(&self) {
+        if self.st.lock().unwrap().genre_more.is_some() {
+            self.load_genre(true);
+        } else {
+            self.load_library(true);
+        }
+    }
+
+    /// Adds cards to the end of the grid on screen. Picture slots are counted from what the grid really holds,
+    /// as hidden items never become cards.
+    fn append_grid(&self, my: u64, client: &Client, items: Vec<Item>, can_more: bool) {
+        let items = self.visible(items);
+        let cards: Vec<CardData> = items.iter().map(|i| card_for(client, i, false)).collect();
+        let (ctx, client) = (self.clone(), client.clone());
+        self.post(my, move |ui| {
+            ui.set_busy(false);
+            ui.set_lib_can_more(can_more);
+            let model = ui.get_cards();
+            let Some(m) = model.as_any().downcast_ref::<VecModel<Card>>() else { return };
+            let base = m.row_count();
+            let mut jobs = Vec::new();
+            for (i, c) in cards.iter().enumerate() {
+                m.push(to_card(c));
+                if let Some(u) = c.image.clone() {
+                    jobs.push((Slot::Grid(base + i), u));
+                }
+            }
+            ctx.spawn_images(&client, my, jobs);
         });
     }
 
@@ -1706,6 +1918,7 @@ impl Ctx {
             let mut st = self.st.lock().unwrap();
             let sort = st.cfg.library_sort.min(SORTS.len() - 1);
             st.lib = LibView { parent: id, title: title.clone(), sort, ..Default::default() };
+            st.genre_more = None;
             sort
         };
         if let Some(ui) = self.ui.upgrade() {
@@ -1776,23 +1989,21 @@ impl Ctx {
 
     #[allow(clippy::too_many_arguments)]
     fn show_library_page(&self, my: u64, client: &Client, title: String, items: Vec<Item>, total: usize, genres: Vec<String>, append: bool, offset: usize) {
+        // `offset` counts the server's items; the grid can hold fewer (hidden ones never become cards).
+        let can_more = offset + items.len() < total;
+        if append {
+            return self.append_grid(my, client, items, can_more);
+        }
         let items = self.visible(items);
         let cards: Vec<CardData> = items.iter().map(|i| card_for(client, i, false)).collect();
-        let jobs = cards.iter().enumerate().filter_map(|(i, c)| c.image.clone().map(|u| (Slot::Grid(offset + i), u))).collect();
-        let loaded = offset + cards.len();
+        let jobs = cards.iter().enumerate().filter_map(|(i, c)| c.image.clone().map(|u| (Slot::Grid(i), u))).collect();
         self.post(my, move |ui| {
             ui.set_busy(false);
             ui.set_lib_controls(true);
             ui.set_lib_total(total as i32);
-            ui.set_lib_can_more(loaded < total);
-            if !append {
-                ui.set_grid_title(title.into());
-                ui.set_cards(cards_model(&cards));
-            } else if let Some(m) = ui.get_cards().as_any().downcast_ref::<VecModel<Card>>() {
-                for c in &cards {
-                    m.push(to_card(c));
-                }
-            }
+            ui.set_lib_can_more(can_more);
+            ui.set_grid_title(title.into());
+            ui.set_cards(cards_model(&cards));
             if !genres.is_empty() {
                 let mut g = vec![SharedString::from("All genres")];
                 g.extend(genres.into_iter().map(SharedString::from));
@@ -3006,7 +3217,7 @@ impl Ctx {
     }
 
     fn handle_remote(&self, ev: emby_api::remote::RemoteEvent) {
-        use emby_api::remote::RemoteEvent as E;
+        use emby_api::remote::{PlayMode, RemoteEvent as E};
         use player::Control as K;
         // Casting to a Cast device: the dashboard's buttons control the device, not a local player.
         if self.cast_remote(&ev) {
@@ -3051,10 +3262,69 @@ impl Ctx {
                     }
                 });
             }
-            E::Play { item_id, start_ticks } => {
-                let ctx = self.clone();
-                let _ = slint::invoke_from_event_loop(move || ctx.play(item_id, start_ticks > 0, false));
+            E::Play { item_ids, start_ticks, mode } => {
+                let playing = self.st.lock().unwrap().playing;
+                let mut ids = std::collections::VecDeque::from(item_ids);
+                {
+                    let mut q = REMOTE_QUEUE.lock().unwrap();
+                    match mode {
+                        PlayMode::Next if playing => {
+                            while let Some(id) = ids.pop_back() {
+                                q.push_front(id);
+                            }
+                            return;
+                        }
+                        PlayMode::Last if playing => {
+                            q.extend(ids);
+                            return;
+                        }
+                        _ => {}
+                    }
+                    let Some(first) = ids.pop_front() else { return };
+                    // Wait for the current player (if any) to hand over before queueing the rest.
+                    let ctx = self.clone();
+                    drop(q);
+                    let _ = slint::invoke_from_event_loop(move || {
+                        ctx.play(first, start_ticks > 0, false);
+                        let mut q = REMOTE_QUEUE.lock().unwrap();
+                        q.clear();
+                        q.extend(ids);
+                    });
+                }
             }
+            E::SetAudioStream(index) => {
+                let pos = self.now.lock().unwrap().audio_order.iter().position(|i| *i == index);
+                if let Some(p) = pos {
+                    send(K::SelectAudio(p as i64 + 1));
+                }
+            }
+            E::SetSubtitleStream(index) => {
+                if index < 0 {
+                    return send(K::SelectSub(-1));
+                }
+                // Subtitles given to mpv as files come last in its list, in the order they were added.
+                let id = {
+                    let now = self.now.lock().unwrap();
+                    let n = now.sub_order.len();
+                    now.sub_order.iter().position(|i| *i == index).and_then(|p| now.sub_ids.len().checked_sub(n).map(|first| first + p)).and_then(|k| now.sub_ids.get(k).copied())
+                };
+                if let Some(id) = id {
+                    send(K::SelectSub(id));
+                }
+            }
+            E::GoHome | E::DisplayContent { .. } => {
+                // Only while browsing: a film playing on this screen isn't interrupted by someone else's tap.
+                if self.st.lock().unwrap().playing {
+                    return;
+                }
+                let page = match ev {
+                    E::DisplayContent { item_id } => Page::Detail { id: item_id },
+                    _ => Page::Home,
+                };
+                let ctx = self.clone();
+                let _ = slint::invoke_from_event_loop(move || ctx.navigate(page, true));
+            }
+            E::LibraryChanged | E::UserDataChanged => self.refresh_home_soon(),
         }
     }
 
@@ -3705,6 +3975,7 @@ impl Ctx {
                 }
             }
             let last_id = source.id().to_string();
+            REMOTE_QUEUE.lock().unwrap().clear();
             let ctx2 = ctx.clone();
             applog("play: play thread finished, handing back to the UI");
             VIDEO_FPS.store(0, Ordering::Relaxed);
@@ -4361,6 +4632,8 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
     // Resolve what to play.
     let session = uuid::Uuid::new_v4().simple().to_string();
     let mut audio_pos: Option<i64> = None;
+    // The series' episode list (for "previous" / "play next") is fetched while the rest is worked out, not after.
+    let mut episodes_task: Option<tokio::task::JoinHandle<Option<Vec<Item>>>> = None;
     let (item_id, source_id, url, title, start, live_stream, item, method) = match src {
         Source::Item { id, resume, quality, from } => {
             // A downloaded copy plays from disk (no server needed).
@@ -4376,6 +4649,15 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
                     Err(e) => return PlayResult::Failed(format!("Couldn't load the item: {e}")),
                 },
             };
+            if let (true, false, Some(series)) = (item.kind == "Episode", OFFLINE.load(Ordering::SeqCst), item.series_id.clone()) {
+                let (c, u) = (client.clone(), uid.to_string());
+                episodes_task = Some(rt.spawn(async move { c.series_episodes(&u, &series).await.ok() }));
+            }
+            // Started now, used below: the saved position comes back while the speed test runs.
+            let saved_task = (*resume && from.is_none() && !OFFLINE.load(Ordering::SeqCst) && local_path.is_none()).then(|| {
+                let (c, u, i) = (client.clone(), uid.to_string(), item.clone());
+                rt.spawn(async move { c.saved_position(&u, &i).await })
+            });
             let source = chosen_source(&item).map(|s| s.id.clone()).unwrap_or_else(|| item.id.clone());
             // Auto = direct play unless a speed test shows the file won't fit through the link.
             let src_bps = item.media_sources.iter().find(|m| m.id == source).or(item.media_sources.first()).and_then(|m| m.bitrate);
@@ -4400,11 +4682,15 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
             if preset.is_some() {
                 audio_pos = None;
             }
+            let audio_order: Vec<i32> = if preset.is_some() { Vec::new() } else { streams.iter().map(|s| s.index).collect() };
             env.push_quality(*quality, &resolved);
             let start = match from {
                 Some(p) => *p,
                 None if *resume && OFFLINE.load(Ordering::SeqCst) => item.resume_ticks() as f64 / TICKS_PER_SEC as f64,
-                None if *resume => rt.block_on(client.saved_position(uid, &item)) as f64 / TICKS_PER_SEC as f64,
+                None if *resume => match saved_task {
+                    Some(t) => rt.block_on(t).unwrap_or(0) as f64 / TICKS_PER_SEC as f64,
+                    None => rt.block_on(client.saved_position(uid, &item)) as f64 / TICKS_PER_SEC as f64,
+                },
                 None => 0.0,
             };
             applog(&format!(
@@ -4419,6 +4705,7 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
                 "Episode" => format!("{} {} {}", item.series_name.clone().unwrap_or_default(), episode_tag(&item), item.name),
                 _ => item.name.clone(),
             };
+            env.now.lock().unwrap().audio_order = audio_order;
             (item.id.clone(), source, url, title, start, None, Some(item), method)
         }
         Source::Live { channel_id } => match rt.block_on(client.open_live(uid, channel_id)) {
@@ -4432,9 +4719,8 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
         .as_ref()
         .filter(|i| i.kind == "Episode" && !OFFLINE.load(Ordering::SeqCst))
         .and_then(|item| {
-            let series = item.series_id.as_ref()?;
             // Whole series, so the last episode of a season links on to the next season.
-            let eps = rt.block_on(client.series_episodes(uid, series)).ok()?;
+            let eps = rt.block_on(episodes_task.take()?).ok().flatten()?;
             let pos = eps.iter().position(|e| e.id == item.id)?;
             let prev = pos.checked_sub(1).and_then(|p| eps.get(p)).map(|n| n.id.clone());
             Some((prev, eps.get(pos + 1).map(|n| n.id.clone())))
@@ -4469,7 +4755,8 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
     let mut decoupled = false;
     {
         let mut now = env.now.lock().unwrap();
-        *now = NowPlaying::default();
+        let audio_order = std::mem::take(&mut now.audio_order);
+        *now = NowPlaying { audio_order, ..NowPlaying::default() };
         if let Some(item) = &item {
             now.item = item.id.clone();
             now.source = source_id.clone();
@@ -4496,6 +4783,7 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
                             lang: st.language.clone().unwrap_or_default(),
                         });
                         now.added.insert(st.index);
+                        now.sub_order.push(st.index);
                     }
                 }
             }
@@ -4562,6 +4850,9 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
                 applog(&format!("mpv {d}"));
             }
             VIDEO_FPS.store(if t.fps > 0.0 { t.fps.to_bits() } else { 0 }, Ordering::Relaxed);
+            if let Some(tracks) = &t.tracks {
+                env.now.lock().unwrap().sub_ids = tracks.iter().filter(|k| k.kind == "sub").map(|k| k.id).collect();
+            }
             env.push_state(&t);
             keep_display_on(!t.paused && !t.eof);
             if !is_live {
@@ -4620,7 +4911,14 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
                 let _ = rtx.send(Rep::Start(0));
             }
             let _ = rtx.send(Rep::Stop(ticks(end)));
-            next = next_ep.clone();
+            // Something queued from another device comes first, and plays even with autoplay off (it was asked for).
+            next = match REMOTE_QUEUE.lock().unwrap().pop_front() {
+                Some(q) => {
+                    SKIP.lock().unwrap().force_next = true;
+                    Some(q)
+                }
+                None => next_ep.clone(),
+            };
         }
         // A failed start (nothing played) writes nothing, so Continue Watching is untouched.
         player::Outcome::Stopped | player::Outcome::Failed(_) => {
@@ -5632,7 +5930,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         }
     });
     let c = ctx.clone();
-    ui.on_lib_more(move || c.load_library(true));
+    ui.on_lib_more(move || c.grid_more());
     let c = ctx.clone();
     ui.on_toggle_played(move || c.toggle_detail_flag(false));
     let c = ctx.clone();

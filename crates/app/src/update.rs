@@ -256,8 +256,7 @@ fn downloading_message(version: &str) -> String {
     if cfg!(target_os = "android") {
         format!("Version {version} is downloading in your browser. When it finishes, open the file and tap Install.")
     } else {
-        let tool = if asset.ends_with(".deb") { "apt" } else { "dnf" };
-        format!("Version {version} is downloading in your browser. Open the file to install it, or run: sudo {tool} install ./{asset}")
+        format!("Version {version} is downloading in your browser. Open the file to install it, or run: {}", crate::platform::manual_install_hint(asset))
     }
 }
 

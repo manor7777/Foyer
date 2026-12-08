@@ -553,6 +553,8 @@ export global SettingsUi {
 
 export global Prefs {
     in-out property <bool> wifi-only;
+    // Downloads at the same time, minus one (the dropdown's index).
+    in-out property <int> downloads-index: 1;
     in-out property <int> next-index;
     in-out property <int> sub-size: 1;
     in-out property <int> sub-colour;
@@ -4766,6 +4768,16 @@ export component AppWindow inherits Window {
                                 width: 230px;
                                 model: ["40 seconds before", "20 seconds before", "60 seconds before", "90 seconds before", "At the very end"];
                                 current-index <=> Prefs.next-index;
+                                selected => { Prefs.changed(); }
+                            }
+                        }
+                        SettingRow {
+                            title: "Downloads at the same time";
+                            description: "How many files download together, also within one season or series.";
+                            Dropdown {
+                                width: 230px;
+                                model: ["1 at a time", "2 at a time", "3 at a time", "4 at a time"];
+                                current-index <=> Prefs.downloads-index;
                                 selected => { Prefs.changed(); }
                             }
                         }

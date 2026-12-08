@@ -2,6 +2,38 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.35.0
+
+**New (Windows, Linux and Android)**
+- Home updates by itself when something is added to your server or watched on another device (it listens to the server instead of waiting for the next refresh). Not while a video plays.
+- More of the server's remote control works: switching the audio or subtitle track, Go Home, opening an item's page, and play queues ("Play next" / "Play last", and every item of a multi-item Play, not just the first). Emby and Jellyfin; Plex has no such remote.
+- "Downloads at the same time" (1 to 4, in Settings > Playback). A season or series now downloads several episodes together instead of one by one.
+- Genre pages load in pages of 120 with *Load more*, instead of the whole library at once.
+
+**Faster**
+- Home asks for all its rows at the same time, so it fills in as fast as the slowest row rather than the sum of them.
+- Playback starts sooner: the saved position, the episode list and the speed test now run together.
+- Server responses are compressed (gzip), much less data for big libraries on mobile.
+- Pictures already seen this session show at once when you go back to a page (kept in memory: 160 MB on Windows and Linux, 48 MB on Android).
+- A quiet Home refresh no longer downloads and decodes every picture again. Downloads write to disk in larger pieces.
+
+**Linux only**
+- Sign-in tokens are kept in the desktop's keyring (GNOME Keyring, KWallet, through the Secret Service) instead of as plain text in config.json; the desktop may ask you to unlock it. With no keyring they are stored as before. If the keyring is later unavailable, Foyer asks you to sign in again.
+- The .rpm now installs on openSUSE as well as Fedora (it depends on libraries rather than Fedora's package names), and *Install update* uses zypper there. CI installs and starts it on openSUSE Tumbleweed.
+- *Install update* waits for another package install that is running (automatic updates) instead of failing on the lock.
+
+**Windows / Android**
+- Windows: tokens were already protected; no Linux keyring change. Android: unchanged storage, no new permission.
+
+**Fixed**
+- Switching to another saved server while Home was loading could leave the app unable to continue (a crash that broke its shared state).
+- A download whose connection silently stopped could wait for up to 12 hours; it now gives up after a minute without data and resumes.
+- With "Display missing episodes" on, autoplay could jump to an episode that isn't on disk, and downloading a series failed on each missing one.
+- Downloading an item again for offline play no longer erases where you had stopped in the earlier copy.
+- After *Load more* in a library with hidden items, pictures could land on the wrong posters.
+- The remote-control connection notices a dead connection (after sleep or a network change) within about a minute and reconnects.
+- One picture that kept failing no longer holds up the others while it waits to retry.
+
 ## Foyer 0.34.1
 
 **Linux: Foyer installs its own updates**

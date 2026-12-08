@@ -40,6 +40,12 @@ pub fn can_install_package() -> bool {
     false
 }
 
+/// Linux only: see `desktop.rs`.
+#[cfg(any(windows, target_os = "android"))]
+pub fn manual_install_hint(_asset: &str) -> String {
+    String::new()
+}
+
 #[cfg(target_os = "android")]
 pub fn install_package(_file: &std::path::Path) -> Result<(), String> {
     Err("Updates can't be installed on this system.".into())

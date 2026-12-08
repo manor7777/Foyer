@@ -399,6 +399,8 @@ pub struct Item {
     pub user_data: Option<UserData>,
     pub media_sources: Vec<MediaSource>,
     pub genres: Vec<String>,
+    /// "Virtual" for an episode the server only knows about (not on disk: "display missing episodes").
+    pub location_type: Option<String>,
     pub is_folder: bool,
     pub collection_type: Option<String>,
     pub media_type: Option<String>,
@@ -487,8 +489,13 @@ impl Item {
         self.chapters.iter().find(|c| c.marker() == "creditsstart").map(|c| c.start_position_ticks as f64 / 10_000_000.0)
     }
 
+    /// An episode listed by the server but not on disk.
+    pub fn is_missing(&self) -> bool {
+        self.location_type.as_deref() == Some("Virtual")
+    }
+
     pub fn is_playable(&self) -> bool {
-        !self.is_folder && matches!(self.media_type.as_deref(), Some("Video") | Some("Audio"))
+        !self.is_missing() && !self.is_folder && matches!(self.media_type.as_deref(), Some("Video") | Some("Audio"))
     }
 
     pub fn resume_ticks(&self) -> i64 {
@@ -718,7 +725,7 @@ impl Client {
         self.req(reqwest::Method::POST, "/Sessions/Capabilities/Full")
             .json(&serde_json::json!({
                 "PlayableMediaTypes": ["Audio", "Video"],
-                "SupportedCommands": ["DisplayMessage", "SetVolume", "Mute", "Unmute", "ToggleMute"],
+                "SupportedCommands": ["DisplayMessage", "SetVolume", "Mute", "Unmute", "ToggleMute", "SetAudioStreamIndex", "SetSubtitleStreamIndex", "GoHome", "DisplayContent"],
                 "SupportsMediaControl": true,
                 "SupportsPersistentIdentifier": true,
             }))
@@ -888,13 +895,19 @@ impl Client {
         if have > 0 {
             req = req.header(reqwest::header::RANGE, format!("bytes={have}-"));
         }
-        // Wait in short slices so Cancel works even while a slow server sends nothing.
+        // Wait in short slices so Cancel works even while a slow server sends nothing. A connection that goes quiet
+        // (a network switch, a sleeping laptop) is given up after STALL, so the caller's retry resumes it.
+        const STALL: Duration = Duration::from_secs(60);
         let send = req.send();
         tokio::pin!(send);
+        let asked = std::time::Instant::now();
         let resp = loop {
             tokio::select! {
                 r = &mut send => break r?,
-                _ = tokio::time::sleep(Duration::from_secs(1)) => if cancelled() { return Ok(false) },
+                _ = tokio::time::sleep(Duration::from_secs(1)) => {
+                    if cancelled() { return Ok(false) }
+                    if asked.elapsed() > STALL * 5 { return Err(Error::Other("the server didn't start sending the file".into())) }
+                }
             }
         };
         if resp.status() == reqwest::StatusCode::RANGE_NOT_SATISFIABLE && have > 0 {
@@ -906,7 +919,11 @@ impl Client {
         let resumed = have > 0 && resp.status() == reqwest::StatusCode::PARTIAL_CONTENT;
         let mut done = if resumed { have } else { 0 };
         let total = resp.content_length().map(|l| l + done).unwrap_or(0);
-        let mut file = if resumed { std::fs::OpenOptions::new().append(true).open(path)? } else { std::fs::File::create(path)? };
+        let raw = if resumed { std::fs::OpenOptions::new().append(true).open(path)? } else { std::fs::File::create(path)? };
+        // Fewer, larger writes; what is buffered is still written out if the connection drops, so resuming stays exact.
+        let mut file = std::io::BufWriter::with_capacity(1 << 20, raw);
+        let mut last_data = std::time::Instant::now();
+        let mut reported = done;
         loop {
             let chunk = tokio::select! {
                 c = resp.chunk() => c?,
@@ -915,6 +932,10 @@ impl Client {
                         drop(file);
                         let _ = std::fs::remove_file(path);
                         return Ok(false);
+                    }
+                    if last_data.elapsed() > STALL {
+                        file.flush()?;
+                        return Err(Error::Other("the connection stopped sending data".into()));
                     }
                     continue;
                 }
@@ -925,10 +946,16 @@ impl Client {
                 let _ = std::fs::remove_file(path);
                 return Ok(false);
             }
+            last_data = std::time::Instant::now();
             file.write_all(&chunk)?;
             done += chunk.len() as u64;
-            progress(done, total);
+            if done - reported >= 256 * 1024 {
+                reported = done;
+                progress(done, total);
+            }
         }
+        file.flush()?;
+        progress(done, total);
         Ok(true)
     }
 
@@ -1297,12 +1324,12 @@ impl Client {
         }
         let pick = |list: Vec<Item>| -> Option<Item> {
             let pos = list.iter().position(|e| e.id == episode_id)?;
-            list.into_iter().nth(pos + 1)
+            list.into_iter().skip(pos + 1).find(|e| !e.is_missing())
         };
         if let Ok(r) = self
             .get::<ItemList>(
                 &format!("/Shows/{series}/Episodes"),
-                &[("UserId", uid), ("StartItemId", episode_id), ("Limit", "2"), ("Fields", LIST_FIELDS)],
+                &[("UserId", uid), ("StartItemId", episode_id), ("IsMissing", "false"), ("Limit", "2"), ("Fields", LIST_FIELDS)],
             )
             .await
         {
@@ -1338,9 +1365,12 @@ impl Client {
             return self.plex_series_episodes(series).await;
         }
         Ok(self
-            .get::<ItemList>(&format!("/Shows/{series}/Episodes"), &[("UserId", uid), ("Fields", LIST_FIELDS)])
+            .get::<ItemList>(&format!("/Shows/{series}/Episodes"), &[("UserId", uid), ("IsMissing", "false"), ("Fields", LIST_FIELDS)])
             .await?
-            .items)
+            .items
+            .into_iter()
+            .filter(|i| !i.is_missing())
+            .collect())
     }
 
     pub async fn seasons(&self, uid: &str, series: &str) -> Result<Vec<Item>> {
@@ -1366,18 +1396,26 @@ impl Client {
             .items)
     }
 
-    /// Movies and series of one genre across every library.
-    pub async fn by_genre(&self, uid: &str, genre: &str, kind: &str) -> Result<Vec<Item>> {
+    /// One page of a genre across the libraries, and how many there are in all.
+    pub async fn genre_page(&self, uid: &str, genre: &str, kind: &str, start: usize, limit: usize) -> Result<(Vec<Item>, usize)> {
         if self.kind == Kind::Plex {
-            return self.plex_by_genre(genre, kind).await;
+            // Plex is asked section by section (already capped per section): it all comes in the first page.
+            if start > 0 {
+                return Ok((Vec::new(), start));
+            }
+            let all = self.plex_by_genre(genre, kind).await?;
+            let n = all.len();
+            return Ok((all, n));
         }
-        Ok(self
+        let (start, limit) = (start.to_string(), limit.to_string());
+        let r = self
             .get::<ItemList>(
                 &format!("/Users/{uid}/Items"),
-                &[("Recursive", "true"), ("IncludeItemTypes", kind), ("Genres", genre), ("SortBy", "SortName"), ("Fields", LIST_FIELDS)],
+                &[("Recursive", "true"), ("IncludeItemTypes", kind), ("Genres", genre), ("SortBy", "SortName"), ("StartIndex", &start), ("Limit", &limit), ("Fields", LIST_FIELDS)],
             )
-            .await?
-            .items)
+            .await?;
+        let total = r.total_record_count.max(r.items.len());
+        Ok((r.items, total))
     }
 
     /// Newest by air / release date (not by when it reached the server). `today` is YYYY-MM-DD.
