@@ -26,11 +26,11 @@ Foyer ships from this one codebase for **Windows** (`Foyer.exe` and the `Foyer.m
 
 ## Linux
 
-- `.github/workflows/linux.yml` runs on every push and pull request: it builds both architectures, installs each package on clean Ubuntu, Debian, Fedora and openSUSE systems, starts it, and plays a clip through the app's video path (`crates/app/examples/videotest.rs`). If it fails, fix that before anything else.
+- `.github/workflows/linux.yml` runs on every push and pull request: it builds both architectures, installs each package on clean Ubuntu, Debian and Fedora systems, starts it, and plays a clip through the app's video path (`crates/app/examples/videotest.rs`). If it fails, fix that before anything else.
 - OS-specific code lives in `crates/app/src/platform/` (`desktop.rs` is Linux).
 - libmpv is the system's own (`libmpv.so.2` or `.so.1`), so don't rely on mpv options newer than 0.34.
-- An installed package updates itself: signed download, then `pkexec apt-get`/`dnf`/`zypper` (browser only as a fallback). Keep the asset names (`Foyer.deb`, `Foyer-arm64.deb`, `Foyer.rpm`, `Foyer-arm64.rpm`): installed copies look for them.
-- Package contents and dependencies are in `crates/app/Cargo.toml`; check layouts with the preview's `linux` kind. The .rpm depends on library names (`libmpv.so.2()(64bit)` and so on), not Fedora package names, so it also installs on openSUSE.
+- An installed package updates itself: signed download, then `pkexec apt-get`/`dnf` (browser only as a fallback). Keep the asset names (`Foyer.deb`, `Foyer-arm64.deb`, `Foyer.rpm`, `Foyer-arm64.rpm`): installed copies look for them.
+- Package contents and dependencies are in `crates/app/Cargo.toml`; check layouts with the preview's `linux` kind. The .rpm depends on library names (`libmpv.so.2()(64bit)` and so on), not Fedora package names. openSUSE is not a target.
 - Sign-in tokens are kept in the Secret Service keyring (`keyring` in `platform/desktop.rs`); `FOYER_TEST_KEYRING=1 cargo test keyring` checks it against a real desktop keyring.
 
 ## Android

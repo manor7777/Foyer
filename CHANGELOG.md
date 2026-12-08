@@ -19,7 +19,7 @@ Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publis
 
 **Linux only**
 - Sign-in tokens are kept in the desktop's keyring (GNOME Keyring, KWallet, through the Secret Service) instead of as plain text in config.json; the desktop may ask you to unlock it. With no keyring they are stored as before. If the keyring is later unavailable, Foyer asks you to sign in again.
-- The .rpm now installs on openSUSE as well as Fedora (it depends on libraries rather than Fedora's package names), and *Install update* uses zypper there. CI installs and starts it on openSUSE Tumbleweed.
+- The .rpm depends on libraries rather than Fedora's package names, so a renamed Fedora package no longer breaks the install.
 - *Install update* waits for another package install that is running (automatic updates) instead of failing on the lock.
 
 **Windows / Android**

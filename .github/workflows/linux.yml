@@ -98,20 +98,6 @@ jobs:
             fi
             for run in 1 2 3 4 5; do rm -rf "$HOME/.cache"; xvfb-run -a timeout 60 /pkg/target/release/examples/videotest; done'
 
-      # The same .rpm on openSUSE: it depends on libraries by name, which zypper resolves to openSUSE's own packages.
-      # The bare container has no fonts at all (a desktop always has some; Fedora's fontconfig pulls one in), so one is added.
-      - name: Install and start (openSUSE Tumbleweed)
-        timeout-minutes: 10
-        run: |
-          docker run --rm --init -v "$PWD:/pkg:ro" opensuse/tumbleweed bash -euc '
-            zypper --non-interactive --quiet install --allow-unsigned-rpm "/pkg/${{ matrix.name }}.rpm" xvfb-run xauth Mesa-dri dejavu-fonts >/dev/null
-            code=0; xvfb-run -a timeout 20 foyer || code=$?
-            if [ "$code" != 124 ] || [ -f "$HOME/.local/share/Foyer/crash.log" ]; then
-              cat "$HOME"/.local/share/Foyer/*.log 2>/dev/null || true
-              echo "Foyer exited with $code"; exit 1
-            fi
-            for run in 1 2 3 4 5; do rm -rf "$HOME/.cache"; xvfb-run -a timeout 60 /pkg/target/release/examples/videotest; done'
-
       - uses: actions/upload-artifact@v4
         with:
           name: linux-${{ matrix.arch }}
