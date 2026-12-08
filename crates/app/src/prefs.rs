@@ -85,6 +85,7 @@ pub fn init(ui: &AppWindow, ctx: &Ctx) {
         let s = ctx.st.lock().unwrap();
         remember(&s.cfg);
         g.set_wifi_only(s.cfg.wifi_only_downloads);
+        g.set_downloads_index(s.cfg.downloads_at_once.clamp(1, 4) as i32 - 1);
         g.set_next_index(s.cfg.next_prompt as i32);
         g.set_sub_size(s.cfg.sub_size as i32);
         g.set_sub_colour(s.cfg.sub_colour as i32);
@@ -96,6 +97,7 @@ pub fn init(ui: &AppWindow, ctx: &Ctx) {
         let g = ui.global::<Prefs>();
         c.update_cfg(|cfg| {
             cfg.wifi_only_downloads = g.get_wifi_only();
+            cfg.downloads_at_once = (g.get_downloads_index().clamp(0, 3) + 1) as usize;
             cfg.next_prompt = g.get_next_index().max(0) as usize;
             cfg.sub_size = g.get_sub_size().max(0) as usize;
             cfg.sub_colour = g.get_sub_colour().max(0) as usize;

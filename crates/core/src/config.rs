@@ -238,6 +238,8 @@ pub struct Config {
     pub background_notify: bool,
     /// Android: start and resume downloads only on an unmetered network.
     pub wifi_only_downloads: bool,
+    /// How many files download at the same time (1 to 4).
+    pub downloads_at_once: usize,
     /// When "Play next" appears if the server marked no credits (index into NEXT_PROMPT_SECS).
     pub next_prompt: usize,
     /// Plain-text subtitles: size (index into SUB_SCALES), colour (into SUB_COLOURS) and a box behind them.
@@ -386,6 +388,7 @@ impl Default for Config {
             cec: false,
             background_notify: true,
             wifi_only_downloads: false,
+            downloads_at_once: 2,
             next_prompt: 0,
             sub_size: 1,
             sub_colour: 0,

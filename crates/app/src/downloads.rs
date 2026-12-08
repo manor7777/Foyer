@@ -3,6 +3,7 @@
 //! Needs the server's "Allow media downloading" permission for the user.
 
 use super::*;
+use std::sync::atomic::AtomicUsize;
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Entry {
@@ -40,7 +41,16 @@ pub fn save_position(id: &str, ticks: i64) {
 static LIST: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
 /// "id:offline" keys whose download should stop.
 static CANCEL: Mutex<Vec<String>> = Mutex::new(Vec::new());
-static SLOTS: std::sync::OnceLock<Semaphore> = std::sync::OnceLock::new();
+/// Files downloading right now, across every queue (see `Config::downloads_at_once`).
+static ACTIVE: AtomicUsize = AtomicUsize::new(0);
+
+/// Frees a download slot when the download ends, however it ends.
+struct SlotGuard;
+impl Drop for SlotGuard {
+    fn drop(&mut self) {
+        ACTIVE.fetch_sub(1, Ordering::SeqCst);
+    }
+}
 
 fn key(id: &str, offline: bool) -> String {
     format!("{id}:{offline}")
@@ -128,8 +138,9 @@ fn remove_files(id: &str, offline: bool) {
 async fn expand(client: &Client, uid: &str, id: &str) -> Result<Vec<Item>, emby_api::Error> {
     let item = client.item(uid, id).await?;
     Ok(match item.kind.as_str() {
-        "Series" => client.series_episodes(uid, &item.id).await?,
-        "Season" => client.episodes(uid, item.series_id.as_deref().unwrap_or(""), &item.id).await?,
+        // Episodes the server lists but doesn't have ("display missing episodes") can't be downloaded.
+        "Series" => client.series_episodes(uid, &item.id).await?.into_iter().filter(|i| !i.is_missing()).collect(),
+        "Season" => client.episodes(uid, item.series_id.as_deref().unwrap_or(""), &item.id).await?.into_iter().filter(|i| !i.is_missing()).collect(),
         _ if item.is_folder => client.children(uid, &item.id, 300).await?.into_iter().filter(|i| i.is_playable()).collect(),
         _ => vec![item],
     })
@@ -150,10 +161,22 @@ async fn fetch_one(client: &Client, uid: &str, id: &str, offline: bool, ctx: &Ct
     let ext = item.media_sources.first().and_then(|m| m.container.clone()).and_then(|c| c.split(',').next().map(str::to_string)).filter(|c| !c.is_empty()).map(|c| file_part(&c)).unwrap_or_else(|| "mkv".into());
     let stem = file_part(id);
     if offline {
-        let _ = std::fs::write(d.join(format!("{stem}.json")), raw.to_string());
+        // Keep where an earlier copy was stopped (the server may not know it yet), and write atomically.
+        let json = d.join(format!("{stem}.json"));
+        let mut raw = raw.clone();
+        let kept = std::fs::read(&json).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).and_then(|v| v["UserData"]["PlaybackPositionTicks"].as_i64()).filter(|t| *t > 0);
+        if let Some(t) = kept {
+            if raw["UserData"]["PlaybackPositionTicks"].as_i64().unwrap_or(0) == 0 {
+                if !raw["UserData"].is_object() {
+                    raw["UserData"] = serde_json::json!({});
+                }
+                raw["UserData"]["PlaybackPositionTicks"] = serde_json::json!(t);
+            }
+        }
+        let _ = foyer_core::write_atomic(&json, raw.to_string().as_bytes());
         if let Some(u) = client.image_url(&item, ImageKind::Primary, 300) {
             if let Ok(b) = client.fetch_bytes(&u).await {
-                let _ = std::fs::write(d.join(format!("{stem}.jpg")), b);
+                let _ = foyer_core::write_atomic(&d.join(format!("{stem}.jpg")), &b);
             }
         }
     }
@@ -288,56 +311,77 @@ impl Ctx {
     }
 
     async fn dl_run(&self, client: Client, uid: String, queued: Vec<(String, String)>, offline: bool) {
-            let ctx = self.clone();
-            let slots = SLOTS.get_or_init(|| Semaphore::new(2));
-            let (mut ok, mut failed) = (0, 0);
-            for (qid, title) in &queued {
-                let Ok(_permit) = slots.acquire().await else { return };
-                // "Wi-Fi only": wait here while the connection is metered.
-                while ctx.st.lock().unwrap().cfg.wifi_only_downloads && platform::metered() && LIST.lock().unwrap().iter().any(|e| e.id == *qid && e.offline == offline) {
-                    tokio::time::sleep(Duration::from_secs(20)).await;
+        let ctx = self.clone();
+        let mut running = Vec::new();
+        for (qid, title) in queued.iter().cloned() {
+            // Wait for a free slot: as many files download together as the setting allows (read each time, so a
+            // change applies to what is still waiting).
+            let permit = loop {
+                let limit = ctx.st.lock().unwrap().cfg.downloads_at_once.clamp(1, 4);
+                let n = ACTIVE.load(Ordering::SeqCst);
+                if n < limit && ACTIVE.compare_exchange(n, n + 1, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+                    break SlotGuard;
                 }
-                // Cancelled or removed while it waited.
-                if !LIST.lock().unwrap().iter().any(|e| e.id == *qid && e.offline == offline && e.state == 0) {
-                    continue;
-                }
-                update(qid, offline, |e| e.state = 1);
-                let c = ctx.clone();
-                let _ = slint::invoke_from_event_loop(move || c.dl_sync_ui());
-                match fetch_one(&client, &uid, qid, offline, &ctx).await {
+                tokio::time::sleep(Duration::from_millis(400)).await;
+            };
+            // "Wi-Fi only": wait here while the connection is metered.
+            while ctx.st.lock().unwrap().cfg.wifi_only_downloads && platform::metered() && LIST.lock().unwrap().iter().any(|e| e.id == qid && e.offline == offline) {
+                tokio::time::sleep(Duration::from_secs(20)).await;
+            }
+            // Cancelled or removed while it waited.
+            if !LIST.lock().unwrap().iter().any(|e| e.id == qid && e.offline == offline && e.state == 0) {
+                continue;
+            }
+            update(&qid, offline, |e| e.state = 1);
+            let c = ctx.clone();
+            let _ = slint::invoke_from_event_loop(move || c.dl_sync_ui());
+            let (c, client, uid, single) = (ctx.clone(), client.clone(), uid.clone(), queued.len() == 1);
+            running.push(tokio::spawn(async move {
+                let _permit = permit;
+                let ok = match fetch_one(&client, &uid, &qid, offline, &c).await {
                     Ok(()) => {
-                        ok += 1;
-                        if queued.len() == 1 {
-                            ctx.dl_done("Download complete", title);
+                        if single {
+                            c.dl_done("Download complete", &title);
                         }
+                        Some(true)
                     }
                     Err(m) if m == "Cancelled" => {
-                        LIST.lock().unwrap().retain(|e| !(e.id == *qid && e.offline == offline));
+                        LIST.lock().unwrap().retain(|e| !(e.id == qid && e.offline == offline));
+                        None
                     }
                     Err(m) => {
-                        failed += 1;
                         applog(&format!("download {qid} failed: {m}"));
-                        update(qid, offline, |e| {
+                        update(&qid, offline, |e| {
                             e.state = 3;
                             e.error = m.clone();
                         });
-                        if queued.len() == 1 {
-                            ctx.dl_done("Download failed", &format!("{title}: {m}"));
+                        if single {
+                            c.dl_done("Download failed", &format!("{title}: {m}"));
                         }
+                        Some(false)
                     }
-                }
-                CANCEL.lock().unwrap().retain(|k| *k != key(qid, offline));
+                };
+                CANCEL.lock().unwrap().retain(|k| *k != key(&qid, offline));
                 persist();
-                let c = ctx.clone();
-                let _ = slint::invoke_from_event_loop(move || c.dl_sync_ui());
+                let c2 = c.clone();
+                let _ = slint::invoke_from_event_loop(move || c2.dl_sync_ui());
+                ok
+            }));
+        }
+        let (mut ok, mut failed) = (0, 0);
+        for h in running {
+            match h.await {
+                Ok(Some(true)) => ok += 1,
+                Ok(Some(false)) | Err(_) => failed += 1,
+                Ok(None) => {}
             }
-            if queued.len() > 1 {
-                let body = if failed == 0 { format!("{ok} items finished downloading.") } else { format!("{ok} finished, {failed} failed.") };
-                ctx.dl_done("Downloads complete", &body);
-            }
+        }
+        if queued.len() > 1 {
+            let body = if failed == 0 { format!("{ok} items finished downloading.") } else { format!("{ok} finished, {failed} failed.") };
+            ctx.dl_done("Downloads complete", &body);
+        }
     }
 
-    /// A system notification plus the in-app message.
     fn dl_done(&self, title: &str, body: &str) {
         platform::system_notify(title, body);
         self.dl_toast(format!("{title}: {body}"));
