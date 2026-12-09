@@ -59,6 +59,11 @@ pub fn open_secret(sealed: &str) -> Option<String> {
     String::from_utf8(dpapi(&bytes, false)?).ok()
 }
 
+/// Opens a web page in the default browser.
+pub fn open_link(url: &str) -> Result<(), String> {
+    std::process::Command::new("explorer").arg(url).spawn().map(|_| ()).map_err(|e| format!("Couldn't open the browser ({e})."))
+}
+
 pub fn open_folder(dir: &Path) {
     let _ = std::process::Command::new("explorer").arg(dir).spawn();
 }

@@ -708,6 +708,33 @@ impl Client {
         Ok(r.user)
     }
 
+    /// Changes the signed-in user's password on Emby or Jellyfin. `current` may be empty: Emby lets an
+    /// administrator (and an account with no password) skip it; otherwise the server asks for it. A Plex
+    /// password belongs to the plex.tv account and is changed there.
+    pub async fn change_password(&self, uid: &str, current: &str, new: &str) -> Result<()> {
+        if self.kind == Kind::Plex {
+            return Err(Error::Other("A Plex password is changed on plex.tv.".into()));
+        }
+        let resp = self
+            .req(reqwest::Method::POST, &format!("/Users/{uid}/Password"))
+            .json(&serde_json::json!({ "CurrentPw": current, "NewPw": new, "ResetPassword": false }))
+            .send()
+            .await?;
+        let code = resp.status();
+        log(&format!("POST /Users/{{id}}/Password -> {}", code.as_u16()));
+        match code.as_u16() {
+            200..=299 => Ok(()),
+            // Emby answers 500 ("Invalid user or password entered") and Jellyfin 403 when the current one is wrong.
+            401 | 403 | 500 if !current.is_empty() => Err(Error::Other("The current password isn't right.".into())),
+            401 | 403 | 500 => Err(Error::Other("The server wants your current password to change it.".into())),
+            _ => {
+                let body = resp.text().await.unwrap_or_default();
+                let body = body.trim();
+                Err(Error::Other(if body.is_empty() || body.len() > 200 { format!("The server answered {code}.") } else { body.to_string() }))
+            }
+        }
+    }
+
     /// Checks a saved token is still accepted.
     pub async fn validate(&self, user_id: &str) -> Result<User> {
         if self.kind == Kind::Plex {

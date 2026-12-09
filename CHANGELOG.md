@@ -2,6 +2,13 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.35.1
+
+**New (Windows, Linux and Android)**
+- Requests: a title someone has already asked for shows a greyed-out *Requested by Sam* button (or *Requested by you*) instead of nothing, so it can't be asked for twice; a film's 4K copy shows the same. Seasons in the request list say who asked for them, and a card's menu shows a greyed-out *Already requested*.
+- Requests: a title's page has a *Details* box like Seerr's: status, cinema / digital / physical release dates (for the Seerr server's region, else the US), budget, revenue, original language, country and studios; for a series its first and last air dates, next episode, episode count and length, network and creators.
+- Settings > Accounts > Password: change your Emby or Jellyfin password from Foyer. The current password can be left empty where the server allows it (an administrator, or an account without one); otherwise the server asks for it. Plex passwords belong to the plex.tv account, so on Plex the button opens plex.tv's account page in the browser instead.
+
 ## Foyer 0.35.0
 
 **New (Windows, Linux and Android)**

@@ -69,6 +69,16 @@ pub fn init(ui: &AppWindow, ctx: &Ctx) {
         }
     });
     let c = ctx.clone();
+    g.on_pw_change(move |current, new, again| c.change_password(current.to_string(), new.to_string(), again.to_string()));
+    let c = ctx.clone();
+    g.on_pw_plex(move || {
+        if let Err(e) = crate::platform::open_link("https://app.plex.tv/desktop/#!/settings/account") {
+            if let Some(ui) = c.ui.upgrade() {
+                c.show_toast(&ui, e);
+            }
+        }
+    });
+    let c = ctx.clone();
     g.on_pin_set(move |pin| {
         let pin = pin.trim().to_string();
         c.update_cfg(|cfg| {
@@ -108,6 +118,39 @@ pub fn init(ui: &AppWindow, ctx: &Ctx) {
 }
 
 impl Ctx {
+    /// Settings > Account > Password: changes the media server password (Emby and Jellyfin).
+    fn change_password(&self, current: String, new: String, again: String) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let g = ui.global::<Prefs>();
+        if new.is_empty() {
+            g.set_pw_error("Type a new password.".into());
+            return;
+        }
+        if new != again {
+            g.set_pw_error("The new passwords don't match.".into());
+            return;
+        }
+        let Some((client, uid)) = self.session() else { return };
+        g.set_pw_busy(true);
+        g.set_pw_error("".into());
+        let ctx = self.clone();
+        self.rt.spawn(async move {
+            let res = client.change_password(&uid, &current, &new).await;
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = ctx.ui.upgrade() else { return };
+                let g = ui.global::<Prefs>();
+                g.set_pw_busy(false);
+                match res {
+                    Ok(()) => {
+                        g.set_pw_open(false);
+                        ctx.show_toast(&ui, "Password changed.".into());
+                    }
+                    Err(e) => g.set_pw_error(e.to_string().into()),
+                }
+            });
+        });
+    }
+
     fn playlist_open(&self, item: String) {
         let (Some((client, uid)), Some(ui)) = (self.session(), self.ui.upgrade()) else { return };
         let g = ui.global::<Prefs>();

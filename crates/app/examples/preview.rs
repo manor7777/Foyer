@@ -177,6 +177,29 @@ fn main() {
     if let Some(tab) = std::env::var("PREVIEW_TAB").ok().and_then(|t| t.parse().ok()) {
         ui.global::<foyer::SettingsUi>().set_tab(tab);
     }
+    if page == "sr-detail" {
+        ui.set_sr_detail(foyer::SDetail {
+            kind: "movie".into(),
+            id: "27205".into(),
+            title: "Inception".into(),
+            meta: "2010  ·  2h 28m  ·  ★ 8.4  ·  Action, Science Fiction, Adventure".into(),
+            tagline: "Your mind is the scene of the crime.".into(),
+            overview: "Cobb, a skilled thief who commits corporate espionage by infiltrating the subconscious of his targets, is offered a chance to regain his old life.".into(),
+            status_text: "Requested".into(),
+            status_kind: 1,
+            request_label: "Request".into(),
+            requested_by: "Requested by Sam and you".into(),
+            requested_4k: "4K requested by Ann".into(),
+            ..Default::default()
+        });
+        let row = |l: &str, v: &str| foyer::InfoRow { head: false, label: l.into(), value: v.into() };
+        let facts = vec![row("Status", "Released"), row("In cinemas", "16 Jul 2010"), row("Digital", "7 Dec 2010"), row("Physical", "7 Dec 2010"), row("Budget", "$160,000,000"), row("Revenue", "$836,800,000"), row("Original language", "English"), row("Country", "United Kingdom, United States of America"), row("Studios", "Legendary Pictures, Syncopy, Warner Bros. Pictures")];
+        ui.set_sr_facts(slint::ModelRc::new(slint::VecModel::from(facts)));
+    }
+    if std::env::var("PREVIEW_PW").is_ok() {
+        ui.global::<foyer::Prefs>().set_pw_open(true);
+        ui.global::<foyer::Prefs>().set_pw_error("The current password isn't right.".into());
+    }
     if page == "sr-discover" {
         ui.set_sr_quota("Movies: unlimited  ·  Series: unlimited".into());
         {
