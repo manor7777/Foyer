@@ -48,6 +48,8 @@ struct DetailData {
     status_kind: i32,
     request_label: SharedString,
     can_request: bool,
+    requested_by: SharedString,
+    requested_4k: SharedString,
     can_report: bool,
     in_library: bool,
     watchlisted: bool,
@@ -68,6 +70,8 @@ impl DetailData {
             status_kind: self.status_kind,
             request_label: self.request_label,
             can_request: self.can_request,
+            requested_by: self.requested_by,
+            requested_4k: self.requested_4k,
             can_report: self.can_report,
             in_library: self.in_library,
             watchlisted: self.watchlisted,
@@ -231,6 +235,113 @@ fn nice_date(s: &Option<String>) -> String {
         .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
         .map(|d| d.with_timezone(&chrono::Local).format("%-d %b %Y").to_string())
         .unwrap_or_default()
+}
+
+/// Who asked for a title (or one season of it): "Sam", "Sam and you", "Sam and 2 others". Declined requests
+/// don't count; empty when Seerr didn't say.
+fn requesters(reqs: &[sr::Request], me: i64, want_4k: bool, season: Option<i32>) -> String {
+    let mut names: Vec<String> = Vec::new();
+    for r in reqs.iter().filter(|r| r.is4k == want_4k && r.status != status::REQ_DECLINED) {
+        if season.is_some_and(|n| !r.seasons.is_empty() && !r.seasons.iter().any(|x| x.season_number == n)) {
+            continue;
+        }
+        let Some(u) = &r.requested_by else { continue };
+        let name = if u.id == me { "you".to_string() } else { u.name() };
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    // "you" reads better last.
+    names.sort_by_key(|n| n == "you");
+    match names.len() {
+        0 => String::new(),
+        1 => names.remove(0),
+        2 => format!("{} and {}", names[0], names[1]),
+        n => format!("{} and {} others", names[0], n - 1),
+    }
+}
+
+/// "2024-03-01" or "2024-03-01T00:00:00.000Z" as "1 Mar 2024".
+fn day_label(s: &str) -> String {
+    let day = s.get(..10).unwrap_or(s);
+    chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").map(|d| d.format("%-d %b %Y").to_string()).unwrap_or_default()
+}
+
+/// "$165,000,000".
+fn money(n: i64) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    format!("{}${out}", if n < 0 { "-" } else { "" })
+}
+
+/// The facts Seerr shows beside a title: status, cinema / digital / physical release dates, budget,
+/// revenue, language, studios; for a series its air dates, networks and creators.
+fn detail_facts(d: &sr::Detail, kind: &str, region: Option<&str>) -> Vec<(String, String)> {
+    use sr::release;
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut add = |l: &str, v: String| {
+        if !v.is_empty() {
+            out.push((l.to_string(), v));
+        }
+    };
+    add("Status", d.status.clone().unwrap_or_default());
+    if kind == "movie" {
+        let countries = d.releases.as_ref().map(|r| r.results.as_slice()).unwrap_or_default();
+        // The server's region first, then the US (TMDB's most complete), then anywhere.
+        let here = region.filter(|r| !r.is_empty()).unwrap_or("US");
+        let pick = |types: &[i32]| -> Option<(String, String)> {
+            let dated = |c: &sr::CountryReleases| {
+                c.release_dates.iter().filter(|x| types.contains(&x.kind)).filter_map(|x| x.release_date.get(..10).map(|d| d.to_string())).min()
+            };
+            let mine = countries.iter().find(|c| c.iso_3166_1 == here).and_then(dated);
+            let us = || countries.iter().find(|c| c.iso_3166_1 == "US").and_then(dated);
+            let anywhere = || countries.iter().filter_map(|c| dated(c).map(|d| (d, c.iso_3166_1.clone()))).min();
+            match mine.or_else(us) {
+                Some(day) => Some((day_label(&day), String::new())),
+                None => anywhere().map(|(day, cc)| (day_label(&day), cc)),
+            }
+        };
+        let show = |(day, cc): (String, String)| if cc.is_empty() { day } else { format!("{day} ({cc})") };
+        let cinema = pick(&[release::THEATRICAL]).or_else(|| pick(&[release::LIMITED, release::PREMIERE]));
+        match cinema {
+            Some(c) => add("In cinemas", show(c)),
+            None => add("Released", day_label(d.release_date.as_deref().unwrap_or_default())),
+        }
+        if let Some(c) = pick(&[release::DIGITAL]) {
+            add("Digital", show(c));
+        }
+        if let Some(c) = pick(&[release::PHYSICAL]) {
+            add("Physical", show(c));
+        }
+        if let Some(c) = pick(&[release::TV]) {
+            add("On TV", show(c));
+        }
+        add("Budget", d.budget.filter(|b| *b > 0).map(money).unwrap_or_default());
+        add("Revenue", d.revenue.filter(|b| *b > 0).map(money).unwrap_or_default());
+    } else {
+        add("First aired", day_label(d.first_air_date.as_deref().unwrap_or_default()));
+        add("Last aired", day_label(d.last_air_date.as_deref().unwrap_or_default()));
+        if let Some(n) = &d.next_episode_to_air {
+            let when = day_label(n.air_date.as_deref().unwrap_or_default());
+            add("Next episode", format!("S{:02}E{:02}{}", n.season_number, n.episode_number, if when.is_empty() { String::new() } else { format!(" · {when}") }));
+        }
+        add("Episodes", d.number_of_episodes.filter(|n| *n > 0).map(|n| n.to_string()).unwrap_or_default());
+        add("Episode length", d.episode_run_time.first().filter(|m| **m > 0).map(|m| runtime_label(*m)).unwrap_or_default());
+        add("Network", d.networks.iter().take(3).map(|n| n.name.clone()).collect::<Vec<_>>().join(", "));
+        add("Created by", d.created_by.iter().take(3).map(|n| n.name.clone()).collect::<Vec<_>>().join(", "));
+    }
+    let lang = d.original_language.clone().unwrap_or_default();
+    let lang_name = d.spoken_languages.iter().find(|l| l.iso_639_1 == lang).map(|l| if l.english_name.is_empty() { l.name.clone() } else { l.english_name.clone() });
+    add("Original language", lang_name.unwrap_or_else(|| lang.to_uppercase()));
+    add("Country", d.production_countries.iter().take(3).map(|c| c.name.clone()).collect::<Vec<_>>().join(", "));
+    add("Studios", d.production_companies.iter().take(3).map(|c| c.name.clone()).collect::<Vec<_>>().join(", "));
+    out
 }
 
 fn runtime_label(mins: i32) -> String {
@@ -685,11 +796,13 @@ impl Ctx {
             ui.global::<Prefs>().set_can_4k(false);
             ui.set_sr_cast(ModelRc::new(VecModel::<Card>::default()));
             ui.set_sr_seasons(ModelRc::new(VecModel::<SSeason>::default()));
+            ui.set_sr_facts(ModelRc::new(VecModel::<InfoRow>::default()));
             ui.set_page("sr-detail".into());
         }
         let ctx = self.clone();
         self.rt.spawn(async move {
-            let d = if kind == "tv" { seerr.tv(id).await } else { seerr.movie(id).await };
+            let (d, settings) = tokio::join!(async { if kind == "tv" { seerr.tv(id).await } else { seerr.movie(id).await } }, seerr.public_settings());
+            let settings = settings.unwrap_or_default();
             let d = match d {
                 Ok(d) => d,
                 Err(e) => return ctx.sr_error(my, e),
@@ -736,15 +849,17 @@ impl Ctx {
             if kind == "tv" {
                 for s in d.seasons.iter().filter(|s| s.season_number > 0) {
                     let st = info.seasons.iter().find(|x| x.season_number == s.season_number).map(|x| x.status).unwrap_or(0);
+                    let by = requesters(&info.requests, user.id, false, Some(s.season_number));
+                    let asked = if by.is_empty() { "Requested".to_string() } else { format!("Requested by {by}") };
                     let (text, requestable) = match st {
-                        status::MEDIA_AVAILABLE => ("Available", false),
-                        status::MEDIA_PARTIAL => ("Partially available", true),
+                        status::MEDIA_AVAILABLE => ("Available".to_string(), false),
+                        status::MEDIA_PARTIAL => ("Partially available".to_string(), true),
                         status::MEDIA_PROCESSING => (
-                            if downloads.iter().any(|dl| dl.episode.as_ref().is_some_and(|e| e.season_number == s.season_number)) { "Processing" } else { "Requested" },
+                            if downloads.iter().any(|dl| dl.episode.as_ref().is_some_and(|e| e.season_number == s.season_number)) { "Processing".to_string() } else { asked },
                             false,
                         ),
-                        status::MEDIA_PENDING => ("Requested", false),
-                        _ => ("Not requested", true),
+                        status::MEDIA_PENDING => (asked, false),
+                        _ => ("Not requested".to_string(), true),
                     };
                     let eps = s.episode_count.map(|n| format!(" · {n} episodes")).unwrap_or_default();
                     seasons.push(SSeason {
@@ -760,7 +875,7 @@ impl Ctx {
             let can_4k = kind == "movie"
                 && (user.has(perm::REQUEST_4K) || user.has(perm::ADMIN))
                 && !matches!(info.status4k, status::MEDIA_PENDING | status::MEDIA_PROCESSING | status::MEDIA_AVAILABLE)
-                && seerr.public_settings().await.is_ok_and(|s| s.movie_4k_enabled);
+                && settings.movie_4k_enabled;
             // The button only shows when there is something left to ask for: a series with a season
             // nobody has requested, or a film that is not requested, processing or available yet.
             let can_request = may_request
@@ -769,6 +884,27 @@ impl Ctx {
                 } else {
                     !matches!(info.status, status::MEDIA_PENDING | status::MEDIA_PROCESSING | status::MEDIA_PARTIAL | status::MEDIA_AVAILABLE)
                 };
+            // Already asked for and nothing left to request: a greyed-out button says who asked, so nobody asks again.
+            let waiting = |st: i32| matches!(st, status::MEDIA_PENDING | status::MEDIA_PROCESSING);
+            let requested_by = if can_request {
+                String::new()
+            } else if waiting(info.status) || (kind == "tv" && seasons.iter().any(|x| !x.requestable && x.status.starts_with("Requested"))) {
+                match requesters(&info.requests, user.id, false, None) {
+                    by if by.is_empty() => "Already requested".to_string(),
+                    by => format!("Requested by {by}"),
+                }
+            } else {
+                String::new()
+            };
+            let requested_4k = if kind == "movie" && waiting(info.status4k) {
+                match requesters(&info.requests, user.id, true, None) {
+                    by if by.is_empty() => "4K already requested".to_string(),
+                    by => format!("4K requested by {by}"),
+                }
+            } else {
+                String::new()
+            };
+            let facts = detail_facts(&d, &kind, settings.region.as_deref());
 
             let cast: Vec<CardData> = d
                 .credits
@@ -819,6 +955,8 @@ impl Ctx {
                 status_kind,
                 request_label: if kind == "tv" { "Request seasons" } else { "Request" }.into(),
                 can_request,
+                requested_by: requested_by.into(),
+                requested_4k: requested_4k.into(),
                 can_report: info.id > 0,
                 in_library: library_id.is_some() || info.status == status::MEDIA_AVAILABLE,
                 watchlisted: d.on_user_watchlist.unwrap_or(false),
@@ -829,6 +967,8 @@ impl Ctx {
                 ui.set_sr_detail(detail.into_ui());
                 ui.set_sr_cast(cards_model(&cast));
                 ui.set_sr_seasons(ModelRc::new(VecModel::from(seasons)));
+                let rows: Vec<InfoRow> = facts.into_iter().map(|(l, v)| InfoRow { head: false, label: l.into(), value: v.into() }).collect();
+                ui.set_sr_facts(ModelRc::new(VecModel::from(rows)));
             });
             ctx.spawn_images(&client, my, jobs);
         });
@@ -2455,6 +2595,42 @@ mod tests {
         let one = [ep(3, 7)];
         let r: Vec<&Item> = one.iter().collect();
         assert_eq!(describe_eps(&r), "S3 E7");
+    }
+
+    #[test]
+    fn names_who_requested() {
+        let req = |uid: i64, name: &str, is4k: bool, st: i32, seasons: &[i32]| sr::Request {
+            status: st,
+            is4k,
+            requested_by: Some(sr::User { id: uid, display_name: Some(name.into()), ..Default::default() }),
+            seasons: seasons.iter().map(|n| sr::ReqSeason { season_number: *n }).collect(),
+            ..Default::default()
+        };
+        let reqs = vec![req(1, "Me", false, status::REQ_APPROVED, &[1]), req(2, "Sam", false, status::REQ_PENDING, &[2]), req(3, "Ann", true, status::REQ_PENDING, &[]), req(4, "Bo", false, status::REQ_DECLINED, &[])];
+        assert_eq!(requesters(&reqs, 1, false, None), "Sam and you");
+        assert_eq!(requesters(&reqs, 1, false, Some(2)), "Sam");
+        assert_eq!(requesters(&reqs, 1, false, Some(1)), "you");
+        assert_eq!(requesters(&reqs, 1, true, None), "Ann");
+        assert_eq!(requesters(&[], 1, false, None), "");
+    }
+
+    #[test]
+    fn lists_release_dates_and_money() {
+        assert_eq!(money(165_000_000), "$165,000,000");
+        assert_eq!(money(999), "$999");
+        let d: sr::Detail = serde_json::from_str(r#"{"id":1,"status":"Released","budget":160000000,"revenue":836800000,"originalLanguage":"en",
+            "spokenLanguages":[{"english_name":"English","iso_639_1":"en","name":"English"}],
+            "releases":{"results":[{"iso_3166_1":"GB","release_dates":[{"type":3,"release_date":"2010-07-16T00:00:00.000Z"}]},
+              {"iso_3166_1":"US","release_dates":[{"type":3,"release_date":"2010-07-15T00:00:00.000Z"},{"type":4,"release_date":"2010-12-07T00:00:00.000Z"},{"type":5,"release_date":"2010-12-07T00:00:00.000Z"}]}]}}"#).unwrap();
+        let f = detail_facts(&d, "movie", Some("GB"));
+        let get = |l: &str| f.iter().find(|x| x.0 == l).map(|x| x.1.clone()).unwrap_or_default();
+        assert_eq!(get("In cinemas"), "16 Jul 2010");
+        assert_eq!(get("Digital"), "7 Dec 2010");
+        assert_eq!(get("Physical"), "7 Dec 2010");
+        assert_eq!(get("Budget"), "$160,000,000");
+        assert_eq!(get("Revenue"), "$836,800,000");
+        assert_eq!(get("Original language"), "English");
+        assert_eq!(get("Status"), "Released");
     }
 
     #[test]

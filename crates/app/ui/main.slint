@@ -565,6 +565,12 @@ export global Prefs {
     in-out property <string> pin-error;
     callback pin-enter(string);
     callback pin-set(string);
+    // Settings > Account: change the media server password (Emby / Jellyfin); Plex opens plex.tv.
+    in-out property <bool> pw-open;
+    in-out property <bool> pw-busy;
+    in-out property <string> pw-error;
+    callback pw-change(string, string, string);
+    callback pw-plex();
     // Seerr film page: a 4K copy can be asked for.
     in-out property <bool> can-4k;
     callback request-4k();
@@ -893,6 +899,9 @@ export struct SDetail {
     status-kind: int,
     request-label: string,
     can-request: bool,
+    // Already asked for: the greyed-out button's text ("Requested by Sam"); empty when not.
+    requested-by: string,
+    requested-4k: string,
     can-report: bool,
     in-library: bool,
     watchlisted: bool,
@@ -1530,14 +1539,16 @@ component PillButton inherits Rectangle {
         alignment: center;
         if root.icon.width > 0: Image {
             source: root.icon;
-            colorize: root.primary ? Palette.accent-foreground : Palette.foreground;
+            colorize: root.primary && root.enabled ? Palette.accent-foreground : Palette.foreground;
+            opacity: root.enabled ? 1 : 0.5;
             width: 18px;
             height: 18px;
             y: (parent.height - self.height) / 2;
         }
         Text {
             text: root.text;
-            color: root.primary ? Palette.accent-foreground : Palette.foreground;
+            color: root.primary && root.enabled ? Palette.accent-foreground : Palette.foreground;
+            opacity: root.enabled ? 1 : 0.55;
             font-size: 14px * Scale.text-scale;
             font-weight: 600;
             vertical-alignment: center;
@@ -1867,10 +1878,12 @@ component CardMenuRow inherits Rectangle {
     in property <string> label;
     in property <image> icon;
     in property <bool> on: false;
+    in property <bool> enabled: true;
     callback clicked();
     height: Device.touch ? 50px : 36px;
     border-radius: 6px;
-    background: ra.has-hover ? Palette.control-hover : transparent;
+    opacity: root.enabled ? 1 : 0.45;
+    background: ra.has-hover && root.enabled ? Palette.control-hover : transparent;
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
@@ -1890,7 +1903,7 @@ component CardMenuRow inherits Rectangle {
             overflow: elide;
         }
     }
-    ra := Tap { clicked => { root.clicked(); } }
+    ra := Tap { enabled: root.enabled; clicked => { root.clicked(); } }
 }
 
 /// "Options" on a detail page: the occasional actions (follow, hide, remove from Continue Watching,
@@ -2008,7 +2021,9 @@ component CardView inherits Rectangle {
     property <bool> can-dl: !root.sr && DownloadsUi.allowed && (root.card.kind == "Movie" || root.card.kind == "Episode" || root.card.kind == "Video" || root.card.kind == "Series" || root.card.kind == "Season" || root.card.kind == "BoxSet");
     property <bool> in-cw: !root.sr && root.card.progress > 0 && root.card.progress < 1;
     property <bool> can-request: root.sr && root.card.badge == "" && !root.asked;
-    property <int> rows: root.sr ? (1 + (root.can-request ? 1 : 0)) : (1 + (root.can-play ? 1 : 0) + 2 + (root.can-follow ? 1 : 0) + (root.in-cw ? 1 : 0) + (root.can-dl ? 2 : 0) + (Prefs.can-playlist ? 1 : 0));
+    // Already asked for (by anyone): a greyed-out row says so instead of offering it again.
+    property <bool> requested: root.sr && (root.asked || root.card.badge == "Requested" || root.card.badge == "Processing");
+    property <int> rows: root.sr ? (1 + (root.can-request || root.requested ? 1 : 0)) : (1 + (root.can-play ? 1 : 0) + 2 + (root.can-follow ? 1 : 0) + (root.in-cw ? 1 : 0) + (root.can-dl ? 2 : 0) + (Prefs.can-playlist ? 1 : 0));
     property <length> menu-w: 240px;
     property <length> menu-h: root.rows * (Device.touch ? 50px : 36px) + 16px + 2px * root.rows;
     property <length> menu-x: 0px;
@@ -2254,6 +2269,11 @@ component CardView inherits Rectangle {
                     label: "Request";
                     icon: @image-url("icons/requests.svg");
                     clicked => { root.asked = true; root.request(); }
+                }
+                if root.requested: CardMenuRow {
+                    label: "Already requested";
+                    icon: @image-url("icons/requests.svg");
+                    enabled: false;
                 }
                 if !root.sr: CardMenuRow {
                     label: CardMenu.played ? "Mark unwatched" : "Mark watched";
@@ -2829,7 +2849,7 @@ export component AppWindow inherits Window {
     callback app-background();
     /// Something is open over the page; on TV the remote's focus moves into it (dpad 5).
     property <bool> any-modal: root.confirm-open || root.sr-report-open || root.sr-request-open || CastUi.open
-        || (CastUi.sheet && CastUi.active != "") || root.play-error != "" || root.sub-dialog-open || DvrUi.sheet || Prefs.pin-for >= 0 || Prefs.playlist-for != "";
+        || (CastUi.sheet && CastUi.active != "") || root.play-error != "" || root.sub-dialog-open || DvrUi.sheet || Prefs.pin-for >= 0 || Prefs.pw-open || Prefs.playlist-for != "";
     changed any-modal => { if Device.tv || DpadNav.pad { root.dpad(5); } }
     /// Changing this puts the remote's focus on the player's play / pause button.
     in-out property <int> player-focus-req: 0;
@@ -2924,6 +2944,7 @@ export component AppWindow inherits Window {
     in property <SDetail> sr-detail;
     in property <[Card]> sr-cast;
     in property <[SSeason]> sr-seasons;
+    in property <[InfoRow]> sr-facts;
     in property <[SReq]> sr-requests;
     in-out property <int> sr-req-filter: 0;
     in property <int> sr-req-total: 0;
@@ -3317,6 +3338,7 @@ export component AppWindow inherits Window {
             if e.text == Key.Back || e.text == Key.Escape {
                 if root.confirm-open { root.confirm-open = false; return accept; }
                 if Prefs.pin-for >= 0 { Prefs.pin-for = -1; return accept; }
+                if Prefs.pw-open { Prefs.pw-open = false; return accept; }
                 if Prefs.playlist-for != "" { Prefs.playlist-for = ""; return accept; }
                 if DvrUi.sheet { DvrUi.sheet = false; return accept; }
                 if root.sr-report-open { root.sr-report-open = false; return accept; }
@@ -5351,7 +5373,6 @@ export component AppWindow inherits Window {
                         SettingRow {
                             title: root.user-name;
                             description: root.server-text;
-                            divider: false;
                             Button {
                                 text: "Switch server";
                                 clicked => { root.switch-server(); }
@@ -5359,6 +5380,18 @@ export component AppWindow inherits Window {
                             Button {
                                 text: "Sign out";
                                 clicked => { root.sign-out(); }
+                            }
+                        }
+                        SettingRow {
+                            title: "Password";
+                            description: root.is-plex ? "A Plex password belongs to your plex.tv account; change it there." : "Change the password you sign in to this server with.";
+                            divider: false;
+                            Button {
+                                text: root.is-plex ? "Open plex.tv" : "Change";
+                                clicked => {
+                                    if root.is-plex { Prefs.pw-plex(); }
+                                    else { Prefs.pw-error = ""; Prefs.pw-open = true; }
+                                }
                             }
                         }
                     }
@@ -5578,6 +5611,7 @@ export component AppWindow inherits Window {
                 content-width: self.visible-width;
                 mouse-drag-pan-enabled: true;
                 VerticalLayout {
+                    alignment: start;
                     padding-bottom: root.under-bar;
                     Rectangle {
                         height: root.narrow ? sr-text.y + sr-text.height + 24px : 420px;
@@ -5635,6 +5669,23 @@ export component AppWindow inherits Window {
                                 font-size: 14px * Scale.text-scale;
                                 wrap: word-wrap;
                             }
+                            // Phones: the greyed-out "Requested by…" buttons get a line each, so the row still fits.
+                            if root.narrow && root.sr-detail.requested-by != "": HorizontalLayout {
+                                alignment: start;
+                                PillButton {
+                                    text: root.sr-detail.requested-by;
+                                    icon: @image-url("icons/requests.svg");
+                                    enabled: false;
+                                }
+                            }
+                            if root.narrow && root.sr-detail.requested-4k != "": HorizontalLayout {
+                                alignment: start;
+                                PillButton {
+                                    text: root.sr-detail.requested-4k;
+                                    icon: @image-url("icons/requests.svg");
+                                    enabled: false;
+                                }
+                            }
                             HorizontalLayout {
                                 spacing: 10px;
                                 alignment: start;
@@ -5649,6 +5700,16 @@ export component AppWindow inherits Window {
                                     icon: @image-url("icons/requests.svg");
                                     primary: !root.sr-detail.in-library;
                                     clicked => { root.sr-request-start(); }
+                                }
+                                if !root.narrow && root.sr-detail.requested-by != "": PillButton {
+                                    text: root.sr-detail.requested-by;
+                                    icon: @image-url("icons/requests.svg");
+                                    enabled: false;
+                                }
+                                if !root.narrow && root.sr-detail.requested-4k != "": PillButton {
+                                    text: root.sr-detail.requested-4k;
+                                    icon: @image-url("icons/requests.svg");
+                                    enabled: false;
                                 }
                                 if Prefs.can-4k: PillButton {
                                     text: "Request in 4K";
@@ -5671,6 +5732,46 @@ export component AppWindow inherits Window {
                                 wrap: word-wrap;
                                 overflow: elide;
                                 vertical-stretch: 1;
+                            }
+                        }
+                    }
+                    if root.sr-facts.length > 0: VerticalLayout {
+                        padding-left: 24px;
+                        padding-right: 24px;
+                        padding-bottom: 8px;
+                        spacing: 8px;
+                        Heading { text: "Details"; }
+                        Rectangle {
+                            background: Palette.control-background;
+                            border-radius: 10px;
+                            border-width: 1px;
+                            border-color: Palette.border;
+                            VerticalLayout {
+                                padding: 16px;
+                                spacing: 5px;
+                                // Laid out by hand: a layout can't size a row from wrapped text.
+                                for r in root.sr-facts: Rectangle {
+                                    height: max(fl.preferred-height, fv.preferred-height);
+                                    fl := Text {
+                                        x: 0px;
+                                        y: 0px;
+                                        width: root.narrow ? 110px : 150px;
+                                        text: r.label;
+                                        color: Palette.foreground;
+                                        opacity: 0.6;
+                                        font-size: 13px * Scale.text-scale;
+                                        overflow: elide;
+                                    }
+                                    fv := Text {
+                                        x: fl.width + 14px;
+                                        y: 0px;
+                                        width: parent.width - self.x;
+                                        text: r.value;
+                                        color: Palette.foreground;
+                                        font-size: 13px * Scale.text-scale;
+                                        wrap: word-wrap;
+                                    }
+                                }
                             }
                         }
                     }
@@ -8581,6 +8682,74 @@ export component AppWindow inherits Window {
         }
     }
 
+    if Prefs.pw-open: Rectangle {
+        background: #000000d0;
+        TouchArea { }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: min(400px, root.width - 32px);
+                    height: pw-col.preferred-height;
+                    background: Palette.alternate-background;
+                    border-radius: 16px;
+                    border-width: 1px;
+                    border-color: Palette.border;
+                    pw-col := VerticalLayout {
+                        padding: 22px;
+                        spacing: 12px;
+                        Text {
+                            text: "Change password";
+                            font-size: 20px * Scale.text-scale;
+                            font-weight: 700;
+                            color: Palette.foreground;
+                        }
+                        Text {
+                            text: "Leave the current password empty if you're an administrator or don't have one yet.";
+                            color: Palette.foreground;
+                            opacity: 0.7;
+                            font-size: 12px * Scale.text-scale;
+                            wrap: word-wrap;
+                        }
+                        pw-cur := LineEdit {
+                            input-type: InputType.password;
+                            placeholder-text: "Current password";
+                        }
+                        pw-new := LineEdit {
+                            input-type: InputType.password;
+                            placeholder-text: "New password";
+                        }
+                        pw-again := LineEdit {
+                            input-type: InputType.password;
+                            placeholder-text: "New password again";
+                            accepted => { Prefs.pw-change(pw-cur.text, pw-new.text, pw-again.text); }
+                        }
+                        if Prefs.pw-error != "": Text {
+                            text: Prefs.pw-error;
+                            color: #ff7b7b;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: end;
+                            Button {
+                                text: "Cancel";
+                                clicked => { Prefs.pw-open = false; }
+                            }
+                            Button {
+                                text: Prefs.pw-busy ? "Saving…" : "Change";
+                                primary: true;
+                                enabled: !Prefs.pw-busy;
+                                clicked => { Prefs.pw-change(pw-cur.text, pw-new.text, pw-again.text); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     if Prefs.pin-for >= 0: Rectangle {
         background: #000000d0;
         TouchArea { }
@@ -8698,6 +8867,7 @@ export component AppWindow inherits Window {
                                             color: Palette.foreground;
                                             opacity: 0.6;
                                             font-size: 11px * Scale.text-scale;
+                                            overflow: elide;
                                         }
                                     }
                                     if s.requestable: ToggleSwitch {

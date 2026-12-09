@@ -8,6 +8,7 @@
 //! - `SUPPORTS_MATERIAL` / `set_material()`: Mica/Acrylic window backdrops
 //! - `system_notify()`: a system notification (the in-app banner is separate)
 //! - `open_folder()`: reveal a folder in the file manager, where there is one
+//! - `open_link()`: open a web page in the default browser
 //! - `watch_controllers()`, `set_cec()`: game controllers and a USB-CEC adapter (Windows)
 //! - `display_modes()`, `set_display_mode()`: refresh-rate switching
 //! - `start_at_login()` (Windows), `schedule_background_checks()` (Android): notifications while closed

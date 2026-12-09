@@ -155,6 +155,8 @@ pub struct MediaInfo {
     pub seasons: Vec<SeasonStatus>,
     pub download_status: Vec<Download>,
     pub download_status4k: Vec<Download>,
+    /// Everyone's requests for this title (on the details endpoints; search results may leave it out).
+    pub requests: Vec<Request>,
 }
 
 impl MediaInfo {
@@ -261,6 +263,90 @@ pub struct Detail {
     pub credits: Option<Credits>,
     /// Whether the signed-in user has this on their Seerr watchlist.
     pub on_user_watchlist: Option<bool>,
+    /// "Released", "In Production", "Returning Series", "Ended"…
+    pub status: Option<String>,
+    pub original_language: Option<String>,
+    pub budget: Option<i64>,
+    pub revenue: Option<i64>,
+    /// Films: release dates by country (cinema, digital, physical…).
+    pub releases: Option<Releases>,
+    pub production_companies: Vec<Company>,
+    pub production_countries: Vec<Country>,
+    pub spoken_languages: Vec<Language>,
+    /// Series.
+    pub last_air_date: Option<String>,
+    pub next_episode_to_air: Option<AirEpisode>,
+    pub number_of_episodes: Option<i32>,
+    pub episode_run_time: Vec<i32>,
+    pub networks: Vec<Company>,
+    pub created_by: Vec<Creator>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Releases {
+    pub results: Vec<CountryReleases>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct CountryReleases {
+    pub iso_3166_1: String,
+    pub release_dates: Vec<ReleaseDate>,
+}
+
+/// TMDB release types.
+pub mod release {
+    pub const PREMIERE: i32 = 1;
+    pub const LIMITED: i32 = 2;
+    pub const THEATRICAL: i32 = 3;
+    pub const DIGITAL: i32 = 4;
+    pub const PHYSICAL: i32 = 5;
+    pub const TV: i32 = 6;
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct ReleaseDate {
+    #[serde(rename = "type")]
+    pub kind: i32,
+    pub release_date: String,
+    pub certification: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Company {
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Country {
+    pub iso_3166_1: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Language {
+    pub iso_639_1: String,
+    pub english_name: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AirEpisode {
+    pub air_date: Option<String>,
+    pub season_number: i32,
+    pub episode_number: i32,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Creator {
+    pub name: String,
 }
 
 /// A cast member's profile.
@@ -368,6 +454,8 @@ pub struct PublicSettings {
     pub media_server_login: bool,
     #[serde(rename = "movie4kEnabled")]
     pub movie_4k_enabled: bool,
+    /// The server's discover region (ISO 3166-1), if one is set.
+    pub region: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -819,6 +907,16 @@ mod tests {
         assert_eq!(downloads_label(&[ep(1, 3), ep(1, 4), ep(1, 5)]).as_deref(), Some("Processing S01E03 +2"));
         let movie = Download { size: 1000.0, size_left: 370.0, ..Default::default() };
         assert_eq!(downloads_label(&[movie]).as_deref(), Some("Processing · 63%"));
+    }
+
+    #[test]
+    fn parses_requests_on_media_info() {
+        let d: Detail = serde_json::from_str(r#"{"id":1,"mediaInfo":{"id":9,"status":2,"requests":[{"id":4,"status":1,"is4k":false,"requestedBy":{"id":2,"displayName":"Sam"},"seasons":[{"seasonNumber":1}]}]},"networks":[{"name":"HBO"}],"nextEpisodeToAir":{"airDate":"2026-12-20","seasonNumber":2,"episodeNumber":3}}"#).unwrap();
+        let info = d.media_info.unwrap();
+        assert_eq!(info.requests[0].requested_by.as_ref().unwrap().name(), "Sam");
+        assert_eq!(info.requests[0].seasons[0].season_number, 1);
+        assert_eq!(d.networks[0].name, "HBO");
+        assert_eq!(d.next_episode_to_air.unwrap().episode_number, 3);
     }
 
     #[test]

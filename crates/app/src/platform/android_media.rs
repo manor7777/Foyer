@@ -191,6 +191,11 @@ pub fn update_open(url: &str) -> Result<(), String> {
     .map_err(|e| format!("Couldn't open the browser ({e})."))
 }
 
+/// Opens a web page in the browser (the same plain view intent as the update link).
+pub fn open_link(url: &str) -> Result<(), String> {
+    update_open(url)
+}
+
 // ---------------------------------------------------------------- media session
 
 fn load_callback_class(env: &mut JNIEnv<'_>, act: &JObject<'_>) -> jni::errors::Result<GlobalRef> {

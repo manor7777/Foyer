@@ -40,6 +40,11 @@ pub fn open_folder(dir: &Path) {
     let _ = xdg_open(dir);
 }
 
+/// Opens a web page in the default browser.
+pub fn open_link(url: &str) -> Result<(), String> {
+    xdg_open(url)
+}
+
 /// The package manager for the release file this system takes (see `update::asset`): apt on Debian and Ubuntu,
 /// dnf on Fedora. Anything else updates through the browser.
 fn package_tool() -> &'static str {
