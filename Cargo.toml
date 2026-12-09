@@ -11,7 +11,7 @@ i-slint-backend-android-activity = { path = "vendor/i-slint-backend-android-acti
 
 [workspace.package]
 edition = "2021"
-version = "0.35.1"
+version = "0.35.2"
 
 [profile.release]
 opt-level = 3

@@ -2,6 +2,12 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.35.2
+
+**New (Windows, Linux and Android)**
+- Requests: studios, networks and genres are links. On a title's page the *Details* box has chips for its genres and its studios (films) or networks (series); tap one to see that studio's, network's or genre's titles, with a filter box and an All / Not requested / Requested / In library filter. *Load more* fetches further pages; the filter covers what is loaded.
+- Requests: the Discover page now has Seerr's home rows: Movie genres, Studios, Series genres and Networks, between the trending and upcoming rows. Studios and networks show their logo, genres a backdrop. They work with touch, a mouse and a TV remote.
+
 ## Foyer 0.35.1
 
 **New (Windows, Linux and Android)**

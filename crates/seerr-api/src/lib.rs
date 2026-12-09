@@ -215,7 +215,17 @@ pub struct Page<T> {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct Genre {
+    pub id: i64,
     pub name: String,
+}
+
+/// One tile of Seerr's genre sliders: a genre and a few backdrops from its titles.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct GenreSlide {
+    pub id: i64,
+    pub name: String,
+    pub backdrops: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -317,7 +327,10 @@ pub struct ReleaseDate {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct Company {
+    pub id: i64,
     pub name: String,
+    #[serde(rename = "logoPath")]
+    pub logo_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -482,6 +495,12 @@ pub enum Discover {
     Tv,
     UpcomingMovies,
     UpcomingTv,
+    /// Movies from one studio (TMDB company id).
+    Studio(i64),
+    /// Series from one network (TMDB network id).
+    Network(i64),
+    MovieGenre(i64),
+    TvGenre(i64),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -684,13 +703,44 @@ impl Seerr {
 
     pub async fn discover(&self, kind: Discover, page: u32) -> Result<Page<Media>> {
         let p = match kind {
-            Discover::Trending => "/discover/trending",
-            Discover::Movies => "/discover/movies",
-            Discover::Tv => "/discover/tv",
-            Discover::UpcomingMovies => "/discover/movies/upcoming",
-            Discover::UpcomingTv => "/discover/tv/upcoming",
+            Discover::Trending => "/discover/trending".to_string(),
+            Discover::Movies => "/discover/movies".to_string(),
+            Discover::Tv => "/discover/tv".to_string(),
+            Discover::UpcomingMovies => "/discover/movies/upcoming".to_string(),
+            Discover::UpcomingTv => "/discover/tv/upcoming".to_string(),
+            Discover::Studio(id) => format!("/discover/movies/studio/{id}"),
+            Discover::Network(id) => format!("/discover/tv/network/{id}"),
+            Discover::MovieGenre(id) => format!("/discover/movies/genre/{id}"),
+            Discover::TvGenre(id) => format!("/discover/tv/genre/{id}"),
         };
-        self.get(&format!("{p}?page={page}&language=en")).await
+        let mut page: Page<Media> = self.get(&format!("{p}?page={page}&language=en")).await?;
+        // Studio, network and genre lists don't always say what each result is.
+        let fill = match kind {
+            Discover::Studio(_) | Discover::MovieGenre(_) => Some("movie"),
+            Discover::Network(_) | Discover::TvGenre(_) => Some("tv"),
+            _ => None,
+        };
+        if let Some(t) = fill {
+            for m in page.results.iter_mut().filter(|m| m.media_type.is_empty()) {
+                m.media_type = t.to_string();
+            }
+        }
+        Ok(page)
+    }
+
+    /// Seerr's genre sliders: `kind` is "movie" or "tv".
+    pub async fn genre_slider(&self, kind: &str) -> Result<Vec<GenreSlide>> {
+        self.get(&format!("/discover/genreslider/{kind}?language=en")).await
+    }
+
+    /// A studio's name and logo.
+    pub async fn studio(&self, id: i64) -> Result<Company> {
+        self.get(&format!("/studio/{id}")).await
+    }
+
+    /// A TV network's name and logo.
+    pub async fn network(&self, id: i64) -> Result<Company> {
+        self.get(&format!("/network/{id}")).await
     }
 
     /// A user's Seerr watchlist (title + TMDB id only; posters need a detail lookup).

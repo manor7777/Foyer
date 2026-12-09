@@ -880,6 +880,18 @@ export global AlertsUi {
     callback mute-requests();
 }
 
+/// Something on a Seerr title page to browse: a studio, network or genre.
+export struct SLink {
+    kind: string,
+    id: string,
+    name: string,
+}
+
+export struct SLinkRow {
+    label: string,
+    links: [SLink],
+}
+
 export struct InfoRow {
     head: bool,
     label: string,
@@ -2001,6 +2013,85 @@ component DetailMenu inherits Rectangle {
     }
 }
 
+/// A studio, network or genre on the Requests home page: a logo, or a backdrop under the name.
+component TileView inherits Rectangle {
+    in property <Card> card;
+    callback clicked();
+    property <bool> logo: root.card.kind == "studio" || root.card.kind == "network";
+    width: 200px * Scale.factor;
+    height: 100px * Scale.factor;
+    border-radius: 10px;
+    clip: true;
+    // Dark in both themes: the logos are whitened.
+    background: ta.has-hover ? #2c3140 : #1f232d;
+    if root.card.image.width > 0: Image {
+        x: root.logo ? 22px : 0px;
+        y: root.logo ? 18px : 0px;
+        width: parent.width - 2 * self.x;
+        height: parent.height - 2 * self.y;
+        source: root.card.image;
+        image-fit: root.logo ? contain : cover;
+    }
+    if !root.logo: Rectangle {
+        background: @linear-gradient(0deg, #000000cc 0%, #00000055 100%);
+    }
+    if !root.logo || root.card.image.width == 0: Text {
+        x: 12px;
+        width: parent.width - 24px;
+        text: root.card.title;
+        color: white;
+        font-size: 16px * Scale.text-scale;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        wrap: word-wrap;
+    }
+    fs := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; }
+            return reject;
+        }
+    }
+    Rectangle {
+        border-radius: root.border-radius;
+        border-width: fs.has-focus ? 3px : (ta.has-hover ? 2px : 0px);
+        border-color: Palette.accent-background;
+    }
+    ta := Tap {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// A small link on a Seerr title page (a genre, studio or network).
+component LinkChip inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    height: 30px;
+    width: lt.preferred-width + 26px;
+    border-radius: 15px;
+    background: ta.pressed ? Palette.control-hover.darker(0.1) : (ta.has-hover ? Palette.control-hover : Palette.background);
+    border-width: fs.has-focus ? 2px : 1px;
+    border-color: fs.has-focus ? Palette.accent-background : Palette.border;
+    lt := Text {
+        text: root.text;
+        color: Palette.foreground;
+        font-size: 13px * Scale.text-scale;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    fs := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; }
+            return reject;
+        }
+    }
+    ta := Tap {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 component CardView inherits Rectangle {
     in property <Card> card;
     in property <bool> wide: false;
@@ -2945,6 +3036,7 @@ export component AppWindow inherits Window {
     in property <[Card]> sr-cast;
     in property <[SSeason]> sr-seasons;
     in property <[InfoRow]> sr-facts;
+    in property <[SLinkRow]> sr-links;
     in property <[SReq]> sr-requests;
     in-out property <int> sr-req-filter: 0;
     in property <int> sr-req-total: 0;
@@ -2984,6 +3076,10 @@ export component AppWindow inherits Window {
     in-out property <int> sr-person-filter: 0;
     in property <string> sr-browse-title;
     in property <bool> sr-browse-more: false;
+    in-out property <string> sr-browse-query;
+    in-out property <int> sr-browse-filter: 0;
+    callback sr-browse-refilter();
+    callback sr-open-collection(string, string, string);
     callback sr-open-person(string);
     callback sr-person-refilter();
     callback sr-browse(string);
@@ -5550,7 +5646,9 @@ export component AppWindow inherits Window {
                         spacing: 18px;
                         for row in root.sr-rows: VerticalLayout {
                             spacing: 8px;
-                            Rectangle {
+                            // Tile rows (studios, networks, genres) have no "view all".
+                            if row.wide: Heading { text: row.title; }
+                            if !row.wide: Rectangle {
                                 height: 30px;
                                 HorizontalLayout {
                                     alignment: start;
@@ -5563,7 +5661,19 @@ export component AppWindow inherits Window {
                                     clicked => { root.sr-browse(row.title); }
                                 }
                             }
-                            HScroll {
+                            if row.wide: HScroll {
+                                height: 100px * Scale.factor + 8px;
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    padding-top: 4px;
+                                    padding-bottom: 4px;
+                                    for t in row.cards: TileView {
+                                        card: t;
+                                        clicked => { root.sr-open-collection(t.kind, t.id, t.title); }
+                                    }
+                                }
+                            }
+                            if !row.wide: HScroll {
                                 height: 225px * Scale.factor + 64px;
                                 HorizontalLayout {
                                     spacing: 14px;
@@ -5735,7 +5845,7 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
-                    if root.sr-facts.length > 0: VerticalLayout {
+                    if root.sr-facts.length > 0 || root.sr-links.length > 0: VerticalLayout {
                         padding-left: 24px;
                         padding-right: 24px;
                         padding-bottom: 8px;
@@ -5770,6 +5880,36 @@ export component AppWindow inherits Window {
                                         color: Palette.foreground;
                                         font-size: 13px * Scale.text-scale;
                                         wrap: word-wrap;
+                                    }
+                                }
+                                // Genres and studios / networks: each opens its titles.
+                                for lr in root.sr-links: Rectangle {
+                                    height: 36px;
+                                    ll := Text {
+                                        x: 0px;
+                                        y: 0px;
+                                        height: parent.height;
+                                        width: root.narrow ? 110px : 150px;
+                                        text: lr.label;
+                                        color: Palette.foreground;
+                                        opacity: 0.6;
+                                        font-size: 13px * Scale.text-scale;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                    HScroll {
+                                        x: ll.width + 14px;
+                                        width: parent.width - self.x;
+                                        height: parent.height;
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            padding-top: 3px;
+                                            padding-bottom: 3px;
+                                            for l in lr.links: LinkChip {
+                                                text: l.name;
+                                                clicked => { root.sr-open-collection(l.kind, l.id, l.name); }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -5966,6 +6106,27 @@ export component AppWindow inherits Window {
                     spacing: 14px;
                     padding-bottom: 24px + root.under-bar;
                     Heading { text: root.sr-browse-title; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        LineEdit {
+                            placeholder-text: "Filter these titles";
+                            text <=> root.sr-browse-query;
+                            edited => { root.sr-browse-refilter(); }
+                            horizontal-stretch: 1;
+                        }
+                        Dropdown {
+                            width: root.narrow ? 140px : 170px;
+                            model: ["All", "Not requested", "Requested", "In library"];
+                            current-index <=> root.sr-browse-filter;
+                            selected => { root.sr-browse-refilter(); }
+                        }
+                    }
+                    if root.sr-cards.length == 0 && !busy && (root.sr-browse-query != "" || root.sr-browse-filter != 0): Text {
+                        text: root.sr-browse-more ? "Nothing matches yet. Load more to look further." : "Nothing matches.";
+                        color: Palette.foreground;
+                        opacity: 0.6;
+                        wrap: word-wrap;
+                    }
                     GridLayout {
                         spacing: 14px;
                         for c[i] in root.sr-cards: CardView {

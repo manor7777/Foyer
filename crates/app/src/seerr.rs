@@ -181,14 +181,110 @@ pub struct SeerrState {
     pub report: ReportState,
     pub library_id: Option<String>,
     pub titles: HashMap<(String, i64), TitleInfo>,
-    /// "View all" page: which discover list, last page loaded, total pages, cards shown.
-    pub browse: Option<(Discover, u32, u32, usize)>,
+    /// "View all" page: which discover list, last page loaded, total pages.
+    pub browse: Option<(Discover, u32, u32)>,
+    /// Everything loaded on the "view all" page; the filter box and dropdown pick from it.
+    pub browse_items: Vec<sr::Media>,
+    /// Studio / network names and logos for the home rows, fetched once per session: (is network, id).
+    pub logos: HashMap<(bool, i64), (String, Option<String>)>,
     /// A cast member's acting credits (the page filters these).
     pub person_credits: Vec<sr::Media>,
 }
 
 pub const REQ_FILTERS: [&str; 6] = ["all", "pending", "approved", "processing", "available", "unavailable"];
 pub const ISSUE_FILTERS: [&str; 3] = ["open", "resolved", "all"];
+
+/// The studios Seerr's home page offers (TMDB company id, name).
+pub const STUDIOS: [(i64, &str); 11] = [
+    (2, "Disney"),
+    (127928, "20th Century Studios"),
+    (34, "Sony Pictures"),
+    (174, "Warner Bros. Pictures"),
+    (33, "Universal"),
+    (4, "Paramount"),
+    (3, "Pixar"),
+    (521, "DreamWorks"),
+    (420, "Marvel Studios"),
+    (9993, "DC"),
+    (41077, "A24"),
+];
+
+/// The networks Seerr's home page offers (TMDB network id, name).
+pub const NETWORKS: [(i64, &str); 22] = [
+    (213, "Netflix"),
+    (2739, "Disney+"),
+    (1024, "Prime Video"),
+    (2552, "Apple TV+"),
+    (453, "Hulu"),
+    (49, "HBO"),
+    (3186, "HBO Max"),
+    (4330, "Paramount+"),
+    (3353, "Peacock"),
+    (64, "Discovery"),
+    (2, "ABC"),
+    (19, "FOX"),
+    (6, "NBC"),
+    (16, "CBS"),
+    (71, "The CW"),
+    (174, "AMC"),
+    (67, "Showtime"),
+    (318, "Starz"),
+    (4, "BBC One"),
+    (56, "Cartoon Network"),
+    (80, "Adult Swim"),
+    (13, "Nickelodeon"),
+];
+
+/// A studio or network logo, whitened like Seerr shows it (the tiles are dark in both themes).
+fn logo_url(path: &str) -> String {
+    format!("https://image.tmdb.org/t/p/w500_filter(duotone,ffffff,bababa){path}")
+}
+
+/// A tile on the home page or a link on a title page: a studio, network or genre to browse.
+fn tile(kind: &str, id: i64, name: &str, image: Option<String>) -> CardData {
+    CardData {
+        id: id.to_string(),
+        kind: kind.to_string(),
+        title: name.to_string(),
+        subtitle: String::new(),
+        progress: 0.0,
+        played: false,
+        favorite: false,
+        image,
+        current: false,
+        next_season: false,
+        badge: String::new(),
+        badge_kind: 0,
+        overview: String::new(),
+    }
+}
+
+/// What a tile or link opens: "studio", "network", "mgenre" (movies) or "tgenre" (series).
+pub fn collection(kind: &str, id: i64) -> Option<Discover> {
+    match kind {
+        "studio" => Some(Discover::Studio(id)),
+        "network" => Some(Discover::Network(id)),
+        "mgenre" => Some(Discover::MovieGenre(id)),
+        "tgenre" => Some(Discover::TvGenre(id)),
+        _ => None,
+    }
+}
+
+/// The clickable rows on a title page: genres, and the studios (movies) or networks (series).
+fn detail_links(d: &sr::Detail, kind: &str) -> Vec<(String, Vec<(String, i64, String)>)> {
+    let mut out = Vec::new();
+    let genre_kind = if kind == "tv" { "tgenre" } else { "mgenre" };
+    let genres: Vec<_> = d.genres.iter().filter(|g| g.id > 0).map(|g| (genre_kind.to_string(), g.id, g.name.clone())).collect();
+    if !genres.is_empty() {
+        out.push(("Genres".to_string(), genres));
+    }
+    let (label, link_kind, list) = if kind == "tv" { ("Network", "network", &d.networks) } else { ("Studios", "studio", &d.production_companies) };
+    let list: Vec<_> = list.iter().filter(|c| c.id > 0).map(|c| (link_kind.to_string(), c.id, c.name.clone())).collect();
+    if !list.is_empty() {
+        out.push((label.to_string(), list));
+    }
+    out
+}
 
 fn media_badge(info: &Option<sr::MediaInfo>) -> (String, i32) {
     let Some(i) = info else { return (String::new(), 0) };
@@ -228,6 +324,16 @@ fn media_card(m: &sr::Media) -> CardData {
         badge_kind,
         overview: m.overview.clone().unwrap_or_default(),
     }
+}
+
+/// The "view all" filter: typed text matches the title; 1 not requested, 2 requested, 3 in the library.
+fn browse_keep(c: &CardData, q: &str, filter: i32) -> bool {
+    let state = match c.badge_kind {
+        0 => 1,
+        1 | 2 => 2,
+        _ => 3,
+    };
+    (q.is_empty() || c.title.to_lowercase().contains(q)) && (filter == 0 || filter == state)
 }
 
 fn nice_date(s: &Option<String>) -> String {
@@ -333,15 +439,28 @@ fn detail_facts(d: &sr::Detail, kind: &str, region: Option<&str>) -> Vec<(String
         }
         add("Episodes", d.number_of_episodes.filter(|n| *n > 0).map(|n| n.to_string()).unwrap_or_default());
         add("Episode length", d.episode_run_time.first().filter(|m| **m > 0).map(|m| runtime_label(*m)).unwrap_or_default());
-        add("Network", d.networks.iter().take(3).map(|n| n.name.clone()).collect::<Vec<_>>().join(", "));
         add("Created by", d.created_by.iter().take(3).map(|n| n.name.clone()).collect::<Vec<_>>().join(", "));
     }
     let lang = d.original_language.clone().unwrap_or_default();
     let lang_name = d.spoken_languages.iter().find(|l| l.iso_639_1 == lang).map(|l| if l.english_name.is_empty() { l.name.clone() } else { l.english_name.clone() });
     add("Original language", lang_name.unwrap_or_else(|| lang.to_uppercase()));
     add("Country", d.production_countries.iter().take(3).map(|c| c.name.clone()).collect::<Vec<_>>().join(", "));
-    add("Studios", d.production_companies.iter().take(3).map(|c| c.name.clone()).collect::<Vec<_>>().join(", "));
+    // A movie's studios are links (detail_links); a series' studios stay text beside its network links.
+    if kind == "tv" {
+        add("Studios", d.production_companies.iter().take(3).map(|c| c.name.clone()).collect::<Vec<_>>().join(", "));
+    }
     out
+}
+
+pub fn links_model(links: Vec<(String, Vec<(String, i64, String)>)>) -> ModelRc<SLinkRow> {
+    let rows: Vec<SLinkRow> = links
+        .into_iter()
+        .map(|(label, l)| SLinkRow {
+            label: label.into(),
+            links: ModelRc::new(VecModel::from(l.into_iter().map(|(kind, id, name)| SLink { kind: kind.into(), id: id.to_string().into(), name: name.into() }).collect::<Vec<_>>())),
+        })
+        .collect();
+    ModelRc::new(VecModel::from(rows))
 }
 
 fn runtime_label(mins: i32) -> String {
@@ -639,32 +758,52 @@ impl Ctx {
         }
         let ctx = self.clone();
         self.rt.spawn(async move {
-            let (a, b, c, d, e) = tokio::join!(
+            let (a, b, c, d, e, mg, tg, logos) = tokio::join!(
                 seerr.discover(Discover::Trending, 1),
                 seerr.discover(Discover::Movies, 1),
                 seerr.discover(Discover::Tv, 1),
                 seerr.discover(Discover::UpcomingMovies, 1),
-                seerr.discover(Discover::UpcomingTv, 1)
+                seerr.discover(Discover::UpcomingTv, 1),
+                seerr.genre_slider("movie"),
+                seerr.genre_slider("tv"),
+                ctx.sr_logos(&seerr)
             );
             if let (Err(sr::Error::NotSignedIn), _) = (&a, &b) {
                 return ctx.sr_error(my, sr::Error::NotSignedIn);
             }
-            let sets: Vec<(&str, Option<sr::Page<sr::Media>>)> =
-                vec![("Trending", a.ok()), ("Popular movies", b.ok()), ("Popular series", c.ok()), ("Upcoming movies", d.ok()), ("Upcoming series", e.ok())];
-            let mut rows: Vec<(String, Vec<CardData>)> = Vec::new();
-            for (title, page) in sets {
-                if let Some(p) = page {
-                    let cards: Vec<CardData> = p.results.iter().filter(|m| m.media_type == "movie" || m.media_type == "tv").map(media_card).collect();
-                    if !cards.is_empty() {
-                        rows.push((title.to_string(), cards));
-                    }
-                }
-            }
-            if rows.is_empty() {
+            let posters = |p: Option<sr::Page<sr::Media>>| -> Vec<CardData> {
+                p.map(|p| p.results.iter().filter(|m| m.media_type == "movie" || m.media_type == "tv").map(media_card).collect()).unwrap_or_default()
+            };
+            let genres = |g: sr::Result<Vec<sr::GenreSlide>>, kind: &str| -> Vec<CardData> {
+                g.unwrap_or_default().iter().map(|g| tile(kind, g.id, &g.name, g.backdrops.first().map(|b| sr::image_url(b, "w300")))).collect()
+            };
+            let places = |network: bool| -> Vec<CardData> {
+                let list: &[(i64, &str)] = if network { &NETWORKS } else { &STUDIOS };
+                list.iter()
+                    .map(|(id, name)| {
+                        let (n, logo) = logos.get(&(network, *id)).cloned().unwrap_or_else(|| (name.to_string(), None));
+                        tile(if network { "network" } else { "studio" }, *id, &n, logo.as_deref().map(logo_url))
+                    })
+                    .collect()
+            };
+            // Seerr's own home page order. Tile rows (wide) open a studio, network or genre.
+            let sets: Vec<(&str, bool, Vec<CardData>)> = vec![
+                ("Trending", false, posters(a.ok())),
+                ("Popular movies", false, posters(b.ok())),
+                ("Movie genres", true, genres(mg, "mgenre")),
+                ("Upcoming movies", false, posters(d.ok())),
+                ("Studios", true, places(false)),
+                ("Popular series", false, posters(c.ok())),
+                ("Series genres", true, genres(tg, "tgenre")),
+                ("Upcoming series", false, posters(e.ok())),
+                ("Networks", true, places(true)),
+            ];
+            if sets.iter().all(|(_, wide, cards)| *wide || cards.is_empty()) {
                 return ctx.sr_error(my, sr::Error::Server("Seerr returned nothing to show. Is it set up and connected to a media server?".into()));
             }
+            let rows: Vec<(String, bool, Vec<CardData>)> = sets.into_iter().filter(|(_, _, c)| !c.is_empty()).map(|(t, w, c)| (t.to_string(), w, c)).collect();
             let mut jobs: Vec<(Slot, String)> = Vec::new();
-            for (r, (_, cards)) in rows.iter().enumerate() {
+            for (r, (_, _, cards)) in rows.iter().enumerate() {
                 for (i, c) in cards.iter().enumerate() {
                     if let Some(u) = &c.image {
                         jobs.push((Slot::SRow(r, i), u.clone()));
@@ -673,11 +812,42 @@ impl Ctx {
             }
             ctx.post(my, move |ui| {
                 ui.set_busy(false);
-                let rows: Vec<Row> = rows.into_iter().map(|(t, cards)| Row { title: t.into(), wide: false, cards: cards_model(&cards) }).collect();
+                let rows: Vec<Row> = rows.into_iter().map(|(t, wide, cards)| Row { title: t.into(), wide, cards: cards_model(&cards) }).collect();
                 ui.set_sr_rows(ModelRc::new(VecModel::from(rows)));
             });
             ctx.spawn_images(&client, my, jobs);
         });
+    }
+
+    /// Names and logos of the home page's studios and networks, looked up once per session (all at once).
+    async fn sr_logos(&self, seerr: &Seerr) -> HashMap<(bool, i64), (String, Option<String>)> {
+        let known = self.st.lock().unwrap().sr.logos.clone();
+        if !known.is_empty() {
+            return known;
+        }
+        let mut jobs = Vec::new();
+        for (network, list) in [(false, &STUDIOS[..]), (true, &NETWORKS[..])] {
+            for (id, _) in list {
+                let (seerr, id) = (seerr.clone(), *id);
+                jobs.push(tokio::spawn(async move {
+                    let got = if network { seerr.network(id).await } else { seerr.studio(id).await };
+                    ((network, id), got.ok())
+                }));
+            }
+        }
+        let mut out = HashMap::new();
+        for j in jobs {
+            if let Ok((key, Some(c))) = j.await {
+                if !c.name.is_empty() {
+                    out.insert(key, (c.name, c.logo_path.filter(|p| !p.is_empty())));
+                }
+            }
+        }
+        // Only keep a complete answer, so a hiccup is retried next time.
+        if out.len() == STUDIOS.len() + NETWORKS.len() {
+            self.st.lock().unwrap().sr.logos = out.clone();
+        }
+        out
     }
 
     pub fn show_sr_watchlist(&self) {
@@ -797,6 +967,7 @@ impl Ctx {
             ui.set_sr_cast(ModelRc::new(VecModel::<Card>::default()));
             ui.set_sr_seasons(ModelRc::new(VecModel::<SSeason>::default()));
             ui.set_sr_facts(ModelRc::new(VecModel::<InfoRow>::default()));
+            ui.set_sr_links(ModelRc::new(VecModel::<SLinkRow>::default()));
             ui.set_page("sr-detail".into());
         }
         let ctx = self.clone();
@@ -905,6 +1076,7 @@ impl Ctx {
                 String::new()
             };
             let facts = detail_facts(&d, &kind, settings.region.as_deref());
+            let links = detail_links(&d, &kind);
 
             let cast: Vec<CardData> = d
                 .credits
@@ -969,6 +1141,7 @@ impl Ctx {
                 ui.set_sr_seasons(ModelRc::new(VecModel::from(seasons)));
                 let rows: Vec<InfoRow> = facts.into_iter().map(|(l, v)| InfoRow { head: false, label: l.into(), value: v.into() }).collect();
                 ui.set_sr_facts(ModelRc::new(VecModel::from(rows)));
+                ui.set_sr_links(links_model(links));
             });
             ctx.spawn_images(&client, my, jobs);
         });
@@ -1458,14 +1631,25 @@ impl Ctx {
             "Upcoming series" => Discover::UpcomingTv,
             _ => return,
         };
+        self.show_sr_collection(kind, title);
+    }
+
+    /// A studio, network or genre (or a home row's "view all"): its titles, filterable as you type.
+    pub fn show_sr_collection(&self, kind: Discover, title: String) {
         if self.sr_session().is_none() {
             return self.show_sr_connect();
         }
-        self.st.lock().unwrap().sr.browse = Some((kind, 0, 1, 0));
+        {
+            let mut s = self.st.lock().unwrap();
+            s.sr.browse = Some((kind, 0, 1));
+            s.sr.browse_items.clear();
+        }
         if let Some(ui) = self.ui.upgrade() {
             ui.set_sr_cards(ModelRc::new(VecModel::<Card>::default()));
             ui.set_sr_browse_title(title.into());
             ui.set_sr_browse_more(false);
+            ui.set_sr_browse_query("".into());
+            ui.set_sr_browse_filter(0);
             ui.set_page("sr-browse".into());
         }
         self.load_sr_browse(false);
@@ -1474,9 +1658,8 @@ impl Ctx {
     pub fn load_sr_browse(&self, append: bool) {
         let Some((seerr, _)) = self.sr_session() else { return };
         let Some((client, _)) = self.session() else { return };
-        let Some((kind, last, _, loaded)) = self.st.lock().unwrap().sr.browse else { return };
+        let Some((kind, last, _)) = self.st.lock().unwrap().sr.browse else { return };
         let page = if append { last + 1 } else { 1 };
-        let offset = if append { loaded } else { 0 };
         let my = if append { self.gen.load(Ordering::SeqCst) } else { self.begin() };
         let ctx = self.clone();
         self.rt.spawn(async move {
@@ -1484,25 +1667,46 @@ impl Ctx {
                 Ok(p) => p,
                 Err(e) => return ctx.sr_error(my, e),
             };
-            let cards: Vec<CardData> = p.results.iter().filter(|m| m.media_type == "movie" || m.media_type == "tv").map(media_card).collect();
-            ctx.st.lock().unwrap().sr.browse = Some((kind, page, p.total_pages.max(1) as u32, offset + cards.len()));
+            if ctx.gen.load(Ordering::SeqCst) != my {
+                return;
+            }
+            {
+                let mut s = ctx.st.lock().unwrap();
+                if s.sr.browse.map(|b| b.0) != Some(kind) {
+                    return;
+                }
+                s.sr.browse = Some((kind, page, p.total_pages.max(1) as u32));
+                // Pages can overlap as popularity shifts; show each title once.
+                let items = &mut s.sr.browse_items;
+                for m in p.results.into_iter().filter(|m| m.media_type == "movie" || m.media_type == "tv") {
+                    if !items.iter().any(|x| x.id == m.id && x.media_type == m.media_type) {
+                        items.push(m);
+                    }
+                }
+            }
             let more = (page as i64) < p.total_pages;
-            let jobs = cards.iter().enumerate().filter_map(|(i, c)| c.image.clone().map(|u| (Slot::SCard(offset + i), u))).collect();
+            let c2 = ctx.clone();
             ctx.post(my, move |ui| {
                 ui.set_busy(false);
                 ui.set_sr_browse_more(more);
-                if append {
-                    if let Some(m) = ui.get_sr_cards().as_any().downcast_ref::<VecModel<Card>>() {
-                        for c in &cards {
-                            m.push(to_card(c));
-                        }
-                    }
-                } else {
-                    ui.set_sr_cards(cards_model(&cards));
-                }
+                c2.browse_view(ui, my, &client);
             });
-            ctx.spawn_images(&client, my, jobs);
         });
+    }
+
+    /// Re-shows the "view all" page through its filter box and dropdown.
+    pub fn sr_browse_refilter(&self) {
+        let Some((client, _)) = self.session() else { return };
+        let Some(ui) = self.ui.upgrade() else { return };
+        self.browse_view(&ui, self.gen.load(Ordering::SeqCst), &client);
+    }
+
+    fn browse_view(&self, ui: &AppWindow, my: u64, client: &Client) {
+        let (q, filter) = (ui.get_sr_browse_query().trim().to_lowercase(), ui.get_sr_browse_filter());
+        let cards: Vec<CardData> = self.st.lock().unwrap().sr.browse_items.iter().map(media_card).filter(|c| browse_keep(c, &q, filter)).collect();
+        let jobs = cards.iter().enumerate().filter_map(|(i, c)| c.image.clone().map(|u| (Slot::SCard(i), u))).collect();
+        ui.set_sr_cards(cards_model(&cards));
+        self.spawn_images(client, my, jobs);
     }
 
     pub fn show_sr_person(&self, id: i64) {
@@ -2612,6 +2816,33 @@ mod tests {
         assert_eq!(requesters(&reqs, 1, false, Some(1)), "you");
         assert_eq!(requesters(&reqs, 1, true, None), "Ann");
         assert_eq!(requesters(&[], 1, false, None), "");
+    }
+
+    #[test]
+    fn links_studios_networks_and_genres() {
+        let m: sr::Detail = serde_json::from_str(r#"{"id":1,"genres":[{"id":28,"name":"Action"}],
+            "productionCompanies":[{"id":420,"name":"Marvel Studios","logoPath":"/a.png"},{"id":0,"name":"Nobody"}]}"#).unwrap();
+        let l = detail_links(&m, "movie");
+        assert_eq!(l[0], ("Genres".to_string(), vec![("mgenre".to_string(), 28, "Action".to_string())]));
+        assert_eq!(l[1], ("Studios".to_string(), vec![("studio".to_string(), 420, "Marvel Studios".to_string())]));
+        assert!(detail_facts(&m, "movie", None).iter().all(|f| f.0 != "Studios"));
+        let t: sr::Detail = serde_json::from_str(r#"{"id":2,"genres":[{"id":18,"name":"Drama"}],"networks":[{"id":213,"name":"Netflix"}]}"#).unwrap();
+        let l = detail_links(&t, "tv");
+        assert_eq!(l[0].1[0].0, "tgenre");
+        assert_eq!(l[1], ("Network".to_string(), vec![("network".to_string(), 213, "Netflix".to_string())]));
+        assert_eq!(collection("network", 213), Some(Discover::Network(213)));
+        assert_eq!(collection("movie", 1), None);
+    }
+
+    #[test]
+    fn filters_browse_titles() {
+        let card = |t: &str, k: i32| CardData { title: t.into(), badge_kind: k, ..tile("x", 1, t, None) };
+        assert!(browse_keep(&card("Iron Man", 0), "iron", 0));
+        assert!(!browse_keep(&card("Thor", 0), "iron", 0));
+        assert!(browse_keep(&card("Thor", 0), "", 1));
+        assert!(!browse_keep(&card("Thor", 4), "", 1));
+        assert!(browse_keep(&card("Thor", 2), "", 2));
+        assert!(browse_keep(&card("Thor", 3), "", 3));
     }
 
     #[test]

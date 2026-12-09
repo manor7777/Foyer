@@ -765,6 +765,8 @@ enum Page {
     SeerrRequests,
     SeerrWatchlist,
     SeerrBrowse { title: String },
+    /// A studio, network or genre: (tile kind, TMDB id, name).
+    SeerrCollection { kind: String, id: i64, name: String },
     SeerrPerson { id: i64 },
     SeerrIssues,
     SeerrIssue { id: i64 },
@@ -1301,6 +1303,11 @@ impl Ctx {
                 self.show_sr_watchlist()
             }
             Page::SeerrBrowse { title } => self.show_sr_browse(title),
+            Page::SeerrCollection { kind, id, name } => {
+                if let Some(k) = seerr::collection(&kind, id) {
+                    self.show_sr_collection(k, name)
+                }
+            }
             Page::SeerrPerson { id } => self.show_sr_person(id),
             Page::SeerrIssues => {
                 self.load_sr_quota();
@@ -5621,6 +5628,14 @@ pub fn run() -> Result<(), slint::PlatformError> {
     ui.on_sr_browse(move |title| c.navigate(Page::SeerrBrowse { title: title.to_string() }, true));
     let c = ctx.clone();
     ui.on_sr_browse_load_more(move || c.load_sr_browse(true));
+    let c = ctx.clone();
+    ui.on_sr_browse_refilter(move || c.sr_browse_refilter());
+    let c = ctx.clone();
+    ui.on_sr_open_collection(move |kind, id, name| {
+        if let Ok(id) = id.parse::<i64>() {
+            c.navigate(Page::SeerrCollection { kind: kind.to_string(), id, name: name.to_string() }, true);
+        }
+    });
     let c = ctx.clone();
     ui.on_sr_open_person(move |id| {
         if let Ok(id) = id.parse::<i64>() {
