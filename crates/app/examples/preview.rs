@@ -193,8 +193,14 @@ fn main() {
             ..Default::default()
         });
         let row = |l: &str, v: &str| foyer::InfoRow { head: false, label: l.into(), value: v.into() };
-        let facts = vec![row("Status", "Released"), row("In cinemas", "16 Jul 2010"), row("Digital", "7 Dec 2010"), row("Physical", "7 Dec 2010"), row("Budget", "$160,000,000"), row("Revenue", "$836,800,000"), row("Original language", "English"), row("Country", "United Kingdom, United States of America"), row("Studios", "Legendary Pictures, Syncopy, Warner Bros. Pictures")];
+        let facts = vec![row("Status", "Released"), row("In cinemas", "16 Jul 2010"), row("Digital", "7 Dec 2010"), row("Physical", "7 Dec 2010"), row("Budget", "$160,000,000"), row("Revenue", "$836,800,000"), row("Original language", "English"), row("Country", "United Kingdom, United States of America")];
         ui.set_sr_facts(slint::ModelRc::new(slint::VecModel::from(facts)));
+        let link = |k: &str, n: &str| foyer::SLink { kind: k.into(), id: "1".into(), name: n.into() };
+        let links = vec![
+            foyer::SLinkRow { label: "Genres".into(), links: slint::ModelRc::new(slint::VecModel::from(vec![link("mgenre", "Action"), link("mgenre", "Science Fiction"), link("mgenre", "Adventure")])) },
+            foyer::SLinkRow { label: "Studios".into(), links: slint::ModelRc::new(slint::VecModel::from(vec![link("studio", "Legendary Pictures"), link("studio", "Syncopy"), link("studio", "Warner Bros. Pictures")])) },
+        ];
+        ui.set_sr_links(slint::ModelRc::new(slint::VecModel::from(links)));
     }
     if std::env::var("PREVIEW_PW").is_ok() {
         ui.global::<foyer::Prefs>().set_pw_open(true);
@@ -215,6 +221,23 @@ fn main() {
         }
         ui.set_sr_user("Norman".into());
         ui.set_sr_manage_users(true);
+        let tile = |k: &str, n: &str| foyer::Card { id: "1".into(), kind: k.into(), title: n.into(), ..Default::default() };
+        let poster = |n: &str| foyer::Card { id: "1".into(), kind: "movie".into(), title: n.into(), subtitle: "2024 · Movie".into(), ..Default::default() };
+        let row = |t: &str, wide: bool, cards: Vec<foyer::Card>| foyer::Row { title: t.into(), wide, cards: slint::ModelRc::new(slint::VecModel::from(cards)) };
+        let rows = vec![
+            row("Trending", false, ["Dune", "Wicked", "Alien", "Moana 2", "Gladiator II"].iter().map(|n| poster(n)).collect()),
+            row("Movie genres", true, ["Action", "Adventure", "Animation", "Comedy", "Crime"].iter().map(|n| tile("mgenre", n)).collect()),
+            row("Studios", true, ["Disney", "20th Century Studios", "Sony Pictures", "Warner Bros. Pictures"].iter().map(|n| tile("studio", n)).collect()),
+            row("Networks", true, ["Netflix", "Disney+", "Prime Video", "Apple TV+"].iter().map(|n| tile("network", n)).collect()),
+        ];
+        ui.set_sr_rows(slint::ModelRc::new(slint::VecModel::from(rows)));
+    }
+    if page == "sr-browse" {
+        ui.set_sr_browse_title("Marvel Studios".into());
+        ui.set_sr_browse_more(true);
+        let poster = |n: &str| foyer::Card { id: "1".into(), kind: "movie".into(), title: n.into(), subtitle: "2019 · Movie".into(), ..Default::default() };
+        let cards: Vec<foyer::Card> = ["Avengers: Endgame", "Iron Man", "Thor", "Black Panther", "Loki", "Eternals"].iter().map(|n| poster(n)).collect();
+        ui.set_sr_cards(slint::ModelRc::new(slint::VecModel::from(cards)));
     }
     if std::env::var("PREVIEW_DESC_ICON").is_ok() {
         ui.set_desc_icon(true);
