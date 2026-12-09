@@ -75,8 +75,13 @@ jobs:
           for image in ubuntu:22.04 ubuntu:24.04 debian:12; do
             echo "::group::$image"
             docker run --rm --init -v "$PWD:/pkg:ro" -e DEBIAN_FRONTEND=noninteractive "$image" bash -euc '
-              apt-get update -qq
-              apt-get install -y -qq "/pkg/${{ matrix.name }}.deb" xvfb xauth libgl1-mesa-dri libegl-mesa0 >/dev/null
+              # Ubuntu mirrors sometimes serve a half-synced index ("Mirror sync in progress?", 404 on a
+              # package): fetch it again and retry a few times before calling the package broken.
+              for try in 1 2 3 4; do
+                apt-get -o Acquire::Retries=3 update -qq && apt-get -o Acquire::Retries=3 install -y -qq "/pkg/${{ matrix.name }}.deb" xvfb xauth libgl1-mesa-dri libegl-mesa0 >/dev/null && break
+                [ "$try" = 4 ] && exit 1
+                echo "apt failed (try $try), retrying in 60 s"; rm -rf /var/lib/apt/lists/*; sleep 60
+              done
               code=0; xvfb-run -a timeout 20 foyer || code=$?
               if [ "$code" != 124 ] || [ -f "$HOME/.local/share/Foyer/crash.log" ]; then
                 cat "$HOME"/.local/share/Foyer/*.log 2>/dev/null || true
