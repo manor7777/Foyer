@@ -2,6 +2,11 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.35.5
+
+**Fixed (Windows, Linux and Android)**
+- A file the server has not analysed yet (no media info in Emby) still would not start when transcoding: Foyer built the transcode address itself and the server never began. Foyer now asks the server for the address it would give its own apps and uses that.
+
 ## Foyer 0.35.4
 **Fixed (Windows, Linux and Android)**
 - A black picture with working sound, or a transcode that never starts, on a file the server has not analysed yet (Emby shows no media info for it). Foyer now asks the server to analyse such a file before playing it, as the server's own apps do, and if the picture still can't be read it plays through the server's transcoder.

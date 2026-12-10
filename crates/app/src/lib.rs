@@ -4656,12 +4656,17 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
                     Err(e) => return PlayResult::Failed(format!("Couldn't load the item: {e}")),
                 },
             };
+            let mut server_url: Option<String> = None;
             // A file the server has not analysed yet lists no video track. Ask it to analyse the file first.
             let unprobed = |i: &Item| chosen_source(i).is_some_and(|s| !s.media_streams.iter().any(|m| m.kind == "Video")) && !i.media_sources.iter().any(|s| s.live_stream_id.is_some());
             if local_path.is_none() && !OFFLINE.load(Ordering::SeqCst) && unprobed(&item) {
                 let probed = rt.block_on(client.probe_sources(uid, &item.id));
                 if probed.iter().any(|s| s.media_streams.iter().any(|m| m.kind == "Video")) {
                     item.media_sources = probed;
+                } else {
+                    // Still nothing known about the picture: use the URL the server itself offers for this file.
+                    server_url = probed.iter().find_map(|s| client.server_stream_url(s));
+                    dlog(&format!("play: server offered {} for an unanalysed file", if server_url.is_some() { "a stream URL" } else { "no stream URL" }));
                 }
             }
             if let (true, false, Some(series)) = (item.kind == "Episode", OFFLINE.load(Ordering::SeqCst), item.series_id.clone()) {
@@ -4699,6 +4704,7 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
             audio_pos = (!streams.is_empty()).then_some(pos as i64 + 1);
             let url = match &local_path {
                 Some(p) => p.to_string_lossy().into_owned(),
+                None if preset.is_some() && server_url.is_some() => server_url.clone().unwrap_or_default(),
                 None => match client.stream_url(&item.id, &source, &session, preset.map(|i| (PRESETS[i].bps, PRESETS[i].height)), audio_index, None) {
                     Ok(u) => u,
                     Err(e) => return PlayResult::Failed(e.to_string()),
