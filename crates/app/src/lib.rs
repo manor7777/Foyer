@@ -4649,13 +4649,21 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
                 Some((p, i)) => (Some(p), Some(i)),
                 None => (None, None),
             };
-            let item = match local_item {
+            let mut item = match local_item {
                 Some(i) => i,
                 None => match rt.block_on(client.item(uid, id)) {
                     Ok(i) => i,
                     Err(e) => return PlayResult::Failed(format!("Couldn't load the item: {e}")),
                 },
             };
+            // A file the server has not analysed yet lists no video track. Ask it to analyse the file first.
+            let unprobed = |i: &Item| chosen_source(i).is_some_and(|s| !s.media_streams.iter().any(|m| m.kind == "Video")) && !i.media_sources.iter().any(|s| s.live_stream_id.is_some());
+            if local_path.is_none() && !OFFLINE.load(Ordering::SeqCst) && unprobed(&item) {
+                let probed = rt.block_on(client.probe_sources(uid, &item.id));
+                if probed.iter().any(|s| s.media_streams.iter().any(|m| m.kind == "Video")) {
+                    item.media_sources = probed;
+                }
+            }
             if let (true, false, Some(series)) = (item.kind == "Episode", OFFLINE.load(Ordering::SeqCst), item.series_id.clone()) {
                 let (c, u) = (client.clone(), uid.to_string());
                 episodes_task = Some(rt.spawn(async move { c.series_episodes(&u, &series).await.ok() }));
@@ -4669,7 +4677,17 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
             // Auto = direct play unless a speed test shows the file won't fit through the link.
             let src_bps = item.media_sources.iter().find(|m| m.id == source).or(item.media_sources.first()).and_then(|m| m.bitrate);
             let measured = if *quality == Quality::Auto && src_bps.is_some() && local_path.is_none() { env.bandwidth(rt, client) } else { None };
-            let (preset, resolved) = if local_path.is_some() { decide(Quality::Direct, src_bps, None) } else { decide(*quality, src_bps, measured) };
+            let (mut preset, mut resolved) = if local_path.is_some() { decide(Quality::Direct, src_bps, None) } else { decide(*quality, src_bps, measured) };
+            // Still no usable video track after asking the server (or the picture is read as raw video, which a
+            // wrongly tagged file gives: black picture, working sound): let the server transcode it.
+            let bad_video = chosen_source(&item).is_some_and(|s| {
+                let mut v = s.media_streams.iter().filter(|m| m.kind == "Video").peekable();
+                v.peek().is_none() || v.any(|m| m.codec.as_deref().is_some_and(|c| c.eq_ignore_ascii_case("rawvideo")))
+            });
+            if local_path.is_none() && preset.is_none() && bad_video && !item.media_sources.iter().any(|s| s.live_stream_id.is_some()) {
+                preset = Some(0);
+                resolved = PRESETS[0].short.into();
+            }
             // The dropdown's pick for this item, else English, else whatever the file defaults to.
             let streams = audio_streams(&item);
             let pos = match &*AUDIO_PICK.lock().unwrap() {

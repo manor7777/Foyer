@@ -1181,6 +1181,34 @@ impl Client {
             .items)
     }
 
+    /// Asks the server for the item's playback info. For a file it has not analysed yet this makes it analyse the
+    /// file now, which the server's own apps do before every play; its transcoder stalls on such a file otherwise.
+    /// Returns the sources with their streams filled in (empty on Plex, or if the server can't say).
+    pub async fn probe_sources(&self, uid: &str, id: &str) -> Vec<MediaSource> {
+        if self.kind == Kind::Plex {
+            return Vec::new();
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "PascalCase")]
+        struct Info {
+            #[serde(default)]
+            media_sources: Vec<MediaSource>,
+        }
+        let r = self
+            .req(reqwest::Method::POST, &format!("/Items/{id}/PlaybackInfo"))
+            .query(&[("UserId", uid), ("StartTimeTicks", "0"), ("IsPlayback", "true"), ("MaxStreamingBitrate", "200000000")])
+            .json(&serde_json::json!({ "DeviceProfile": { "Name": CLIENT_NAME, "MaxStreamingBitrate": 200000000, "DirectPlayProfiles": [{ "Type": "Video" }, { "Type": "Audio" }], "TranscodingProfiles": [], "SubtitleProfiles": [] } }))
+            .send()
+            .await;
+        match r {
+            Ok(r) => match r.error_for_status() {
+                Ok(r) => r.json::<Info>().await.map(|i| i.media_sources).unwrap_or_default(),
+                Err(_) => Vec::new(),
+            },
+            Err(_) => Vec::new(),
+        }
+    }
+
     /// Opens a live channel and returns a playable URL (direct stream, else the server's HLS).
     pub async fn open_live(&self, uid: &str, channel_id: &str) -> Result<LiveStream> {
         if self.kind == Kind::Plex {
