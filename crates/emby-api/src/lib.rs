@@ -1197,7 +1197,7 @@ impl Client {
         let r = self
             .req(reqwest::Method::POST, &format!("/Items/{id}/PlaybackInfo"))
             .query(&[("UserId", uid), ("StartTimeTicks", "0"), ("IsPlayback", "true"), ("MaxStreamingBitrate", "200000000")])
-            .json(&serde_json::json!({ "DeviceProfile": { "Name": CLIENT_NAME, "MaxStreamingBitrate": 200000000, "DirectPlayProfiles": [{ "Type": "Video" }, { "Type": "Audio" }], "TranscodingProfiles": [], "SubtitleProfiles": [] } }))
+            .json(&serde_json::json!({ "DeviceProfile": { "Name": CLIENT_NAME, "MaxStreamingBitrate": 200000000, "DirectPlayProfiles": [], "TranscodingProfiles": [{ "Container": "ts", "Type": "Video", "Protocol": "hls", "Context": "Streaming", "VideoCodec": "h264", "AudioCodec": "aac,mp3" }], "SubtitleProfiles": [] } }))
             .send()
             .await;
         match r {
@@ -1207,6 +1207,13 @@ impl Client {
             },
             Err(_) => Vec::new(),
         }
+    }
+
+    /// The server's own transcode (or stream) URL for a source from `probe_sources`, with our token on it.
+    pub fn server_stream_url(&self, src: &MediaSource) -> Option<String> {
+        let token = self.token.as_deref()?;
+        let rel = src.transcoding_url.clone().or_else(|| src.direct_stream_url.clone())?;
+        Some(self.authed(rel, token))
     }
 
     /// Opens a live channel and returns a playable URL (direct stream, else the server's HLS).
