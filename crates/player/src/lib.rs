@@ -238,6 +238,48 @@ pub fn engine_dir() -> PathBuf {
     base.unwrap_or_else(std::env::temp_dir).join("Foyer").join("mpv")
 }
 
+/// Android: libmpv's own HTTPS client (libcurl) has no certificate store, so any `https://` stream failed with
+/// "TLS certificate verification failed" (mpv error -13). That includes a plain `http://` server address that
+/// redirects to HTTPS. This gathers the phone's trusted certificates into one PEM file for `tls-ca-file`.
+#[cfg(target_os = "android")]
+fn system_ca_bundle() -> Option<PathBuf> {
+    static BUNDLE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    BUNDLE
+        .get_or_init(|| {
+            let mut pem = String::new();
+            // Newer Android keeps the list in the Conscrypt module; older versions in /system.
+            for dir in ["/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts"] {
+                let Ok(rd) = std::fs::read_dir(dir) else { continue };
+                let mut files: Vec<_> = rd.flatten().map(|e| e.path()).collect();
+                files.sort();
+                for f in files {
+                    let Ok(text) = std::fs::read_to_string(&f) else { continue };
+                    if let (Some(a), Some(b)) = (text.find("-----BEGIN CERTIFICATE-----"), text.find("-----END CERTIFICATE-----")) {
+                        if a < b {
+                            pem.push_str(&text[a..b + "-----END CERTIFICATE-----".len()]);
+                            pem.push('\n');
+                        }
+                    }
+                }
+                if !pem.is_empty() {
+                    break;
+                }
+            }
+            if pem.is_empty() {
+                return None;
+            }
+            let path = engine_dir().parent()?.join("cacert.pem");
+            if std::fs::read_to_string(&path).ok().as_deref() != Some(pem.as_str()) {
+                std::fs::create_dir_all(path.parent()?).ok()?;
+                let tmp = path.with_extension("pem.tmp");
+                std::fs::write(&tmp, &pem).ok()?;
+                std::fs::rename(&tmp, &path).ok()?;
+            }
+            Some(path)
+        })
+        .clone()
+}
+
 fn dll_candidates() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
@@ -1004,6 +1046,10 @@ fn play_inner(url: &str, opts: &Options, controls: &Receiver<Control>, surface: 
                     }
                 }
             }
+        }
+        #[cfg(target_os = "android")]
+        if let Some(ca) = system_ca_bundle() {
+            set("tls-ca-file", &ca.to_string_lossy());
         }
         if let Some(path) = &opts.debug_log {
             set("log-file", path);

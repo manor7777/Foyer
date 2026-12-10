@@ -2,6 +2,11 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.35.3
+
+**Fixed (Android)**
+- Playback failing with "Couldn't play this (mpv error -13)". The video engine on Android had no list of trusted certificates, so any server reached over HTTPS failed, including a server entered as `http://` that redirects to `https://`. Foyer now gives the engine the phone's own certificate list. Windows and Linux already used the system's and are unchanged.
+
 ## Foyer 0.35.2
 
 **New (Windows, Linux and Android)**
