@@ -18,9 +18,9 @@
     "semantic_hash": ""
   },
   "Cargo.toml": {
-    "mtime": 1797191679.3388724,
-    "seen": 1797192305.7509203,
-    "ast_hash": "ad7e74423488a8ca685549f6fe87cc86",
+    "mtime": 1797193883.9867184,
+    "seen": 1797194338.1659095,
+    "ast_hash": "dcbad0fd79c54ca1e31d5d5593983448",
     "semantic_hash": ""
   },
   "crates/app/Cargo.toml": {
@@ -126,9 +126,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1797191679.3576918,
-    "seen": 1797192305.751115,
-    "ast_hash": "c380c6c5d7638dfe59cae8f07e79dff3",
+    "mtime": 1797193884.1101067,
+    "seen": 1797194338.1661,
+    "ast_hash": "760bdd3ca2eebbbaea3ca0f00c6000c6",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
@@ -486,9 +486,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/lib.rs": {
-    "mtime": 1797191570.7913344,
-    "seen": 1797192305.7509499,
-    "ast_hash": "dc52eb5c737d448350bc4ec71b461a1e",
+    "mtime": 1797193879.126139,
+    "seen": 1797194338.1659374,
+    "ast_hash": "01f5f8b407638a07aa0964434bf1aaf3",
     "semantic_hash": ""
   },
   "crates/app/src/platform/android.rs": {

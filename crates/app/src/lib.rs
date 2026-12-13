@@ -4679,6 +4679,30 @@ fn ticks(secs: f64) -> i64 {
     (secs * TICKS_PER_SEC as f64) as i64
 }
 
+/// The series' episode list, kept for a few minutes so skipping through a series (or autoplay) doesn't fetch it again.
+static SERIES_CACHE: Mutex<Option<(String, Instant, Vec<Item>)>> = Mutex::new(None);
+/// The next episode's details, fetched while this one plays so it starts sooner.
+static NEXT_ITEM: Mutex<Option<(String, Item)>> = Mutex::new(None);
+
+async fn cached_series(c: &Client, uid: &str, series: &str) -> Option<Vec<Item>> {
+    if let Some((id, at, eps)) = &*SERIES_CACHE.lock().unwrap() {
+        if id == series && at.elapsed() < Duration::from_secs(600) {
+            return Some(eps.clone());
+        }
+    }
+    let eps = c.series_episodes(uid, series).await.ok()?;
+    *SERIES_CACHE.lock().unwrap() = Some((series.to_string(), Instant::now(), eps.clone()));
+    Some(eps)
+}
+
+fn prefetched_item(id: &str) -> Option<Item> {
+    let mut g = NEXT_ITEM.lock().unwrap();
+    match g.take() {
+        Some((pid, item)) if pid == id => Some(item),
+        _ => None,
+    }
+}
+
 fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv) -> PlayResult {
     // Resolve what to play.
     let session = uuid::Uuid::new_v4().simple().to_string();
@@ -4695,7 +4719,7 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
             };
             let mut item = match local_item {
                 Some(i) => i,
-                None => match rt.block_on(client.item(uid, id)) {
+                None => match prefetched_item(id).map(Ok).unwrap_or_else(|| rt.block_on(client.item(uid, id))) {
                     Ok(i) => i,
                     Err(e) => return PlayResult::Failed(format!("Couldn't load the item: {e}")),
                 },
@@ -4715,7 +4739,7 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
             }
             if let (true, false, Some(series)) = (item.kind == "Episode", OFFLINE.load(Ordering::SeqCst), item.series_id.clone()) {
                 let (c, u) = (client.clone(), uid.to_string());
-                episodes_task = Some(rt.spawn(async move { c.series_episodes(&u, &series).await.ok() }));
+                episodes_task = Some(rt.spawn(async move { cached_series(&c, &u, &series).await }));
             }
             // Started now, used below: the saved position comes back while the speed test runs.
             let saved_task = (*resume && from.is_none() && !OFFLINE.load(Ordering::SeqCst) && local_path.is_none()).then(|| {
@@ -4934,6 +4958,14 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
         // Only now does a press need to stop mpv. One made while this episode loaded stops it right away.
         let mut k = SKIP.lock().unwrap();
         k.live = true;
+        if let (Some(n), false) = (next_ep.clone(), is_live || OFFLINE.load(Ordering::SeqCst)) {
+            let (c, u) = (client.clone(), uid.to_string());
+            rt.spawn(async move {
+                if let Ok(item) = c.item(&u, &n).await {
+                    *NEXT_ITEM.lock().unwrap() = Some((n, item));
+                }
+            });
+        }
         if k.goto.is_some() {
             k.quit_sent = true;
             let _ = env.tx.send(player::Control::Quit);
@@ -4985,9 +5017,11 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
                 };
                 if kind != k.kind {
                     k.kind = kind;
+                    let next_title = if kind == 2 { k.eps.get(k.cur + 1).map(|e| e.1.clone()).unwrap_or_default() } else { String::new() };
                     let weak = env.ui.clone();
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(ui) = weak.upgrade() {
+                            ui.set_next_title(next_title.into());
                             ui.set_skip_kind(kind);
                         }
                     });
