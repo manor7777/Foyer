@@ -2,6 +2,17 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.35.7
+
+**New (Windows, Linux and Android)**
+- The "Play next" prompt shows the title of the episode it will open.
+
+**New (Windows and Linux; Android with a keyboard)**
+- Keyboard: **N** plays the next episode and **P** the previous one. Settings has a new *Shortcuts* tab listing every player key. It is hidden on phones, tablets and TV, where it would do nothing.
+
+**Faster (Windows, Linux and Android)**
+- Moving from one episode to the next starts sooner: the series' episode list is kept for ten minutes instead of being fetched for every episode, and the next episode's details are fetched while the current one plays.
+
 ## Foyer 0.35.6
 
 **Fixed (Windows, Linux and Android)**

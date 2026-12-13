@@ -2901,6 +2901,8 @@ export component AppWindow inherits Window {
     // player overlay
     in property <bool> player-started: false;
     in-out property <int> skip-kind: 0;
+    /// The episode "Play next" will open, shown over the prompt.
+    in property <string> next-title;
     in-out property <string> app-version;
     in-out property <string> update-status;
     in-out property <bool> update-checking: false;
@@ -3485,6 +3487,8 @@ export component AppWindow inherits Window {
                 else if e.text == "a" { root.player-key("audio"); }
                 else if e.text == "]" { root.player-key("audio-later"); }
                 else if e.text == "[" { root.player-key("audio-earlier"); }
+                else if e.text == "n" { root.player-key("next"); }
+                else if e.text == "p" { root.player-key("prev"); }
                 else { root.poke-controls(); }
                 return accept;
             }
@@ -4802,7 +4806,7 @@ export component AppWindow inherits Window {
                         interactive: true;
                         tabrow := HorizontalLayout {
                             spacing: 6px;
-                            for name[i] in ["Playback", "Library", "Appearance", "Requests", "Alerts", "Accounts", "Advanced", "About"]: SettingsTab {
+                            for name[i] in Device.desktop ? ["Playback", "Library", "Appearance", "Requests", "Alerts", "Accounts", "Advanced", "About", "Shortcuts"] : ["Playback", "Library", "Appearance", "Requests", "Alerts", "Accounts", "Advanced", "About"]: SettingsTab {
                                 label: name;
                                 selected: SettingsUi.tab == i;
                                 clicked => { SettingsUi.tab = i; }
@@ -5523,6 +5527,58 @@ export component AppWindow inherits Window {
                                 checked <=> root.update-install-on;
                                 toggled(c) => { root.set-update-install-on(c); }
                             }
+                        }
+                    }
+                    if Device.desktop && SettingsUi.shows(8): SettingGroup {
+                        label: "Keyboard shortcuts";
+                        SettingRow {
+                            title: "Space / Enter";
+                            description: "Play or pause (or accept the Skip intro / Play next prompt)";
+                        }
+                        SettingRow {
+                            title: "← / →";
+                            description: "Skip back or forward by the steps chosen in Playback";
+                        }
+                        SettingRow {
+                            title: "↑ / ↓";
+                            description: "Volume up or down";
+                        }
+                        SettingRow {
+                            title: "M";
+                            description: "Mute";
+                        }
+                        SettingRow {
+                            title: "N";
+                            description: "Next episode";
+                        }
+                        SettingRow {
+                            title: "P";
+                            description: "Previous episode";
+                        }
+                        SettingRow {
+                            title: "F / F11";
+                            description: "Full screen";
+                        }
+                        SettingRow {
+                            title: "J";
+                            description: "Subtitles menu";
+                        }
+                        SettingRow {
+                            title: "A";
+                            description: "Audio menu";
+                        }
+                        SettingRow {
+                            title: "[ / ]";
+                            description: "Audio earlier or later by 50 ms";
+                        }
+                        SettingRow {
+                            title: "Esc / Backspace";
+                            description: "Leave full screen or the player; go back a page elsewhere";
+                        }
+                        SettingRow {
+                            title: "Alt + ←";
+                            description: "Go back a page";
+                            divider: false;
                         }
                     }
                     Rectangle { height: 20px; }
@@ -7801,6 +7857,17 @@ export component AppWindow inherits Window {
             }
         }
 
+        if root.skip-kind == 2 && root.player-started && root.next-title != "": Text {
+            width: min(420px, parent.width - 48px);
+            x: parent.width - self.width - 24px;
+            y: parent.height - 190px - 28px;
+            text: "Next: " + root.next-title;
+            color: white;
+            opacity: 0.85;
+            font-size: 14px * Scale.text-scale;
+            horizontal-alignment: right;
+            overflow: elide;
+        }
         if root.skip-kind != 0 && root.player-started: HorizontalLayout {
             width: self.preferred-width;
             x: parent.width - self.width - 24px;
