@@ -1242,6 +1242,10 @@ impl Ctx {
         if let Some(ui) = self.ui.upgrade() {
             ui.global::<Hover>().set_active(false);
         }
+        // Opening Discover afresh starts without the last search; coming back to it keeps the search.
+        if push && matches!(page, Page::SeerrDiscover) {
+            self.st.lock().unwrap().sr.search.clear();
+        }
         let target_y = {
             let mut s = self.st.lock().unwrap();
             let live = self.ui.upgrade().map_or(0.0, |ui| ui.global::<PageScroll>().get_y());
@@ -3960,6 +3964,14 @@ impl Ctx {
                         if let Source::Item { quality, .. } = source {
                             source = Source::Item { id: next, resume: false, quality, from: None };
                         }
+                        // Show "Loading…" for the episode opening, as when playing from the page.
+                        let weak = ctx.ui.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(ui) = weak.upgrade() {
+                                ui.set_player_started(false);
+                                ui.set_controls_shown(true);
+                            }
+                        });
                     }
                     PlayResult::Restart(pos) => {
                         // Quality changed: reopen the same item at the same position.
@@ -4416,6 +4428,14 @@ struct SkipState {
     next_ep: Option<String>,
     /// Set by the previous / next buttons: the episode to switch to once mpv has stopped.
     goto: Option<String>,
+    /// The whole series in order (id, player title) and where the last press landed in it. Presses step from
+    /// there, so skipping several episodes quickly chains instead of colliding with the one still loading.
+    eps: Vec<(String, String)>,
+    cur: usize,
+    /// mpv is running for the current episode: only then does a press need to stop it (once).
+    live: bool,
+    quit_sent: bool,
+    ui: Option<slint::Weak<AppWindow>>,
 }
 
 /// Previous / next episode button: stop this one and let the play loop open the other.
@@ -4427,16 +4447,40 @@ fn goto_episode(c: &Ctx, prev: bool) {
 }
 
 fn goto_with(tx: &std::sync::mpsc::Sender<player::Control>, prev: bool) {
-    let target = {
+    let (title, ui, flags, quit) = {
         let mut k = SKIP.lock().unwrap();
-        let t = if prev { k.prev_ep.clone() } else { k.next_ep.clone() };
-        if t.is_some() {
-            k.goto = t.clone();
-            k.force_next = true;
+        let idx = if prev { k.cur.checked_sub(1) } else { Some(k.cur + 1) }.filter(|i| *i < k.eps.len());
+        let Some(i) = idx else { return };
+        let (id, title) = k.eps[i].clone();
+        k.cur = i;
+        k.prev_ep = i.checked_sub(1).map(|p| k.eps[p].0.clone());
+        k.next_ep = k.eps.get(i + 1).map(|n| n.0.clone());
+        k.goto = Some(id);
+        k.force_next = true;
+        k.kind = 0;
+        // One Quit per switch: a second one would be left waiting and stop the episode that opens next.
+        let quit = k.live && !k.quit_sent;
+        if quit {
+            k.quit_sent = true;
         }
-        t
+        (title, k.ui.clone(), (k.prev_ep.is_some(), k.next_ep.is_some()), quit)
     };
-    if target.is_some() {
+    // Show the episode being opened at once (its title, and "Loading…") instead of the one being left.
+    if let Some(weak) = ui {
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_player_title(title.into());
+                ui.set_player_started(false);
+                ui.set_controls_shown(true);
+                ui.set_player_pos(0.0);
+                ui.set_player_dur(0.0);
+                ui.set_skip_kind(0);
+                ui.set_player_has_prev(flags.0);
+                ui.set_player_has_next(flags.1);
+            }
+        });
+    }
+    if quit {
         let _ = tx.send(player::Control::Quit);
     }
 }
@@ -4606,7 +4650,7 @@ fn default_audio(streams: &[&MediaStream]) -> usize {
     streams.iter().position(|s| is_english(s)).or_else(|| streams.iter().position(|s| s.is_default)).unwrap_or(0)
 }
 
-static SKIP: Mutex<SkipState> = Mutex::new(SkipState { intro: None, duration: 0.0, kind: 0, credits_dismissed: false, force_next: false, prev_ep: None, next_ep: None, goto: None });
+static SKIP: Mutex<SkipState> = Mutex::new(SkipState { intro: None, duration: 0.0, kind: 0, credits_dismissed: false, force_next: false, prev_ep: None, next_ep: None, goto: None, eps: Vec::new(), cur: 0, live: false, quit_sent: false, ui: None });
 
 enum PlayResult {
     Done,
@@ -4746,17 +4790,22 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
     };
     let is_live = item.is_none();
     // The episode after this one (for the "Play next" prompt and for autoplay).
-    let (prev_ep, next_ep): (Option<String>, Option<String>) = item
+    // Whole series, so the last episode of a season links on to the next season.
+    let series_name = item.as_ref().and_then(|i| i.series_name.clone()).unwrap_or_default();
+    let mut series: Vec<(String, String)> = item
         .as_ref()
         .filter(|i| i.kind == "Episode" && !OFFLINE.load(Ordering::SeqCst))
-        .and_then(|item| {
-            // Whole series, so the last episode of a season links on to the next season.
-            let eps = rt.block_on(episodes_task.take()?).ok().flatten()?;
-            let pos = eps.iter().position(|e| e.id == item.id)?;
-            let prev = pos.checked_sub(1).and_then(|p| eps.get(p)).map(|n| n.id.clone());
-            Some((prev, eps.get(pos + 1).map(|n| n.id.clone())))
-        })
-        .unwrap_or((None, None));
+        .and_then(|_| rt.block_on(episodes_task.take()?).ok().flatten())
+        .map(|eps| eps.iter().map(|e| (e.id.clone(), format!("{} {} {}", e.series_name.clone().unwrap_or_else(|| series_name.clone()), episode_tag(e), e.name))).collect())
+        .unwrap_or_default();
+    let here = item.as_ref().and_then(|i| series.iter().position(|e| e.0 == i.id));
+    if here.is_none() {
+        series.clear();
+    }
+    let (prev_ep, next_ep): (Option<String>, Option<String>) = match here {
+        Some(p) => (p.checked_sub(1).map(|q| series[q].0.clone()), series.get(p + 1).map(|n| n.0.clone())),
+        None => (None, None),
+    };
     {
         let (weak, p, n) = (env.ui.clone(), prev_ep.is_some(), next_ep.is_some());
         let _ = slint::invoke_from_event_loop(move || {
@@ -4779,7 +4828,28 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
     let credits_marker = item.as_ref().and_then(|i| i.credits_start());
     {
         let mut k = SKIP.lock().unwrap();
-        *k = SkipState { intro: item.as_ref().and_then(|i| i.intro()), duration: 0.0, kind: 0, credits_dismissed: false, force_next: k.force_next, prev_ep: prev_ep.clone(), next_ep: next_ep.clone(), goto: None };
+        // A press made while this episode was still loading is kept: the episode asked for opens next.
+        let pending = k.goto.take().filter(|g| *g != item_id);
+        let cur = pending.as_ref().and_then(|g| series.iter().position(|e| e.0 == *g)).or(here).unwrap_or(0);
+        let (p, n) = match (&pending, here) {
+            (Some(_), _) => (cur.checked_sub(1).map(|q| series[q].0.clone()), series.get(cur + 1).map(|x| x.0.clone())),
+            _ => (prev_ep.clone(), next_ep.clone()),
+        };
+        *k = SkipState {
+            intro: item.as_ref().and_then(|i| i.intro()),
+            duration: 0.0,
+            kind: 0,
+            credits_dismissed: false,
+            force_next: k.force_next,
+            prev_ep: p,
+            next_ep: n,
+            goto: pending,
+            eps: series,
+            cur,
+            live: false,
+            quit_sent: false,
+            ui: Some(env.ui.clone()),
+        };
     }
     let mut intro_auto_done = false;
     let mut ext_subs: Vec<player::ExtSub> = Vec::new();
@@ -4860,6 +4930,15 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
     let mut duration = 0.0;
     let mut last_tick = Instant::now();
     let mut last_report = Instant::now();
+    {
+        // Only now does a press need to stop mpv. One made while this episode loaded stops it right away.
+        let mut k = SKIP.lock().unwrap();
+        k.live = true;
+        if k.goto.is_some() {
+            k.quit_sent = true;
+            let _ = env.tx.send(player::Control::Quit);
+        }
+    }
     let outcome = player::play(
         &url,
         &player::Options { title, start_secs: start, external_subs: ext_subs, decoupled, audio_pos, hw_decode: env.hw_decode, hw_mode: env.hw_mode as u8, audio_level: env.audio_level, keep_open: !env.autoplay && next_ep.is_some(), picture: (picture.mode, picture.zoom), debug_log: DEBUG.load(Ordering::Relaxed).then(|| logs_dir().join("mpv.log").to_string_lossy().into_owned()), extra: prefs::player_options(is_live) },
@@ -4929,6 +5008,13 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
         },
     );
 
+    {
+        // mpv is gone: no press needs to stop it any more, and a Quit sent just as it ended must not be left
+        // waiting to stop the next episode (pressing Next at the very end of one dropped the app to the home page).
+        let mut k = SKIP.lock().unwrap();
+        k.live = false;
+        while env.controls.try_recv().is_ok() {}
+    }
     thumbs::stop();
     applog("play: mpv finished");
     // Keep the screen awake across the handover to the next episode (the next player turns it off at the end).
@@ -4948,7 +5034,8 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
                     SKIP.lock().unwrap().force_next = true;
                     Some(q)
                 }
-                None => next_ep.clone(),
+                // A Next / Previous pressed as it ended wins over the episode that would follow.
+                None => SKIP.lock().unwrap().goto.take().or_else(|| next_ep.clone()),
             };
         }
         // A failed start (nothing played) writes nothing, so Continue Watching is untouched.

@@ -2,6 +2,13 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.35.6
+
+**Fixed (Windows, Linux and Android)**
+- Pressing Next (or Previous) twice to skip an episode, especially at the end of one, could drop the app to the home screen. Presses now chain through the series, one after another.
+- Pressing Next or Previous shows the title of the episode being opened straight away, and "Loading…" while it starts, as when you play from a page.
+- Requests: after searching on Discover and opening a result, Back returns to the search results instead of the empty Discover page.
+
 ## Foyer 0.35.5
 
 **Fixed (Windows, Linux and Android)**

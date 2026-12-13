@@ -173,6 +173,8 @@ pub struct SeerrState {
     /// Watchlist: everything fetched, and the A-Z filter shown over it.
     pub watch_all: Vec<CardData>,
     pub watch_letter: String,
+    /// The search typed on the Discover page, so going back from a result shows the results again.
+    pub search: String,
     pub req_loaded: usize,
     pub issue_filter: usize,
     pub issue_loaded: usize,
@@ -756,6 +758,14 @@ impl Ctx {
             ui.set_sr_query("".into());
             ui.set_page("sr-discover".into());
         }
+        // Back from a result: the search that was showing comes back with its results.
+        let kept = self.st.lock().unwrap().sr.search.clone();
+        if !kept.is_empty() {
+            if let Some(ui) = self.ui.upgrade() {
+                ui.set_sr_query(kept.clone().into());
+            }
+            self.sr_search_with(kept, my);
+        }
         let ctx = self.clone();
         self.rt.spawn(async move {
             let (a, b, c, d, e, mg, tg, logos) = tokio::join!(
@@ -926,15 +936,20 @@ impl Ctx {
     }
 
     pub fn sr_search(&self, q: String) {
+        let my = self.begin();
+        self.sr_search_with(q, my);
+    }
+
+    fn sr_search_with(&self, q: String, my: u64) {
         let q = q.trim().to_string();
         let Some(ui) = self.ui.upgrade() else { return };
+        self.st.lock().unwrap().sr.search = q.clone();
         if q.is_empty() {
             ui.set_sr_searching(false);
             return;
         }
         let Some((seerr, _)) = self.sr_session() else { return };
         let Some((client, _)) = self.session() else { return };
-        let my = self.begin();
         ui.set_sr_searching(true);
         ui.set_sr_cards(ModelRc::new(VecModel::<Card>::default()));
         let ctx = self.clone();
