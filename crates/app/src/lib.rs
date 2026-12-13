@@ -821,6 +821,12 @@ struct State {
     /// The Mine tab's favourites and which sub-tab (TV / Movies / Other) is showing.
     fav_items: Vec<Item>,
     fav_sub: usize,
+    /// Coming back to Favourites (not opening it afresh): keep its search, letter and tab.
+    fav_keep: bool,
+    /// A library page's sort, genre, letter and search as they were when you opened something from it, and whether
+    /// the page being opened is a return to it.
+    lib_saved: Option<LibView>,
+    lib_keep: bool,
     /// Search text on the Mine tab.
     fav_query: String,
     fav_letter: String,
@@ -906,6 +912,9 @@ impl Ctx {
                 alerts: Default::default(),
                 fav_items: Vec::new(),
                 fav_sub: 0,
+                fav_keep: false,
+                lib_saved: None,
+                lib_keep: false,
                 fav_query: String::new(),
                 fav_letter: String::new(),
                 picked_season: Default::default(),
@@ -1242,6 +1251,14 @@ impl Ctx {
         if let Some(ui) = self.ui.upgrade() {
             ui.global::<Hover>().set_active(false);
         }
+        if let Page::Library { id, .. } = &page {
+            let mut s = self.st.lock().unwrap();
+            s.lib_keep = !push && s.lib_saved.as_ref().is_some_and(|l| l.parent == *id);
+        }
+        // Favourites opened afresh starts clean; coming back to it keeps its search, letter and tab.
+        if matches!(page, Page::Favorites) {
+            self.st.lock().unwrap().fav_keep = !push;
+        }
         // Opening Discover afresh starts without the last search; coming back to it keeps the search.
         if push && matches!(page, Page::SeerrDiscover) {
             self.st.lock().unwrap().sr.search.clear();
@@ -1256,6 +1273,9 @@ impl Ctx {
                     let n = s.nav.len();
                     s.nav_scroll.resize(n, 0.0);
                     s.nav_scroll[top] = live;
+                }
+                if matches!(s.nav.last(), Some(Page::Library { .. })) {
+                    s.lib_saved = Some(s.lib.clone());
                 }
                 s.nav.push(page.clone());
                 0.0
@@ -1842,13 +1862,19 @@ impl Ctx {
         {
             let mut s = self.st.lock().unwrap();
             s.lib = LibView { parent: id, title: title.clone(), ..Default::default() };
-            s.fav_query.clear();
-            s.fav_letter.clear();
+            if !s.fav_keep {
+                s.fav_query.clear();
+                s.fav_letter.clear();
+            }
         }
+        let (keep_query, keep_letter, keep) = {
+            let s = self.st.lock().unwrap();
+            (s.fav_query.clone(), s.fav_letter.clone(), s.fav_keep)
+        };
         let my = self.begin();
         if let Some(ui) = self.ui.upgrade() {
-            ui.set_fav_query("".into());
-            ui.set_fav_letter("".into());
+            ui.set_fav_query(keep_query.into());
+            ui.set_fav_letter(keep_letter.into());
             ui.set_cards(ModelRc::new(VecModel::<Card>::default()));
             ui.set_grid_title(title.clone().into());
             ui.set_lib_controls(false);
@@ -1862,7 +1888,9 @@ impl Ctx {
                     {
                         // Open on the first sub-tab that has something in it.
                         let mut s = ctx.st.lock().unwrap();
-                        s.fav_sub = (0..3).find(|k| items.iter().any(|i| fav_group(i) == *k)).unwrap_or(0);
+                        if !keep {
+                            s.fav_sub = (0..3).find(|k| items.iter().any(|i| fav_group(i) == *k)).unwrap_or(0);
+                        }
                         s.fav_items = items;
                     }
                     ctx.favs_view(my, &client);
@@ -1928,10 +1956,15 @@ impl Ctx {
         let sort = {
             let mut st = self.st.lock().unwrap();
             let sort = st.cfg.library_sort.min(SORTS.len() - 1);
-            st.lib = LibView { parent: id, title: title.clone(), sort, ..Default::default() };
+            st.lib = match st.lib_saved.take().filter(|_| std::mem::take(&mut st.lib_keep)) {
+                // Back from an item: the sort, genre, letter and search it was left with.
+                Some(saved) if saved.parent == id => LibView { loaded: 0, total: 0, title: title.clone(), ..saved },
+                _ => LibView { parent: id, title: title.clone(), sort, ..Default::default() },
+            };
             st.genre_more = None;
-            sort
+            st.lib.sort
         };
+        let lv = self.st.lock().unwrap().lib.clone();
         if let Some(ui) = self.ui.upgrade() {
             ui.set_cards(ModelRc::new(VecModel::<Card>::default()));
             ui.set_grid_title(title.into());
@@ -1940,10 +1973,13 @@ impl Ctx {
             ui.set_lib_can_more(false);
             ui.set_lib_total(0);
             ui.set_lib_sort_index(sort as i32);
-            ui.set_lib_genre_index(0);
-            ui.set_lib_letter("".into());
-            ui.set_lib_query("".into());
-            ui.set_lib_genres(ModelRc::new(VecModel::from(vec![SharedString::from("All genres")])));
+            let mut genres = vec![SharedString::from("All genres")];
+            genres.extend(lv.genres.iter().map(|g| SharedString::from(g.as_str())));
+            let genre_index = lv.genre.as_ref().and_then(|g| lv.genres.iter().position(|x| x == g)).map_or(0, |p| p + 1);
+            ui.set_lib_genre_index(genre_index as i32);
+            ui.set_lib_letter(lv.letter.clone().unwrap_or_default().into());
+            ui.set_lib_query(lv.search.clone().unwrap_or_default().into());
+            ui.set_lib_genres(ModelRc::new(VecModel::from(genres)));
             ui.set_page("grid".into());
         }
         self.load_library(false);
