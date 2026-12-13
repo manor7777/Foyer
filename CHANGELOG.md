@@ -2,6 +2,11 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.35.8
+
+**Fixed (Windows, Linux and Android)**
+- Favourites and library pages: after searching, filtering by genre or letter, or changing the sort, opening an item and pressing Back now returns to what you had (the search, letter, genre, sort and Favourites tab), instead of the page's unfiltered start. Opening the page afresh still starts clean.
+
 ## Foyer 0.35.7
 
 **New (Windows, Linux and Android)**
