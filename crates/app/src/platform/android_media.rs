@@ -125,6 +125,15 @@ pub fn set_immersive(on: bool) -> Result<(), String> {
     })
 }
 
+/// A haptic tick through the dex helper `Haptic` (runs on the Java UI thread).
+pub fn haptic(kind: i32) -> Result<(), String> {
+    with_env(|env, act| {
+        let class = helper_class(env, act, "app.foyer.player.Haptic")?;
+        env.call_static_method(class, "fire", "(Landroid/app/Activity;I)V", &[JValue::Object(act), JValue::Int(kind)])?;
+        Ok(())
+    })
+}
+
 /// Keeps the screen on (or lets it sleep) through the dex helper `KeepOn`, which runs on the Java UI thread.
 pub fn set_keep_screen_on(on: bool) -> Result<(), String> {
     with_env(|env, act| {

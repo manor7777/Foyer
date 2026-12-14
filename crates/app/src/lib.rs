@@ -14,6 +14,14 @@ slint::include_modules!();
 
 /// Set while the server can't be reached and Foyer shows only what is downloaded.
 static OFFLINE: AtomicBool = AtomicBool::new(false);
+/// Haptic feedback switched on (Settings > Appearance); Android only does anything with it.
+fn msg_is_new(s: &str) -> bool {
+    s.ends_with(" NEW")
+}
+
+static HAPTICS: AtomicBool = AtomicBool::new(true);
+/// When the running pull-to-refresh started, so the status is on screen long enough to read.
+static PULL_STARTED: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// Set after each frame is drawn; the picture-in-picture resize waits for it so resizes don't queue up unpainted.
 static FRAME_DRAWN: AtomicBool = AtomicBool::new(true);
@@ -1507,6 +1515,81 @@ impl Ctx {
         });
     }
 
+    /// Pull to refresh was let go past the line: reload what the page shows, then say how it went.
+    fn pull_refresh(&self) {
+        *PULL_STARTED.lock().unwrap() = Some(Instant::now());
+        let (page, ui) = {
+            let ui = self.ui.upgrade();
+            (ui.as_ref().map(|u| u.get_page().to_string()).unwrap_or_default(), ui)
+        };
+        if ui.is_none() {
+            return;
+        }
+        if page == "home" {
+            self.load_home(true);
+        } else {
+            // Lists reload through the same path as opening the page again (their filters are kept).
+            let current = self.st.lock().unwrap().nav.last().cloned();
+            if let Some(p) = current {
+                self.navigate(p, false);
+            }
+            self.pull_finish("UPDATED");
+        }
+        // Whatever happens, the panel does not stay up for ever.
+        let ctx = self.clone();
+        self.rt.spawn(async move {
+            tokio::time::sleep(Duration::from_secs(12)).await;
+            ctx.pull_finish("COULD NOT REFRESH");
+        });
+    }
+
+    /// Shows `msg` in the pull panel (once it has been up for 0.8 s), then lets the page spring back.
+    /// Does nothing if no pull is running, so it is safe to call from every loader.
+    fn pull_finish(&self, msg: &str) {
+        let msg = msg.to_string();
+        let ctx = self.clone();
+        self.rt.spawn(async move {
+            let wait = PULL_STARTED
+                .lock()
+                .unwrap()
+                .map(|t| Duration::from_millis(800).saturating_sub(t.elapsed()))
+                .unwrap_or_default();
+            tokio::time::sleep(wait).await;
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = ctx.ui.upgrade() else { return };
+                let pull = ui.global::<Pull>();
+                if !pull.get_refreshing() || !pull.get_status().is_empty() {
+                    return;
+                }
+                *PULL_STARTED.lock().unwrap() = None;
+                pull.set_status(msg.into());
+                if msg_is_new(&pull.get_status()) {
+                    platform::haptic(1);
+                }
+                let weak = ui.as_weak();
+                slint::Timer::single_shot(Duration::from_millis(1000), move || {
+                    if let Some(ui) = weak.upgrade() {
+                        let pull = ui.global::<Pull>();
+                        pull.set_refreshing(false);
+                        pull.set_status("".into());
+                    }
+                });
+            });
+        });
+    }
+
+    /// A refresh nobody asked for found new titles: a small pill offers to scroll up to them for a few seconds.
+    fn show_new_pill(&self, n: i32) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        ui.global::<Pull>().set_new_count(n);
+        let weak = ui.as_weak();
+        slint::Timer::single_shot(Duration::from_secs(8), move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.global::<Pull>().set_new_count(0);
+            }
+        });
+    }
+
     fn show_home(&self) {
         self.load_home(false);
     }
@@ -1526,7 +1609,7 @@ impl Ctx {
             let mut failed = resume.is_err() || next.is_err();
             let views = match views {
                 Ok(v) => v,
-                Err(_) if quiet => return,
+                Err(_) if quiet => return ctx.pull_finish("COULD NOT REFRESH"),
                 Err(e) => return ctx.fail(my, e),
             };
             {
@@ -1646,14 +1729,28 @@ impl Ctx {
             }
             if !quiet {
                 ctx.post(my, |ui| ui.set_busy(false));
-            } else if !failed {
+            } else if failed {
+                ctx.pull_finish("COULD NOT REFRESH");
+            } else {
                 let urls: Vec<Vec<Option<String>>> = fresh.iter().map(|(_, _, cards)| cards.iter().map(|c| c.image.clone()).collect()).collect();
                 let ctx2 = ctx.clone();
                 ctx.post(my, move |ui| {
-                    let rows = fresh.into_iter().map(|(title, wide, cards)| Row { title: title.into(), wide, cards: cards_model(&cards) }).collect();
+                    let rows: Vec<Row> = fresh.into_iter().map(|(title, wide, cards)| Row { title: title.into(), wide, cards: cards_model(&cards) }).collect();
                     let model = ui.get_rows();
                     let Some(m) = model.as_any().downcast_ref::<VecModel<Row>>() else { return };
+                    // How many titles are on Home now that were not before (a pull says so; otherwise a pill offers them).
+                    let ids = |rows: &mut dyn Iterator<Item = Row>| -> std::collections::HashSet<String> {
+                        rows.flat_map(|r| (0..r.cards.row_count()).filter_map(move |c| r.cards.row_data(c)).map(|c| c.id.to_string()).collect::<Vec<_>>()).collect()
+                    };
+                    let old = ids(&mut (0..m.row_count()).filter_map(|r| m.row_data(r)));
+                    let fresh_ids = ids(&mut rows.iter().cloned());
+                    let new_n = if old.is_empty() { 0 } else { fresh_ids.difference(&old).count() };
                     merge_rows(m, rows);
+                    if ui.global::<Pull>().get_refreshing() {
+                        ctx2.pull_finish(&if new_n > 0 { format!("{new_n} NEW") } else { "UP TO DATE".to_string() });
+                    } else if new_n > 0 {
+                        ctx2.show_new_pill(new_n as i32);
+                    }
                     set_hero_row(ui);
                     // Only cards still without a picture: the ones already on screen kept theirs in the merge.
                     let mut jobs = Vec::new();
@@ -2227,6 +2324,8 @@ impl Ctx {
         ui.set_autoplay_next(s.cfg.autoplay_next);
         ui.set_show_clock(s.cfg.show_clock);
         ui.set_clock_24h(s.cfg.clock_24h);
+        ui.set_haptics(s.cfg.haptics);
+        HAPTICS.store(s.cfg.haptics, Ordering::Relaxed);
         ui.set_clock_with_controls(s.cfg.clock_with_controls);
         ui.set_clock_size(s.cfg.clock_size as i32);
         ui.set_auto_skip_intro(s.cfg.auto_skip_intro);
@@ -6195,6 +6294,31 @@ pub fn run() -> Result<(), slint::PlatformError> {
     ui.on_set_show_clock(move |v| c.update_cfg(|cfg| cfg.show_clock = v));
     let c = ctx.clone();
     ui.on_set_clock_with_controls(move |v| c.update_cfg(|cfg| cfg.clock_with_controls = v));
+    let c = ctx.clone();
+    ui.on_set_haptics(move |v| {
+        HAPTICS.store(v, Ordering::Relaxed);
+        c.update_cfg(|cfg| cfg.haptics = v);
+        if v {
+            platform::haptic(1);
+        }
+    });
+    ui.global::<Haptic>().on_fire(|kind| {
+        if HAPTICS.load(Ordering::Relaxed) {
+            platform::haptic(kind);
+        }
+    });
+    {
+        // Pull to refresh: the patched Flickable reports how far a pull went when it is let go.
+        let weak = ui.as_weak();
+        i_slint_core::items::set_pull_hook(move |off| {
+            if let Some(ui) = weak.upgrade() {
+                ui.global::<Pull>().invoke_released(off);
+            }
+        });
+        ui.global::<Pull>().on_enable(i_slint_core::items::set_pull_enabled);
+        let c = ctx.clone();
+        ui.global::<Pull>().on_refresh(move || c.pull_refresh());
+    }
     let c = ctx.clone();
     ui.on_set_clock_size(move |i| c.update_cfg(|cfg| cfg.clock_size = i.clamp(0, 3) as usize));
     let c = ctx.clone();

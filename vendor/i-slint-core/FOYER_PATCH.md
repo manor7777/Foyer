@@ -34,3 +34,7 @@ only one move event still glides; (2) a vertical drag is captured when it is mor
 `items/flickable/data_ringbuffer.rs`, `mean_velocity`: the velocity is computed over at least 24 ms and capped at
 6000 px/s per axis, and samples with identical timestamps no longer give zero. Android delivers batched touch events
 back to back, so two samples could be ~1 ms apart: the same swipe then flung absurdly far, or not at all.
+
+## Pull to refresh (beta.12)
+
+`items/flickable.rs` gains an opt-in overscroll for the page ScrollViews: `set_pull_enabled(bool)` (the app turns it on for Home, Library, Alerts and Requests) and `set_pull_hook(fn(f32))`. While enabled and the content is at the top, a downward vertical drag moves `content_y` positive with a rubber-band curve (`pull_rubber`, max 160 px) instead of clamping; on release the hook receives the offset and the content springs back over 380 ms. Statics are used because the Slint compiler (builtins) is not vendored, so Flickable cannot get new properties. Re-apply when updating Slint.
