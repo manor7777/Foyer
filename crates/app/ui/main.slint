@@ -2760,9 +2760,14 @@ component PullReveal inherits Rectangle {
         height: root.off;
         background: Palette.glass-body;
     }
+    // Anchored to the bottom edge of what has been uncovered, so it slides in from above and the page's own
+    // header (which moves down with the pull) never overlaps it.
     VerticalLayout {
-        alignment: start;
-        padding-top: 16px;
+        x: 0px;
+        y: root.off - 88px;
+        width: root.width;
+        height: 88px;
+        alignment: center;
         spacing: 7px;
         Text {
             text: "FOYER";
