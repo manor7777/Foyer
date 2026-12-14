@@ -596,7 +596,7 @@ component SettingRow inherits Rectangle {
     in property <string> description;
     in property <bool> divider: true;
     /// Narrow screens (phones in portrait): the control goes under the text instead of beside it.
-    property <bool> stacked: Scale.window-w < 600px;
+    property <bool> stacked: Scale.window-w < 600px && ctl.preferred-width > 150px;
     property <length> pad: 16px;
     property <bool> hit: SettingsUi.query == "" || SettingsUi.matches(SettingsUi.query, root.title + " " + root.description);
     visible: root.hit;
@@ -3215,12 +3215,8 @@ export component AppWindow inherits Window {
     }
     // the Windows 11 accent swatches
     property <[color]> swatches: [
-        #FFB900, #FF8C00, #F7630C, #CA5010, #DA3B01, #EF6950, #D13438, #FF4343,
-        #E74856, #E81123, #EA005E, #C30052, #E3008C, #BF0077, #C239B3, #9A0089,
-        #0078D4, #0063B1, #8E8CD8, #6B69D6, #8764B8, #744DA9, #B146C2, #881798,
-        #0099BC, #2D7D9A, #00B7C3, #038387, #00B294, #018574, #00CC6A, #10893E,
-        #7A7574, #5D5A58, #68768A, #515C6B, #567C73, #486860, #498205, #107C10,
-        #767676, #4C4A48, #69797E, #4A5459, #647C64, #525E54, #847545, #7E735F,
+        #C9A96A, #D4A373, #D98E73, #C97B84, #B58BAE,
+        #8E9AD6, #6FA8DC, #6BB3B0, #8DB580, #A3A38A,
     ];
     callback set-material(int);
     in-out property <int> quality-index: 0;
@@ -3868,7 +3864,7 @@ export component AppWindow inherits Window {
           VerticalLayout {
             // Back appears only where there is somewhere to go back to
             Rectangle {
-                height: root.can-go-back && root.page != "home" ? 54px : 0px;
+                height: root.can-go-back && root.page != "home" && !(root.page == "detail" && root.narrow) ? 54px : 0px;
                 clip: true;
                 animate height { duration: 150ms; easing: ease-out; }
                 RoundIcon {
@@ -5210,7 +5206,7 @@ export component AppWindow inherits Window {
                             description: Device.linux ? "The colour the whole app is built around. Keep Foyer's own, or pick yours." : Device.desktop ? "The colour the whole app is built around. Match your Windows accent colour, or pick your own." : "The colour the whole app is built around. Follow your phone's Material You colour (from your wallpaper), or pick your own.";
                             Dropdown {
                                 width: 230px;
-                                model: [Device.linux ? "Foyer blue" : Device.desktop ? "Match Windows" : (Device.touch ? "Material You" : "Match system"), "Pick a colour"];
+                                model: [Device.linux ? "Foyer brass" : Device.desktop ? "Match Windows" : (Device.touch ? "Material You" : "Match system"), "Pick a colour"];
                                 current-index <=> root.accent-mode;
                                 selected => { root.set-accent-mode(self.current-index); }
                             }
@@ -5218,34 +5214,34 @@ export component AppWindow inherits Window {
                         if root.accent-mode == 1 && SettingsUi.query == "": acc := Rectangle {
                             // swatches beside the custom picker, or stacked above it when the screen is narrow
                             property <bool> stack: Scale.window-w < 700px;
-                            property <length> sw: self.stack ? 26px : 30px;
-                            property <length> sw-h: 24px + ceil(root.swatches.length / 8) * (self.sw + 6px);
+                            property <length> sw: 40px;
+                            property <length> sw-h: 26px + ceil(root.swatches.length / 5) * (self.sw + 10px);
                             min-height: self.stack ? 16px + self.sw-h + 20px + 244px + 16px : 16px + max(self.sw-h, 244px) + 16px;
                             Rectangle {
                                 VerticalLayout {
                                     x: 16px;
                                     y: 16px;
-                                    width: 8 * acc.sw + 7 * 6px;
+                                    width: 5 * acc.sw + 4 * 10px;
                                     height: acc.sw-h;
                                     spacing: 8px;
                                     alignment: start;
                                     Text {
-                                        text: Device.windows ? "Windows colours" : "Colours";
-                                        font-size: 12px * Scale.text-scale;
-                                        color: Palette.foreground;
-                                        opacity: 0.65;
+                                        text: "PRESETS";
+                                        font-size: 11px * Scale.text-scale;
+                                        letter-spacing: 2px;
+                                        color: Palette.accent-background;
                                     }
                                     GridLayout {
-                                        spacing: 6px;
+                                        spacing: 10px;
                                         for c[i] in root.swatches: Rectangle {
-                                            row: floor(i / 8);
-                                            col: mod(i, 8);
+                                            row: floor(i / 5);
+                                            col: mod(i, 5);
                                             width: acc.sw;
                                             height: acc.sw;
-                                            border-radius: 4px;
+                                            border-radius: acc.sw / 2;
                                             background: c;
-                                            border-width: Palette.seed == c ? 2px : (swa.has-hover ? 1px : 0px);
-                                            border-color: white;
+                                            border-width: Palette.seed == c ? 3px : (swa.has-hover ? 2px : 0px);
+                                            border-color: Palette.foreground;
                                             swa := Tap {
                                                 clicked => { root.set-accent-rgb(c); }
                                             }
@@ -5253,17 +5249,17 @@ export component AppWindow inherits Window {
                                     }
                                 }
                                 VerticalLayout {
-                                    x: acc.stack ? 16px : 16px + 8 * acc.sw + 7 * 6px + 32px;
+                                    x: acc.stack ? 16px : 16px + 5 * acc.sw + 4 * 10px + 32px;
                                     y: acc.stack ? 16px + acc.sw-h + 20px : 16px;
                                     width: 240px;
                                     height: 244px;
                                     spacing: 10px;
                                     alignment: start;
                                     Text {
-                                        text: "Custom colour";
-                                        font-size: 12px * Scale.text-scale;
-                                        color: Palette.foreground;
-                                        opacity: 0.65;
+                                        text: "CUSTOM";
+                                        font-size: 11px * Scale.text-scale;
+                                        letter-spacing: 2px;
+                                        color: Palette.accent-background;
                                     }
                                     Rectangle {
                                         width: 240px;
@@ -7128,12 +7124,12 @@ export component AppWindow inherits Window {
                             // The dissolving still is drawn in 8px slices (whole device pixels at the usual Android densities).
                             property <int> slices: max(1, round(min(self.width * detail.poster.height / max(1, detail.poster.width), 280px) / 8px));
                             x: self.banner ? 0px : 24px;
-                            y: self.banner ? 0px : (root.narrow ? 12px : 60px);
+                            y: self.banner ? 0px : (root.narrow ? 66px : 60px);
                             width: self.banner ? parent.width : (root.narrow ? 124px : (detail.kind == "Episode" ? 320px : 180px));
                             height: self.banner ? self.slices * 8px : (root.narrow ? self.width * 1.5 : (detail.kind == "Episode" ? 180px : 270px));
                             border-radius: self.banner ? 0px : 6px;
                             clip: true;
-                            background: Palette.control-background;
+                            background: self.banner ? transparent : Palette.control-background;
                             border-width: self.banner ? 0px : 1px;
                             border-color: Palette.border;
                             if detail.poster.width > 0 && !hero-poster.banner: Image {
@@ -7589,6 +7585,14 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
+            }
+
+            // Phone detail pages: the picture runs to the top, so Back floats over it instead of having its own strip.
+            if page == "detail" && root.narrow && root.can-go-back: RoundIcon {
+                x: 20px;
+                y: 10px;
+                icon: @image-url("icons/back.svg");
+                clicked => { root.go-back(); }
             }
           }
           }

@@ -2,6 +2,14 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.0-beta.5
+
+Beta (Android; the layout changes apply on every platform).
+
+- **Title page banner (phones)**: the episode picture now runs to the top of the screen with Back floating over it, instead of sitting under a separate header strip, and it fades into the page with no hard edge.
+- **Settings**: on phones, switches sit beside their text rather than under it. The accent picker has ten curated colours as large round swatches, then the custom picker under a "Custom" label. On Linux the default accent is now called "Foyer brass".
+- Windows and Linux: same settings and accent picker styling; the floating Back button only applies to phone-width windows.
+
 ## Foyer 0.36.0-beta.4
 
 Beta (Android; the layout changes apply on every platform).
