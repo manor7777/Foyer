@@ -3934,8 +3934,8 @@ export component AppWindow inherits Window {
                             TouchArea { clicked => { root.open-search(); } }
                         }
                     }
-                    if !Device.desktop && root.hero-card.title != "": Rectangle {
-                        height: Device.tv ? 380px : 290px;
+                    if root.hero-card.title != "": Rectangle {
+                        height: Device.tv ? 380px : (Device.desktop ? 340px : 290px);
                         border-radius: 6px;
                         border-width: 1px;
                         border-color: Palette.border;
@@ -7626,11 +7626,11 @@ export component AppWindow inherits Window {
         GlassSurface {
             visible: !root.bottom-nav || root.nav-open;
             // Phones: the menu is a full page above the bottom bar. Elsewhere it is a rail that expands over the content.
-            x: root.bottom-nav ? 0px : 10px;
-            y: root.bottom-nav ? 0px : 10px;
+            x: 0px;
+            y: 0px;
             width: root.bottom-nav ? parent.width : 56px + 168px * root.nav-t;
-            height: root.bottom-nav ? parent.height - root.inset-bottom - 64px : parent.height - 20px - root.inset-bottom;
-            border-radius: root.bottom-nav ? 0px : 28px;
+            height: root.bottom-nav ? parent.height - root.inset-bottom - 64px : parent.height - root.inset-bottom;
+            border-radius: 0px;
             VerticalLayout {
                 padding: root.bottom-nav ? 22px : 8px;
                 padding-top: root.bottom-nav ? 26px : 8px;
@@ -7643,10 +7643,10 @@ export component AppWindow inherits Window {
                     clicked => { root.nav-open = !root.nav-open; }
                 }
                 if root.nav-expanded: Text {
-                    text: root.bottom-nav ? "FOYER" : "Foyer";
-                    font-size: root.bottom-nav ? 26px * Scale.text-scale : 15px * Scale.text-scale;
-                    font-weight: root.bottom-nav ? 300 : 700;
-                    letter-spacing: root.bottom-nav ? 3.6px : 0px;
+                    text: "FOYER";
+                    font-size: root.bottom-nav ? 26px * Scale.text-scale : 17px * Scale.text-scale;
+                    font-weight: 300;
+                    letter-spacing: root.bottom-nav ? 3.6px : 3px;
                     color: Palette.foreground;
                     height: root.bottom-nav ? 56px : 34px;
                     vertical-alignment: center;
