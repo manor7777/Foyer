@@ -18,9 +18,9 @@
     "semantic_hash": ""
   },
   "Cargo.toml": {
-    "mtime": 1797247948.4975271,
-    "seen": 1797247953.5112784,
-    "ast_hash": "742c64d90140a329233369256ce65671",
+    "mtime": 1797249374.9983249,
+    "seen": 1797249379.890668,
+    "ast_hash": "7622a368c8eb4a7f9eccd133b4f276c4",
     "semantic_hash": ""
   },
   "crates/app/Cargo.toml": {
@@ -126,9 +126,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1797247949.5763888,
-    "seen": 1797247953.5114355,
-    "ast_hash": "a7cb98862eded1ce3fd8acdf2c6d5ebc",
+    "mtime": 1797249375.845193,
+    "seen": 1797249379.8908696,
+    "ast_hash": "345208dbfbc446d62b89964fce569f5a",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
@@ -180,9 +180,9 @@
     "semantic_hash": ""
   },
   "crates/app/ui/icons/captions.svg": {
-    "mtime": 1797191087.2734065,
-    "seen": 1797239295.463214,
-    "ast_hash": "855b813146dc10f262067e71c79d081e",
+    "mtime": 1797249214.3201895,
+    "seen": 1797249379.890902,
+    "ast_hash": "dd4030e3196e42d19761b8e09be5e5fb",
     "semantic_hash": ""
   },
   "crates/app/ui/icons/check.svg": {
@@ -474,9 +474,9 @@
     "semantic_hash": ""
   },
   "crates/app/examples/preview.rs": {
-    "mtime": 1797244458.486408,
-    "seen": 1797245113.7300797,
-    "ast_hash": "19c3c1165214ebd4a8af32bccd7ea95a",
+    "mtime": 1797249023.8566096,
+    "seen": 1797249379.8906827,
+    "ast_hash": "ef0f90e6873ca355ac26bc9cf55c9931",
     "semantic_hash": ""
   },
   "crates/app/src/cardmenu.rs": {

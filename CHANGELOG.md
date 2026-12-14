@@ -2,6 +2,13 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.0-beta.7
+
+Beta (Android; phone-only parts are marked).
+
+- **More menu (phones)**: opens as a full page above the bottom bar instead of a floating panel: "FOYER" wordmark, larger rows, accent "LIBRARIES" label. Tablets, Windows and Linux keep the sidebar.
+- **Player (touch)**: the bottom row no longer repeats the pause and skip buttons that sit in the middle of the screen. The subtitles button uses a subtitles icon instead of "CC" on every platform, and the compact tool buttons lose their boxes so the row is even. TV and desktop keep the full transport row.
+
 ## Foyer 0.36.0-beta.6
 
 Beta (Android; both changes apply on every platform).

@@ -1142,7 +1142,7 @@ component Pill inherits Rectangle {
     callback clicked();
     height: 40px;
     border-radius: 6px;
-    background: ta.pressed ? #ffffff40 : (ta.has-hover ? #ffffff26 : #ffffff14);
+    background: ta.pressed ? #ffffff40 : (ta.has-hover ? #ffffff26 : (root.compact ? transparent : #ffffff14));
     HorizontalLayout {
         padding-left: root.compact ? 10px : 12px;
         padding-right: root.compact ? 10px : 14px;
@@ -2642,8 +2642,10 @@ component NavItem inherits Rectangle {
     in property <bool> compact: false;
     in property <bool> enabled: true;
     in property <int> badge: 0;
+    /// Phone menu page: bigger rows.
+    in property <bool> tall: false;
     callback clicked();
-    height: 38px;
+    height: root.tall ? 46px : 38px;
     opacity: enabled ? 1.0 : 0.35;
     border-radius: 6px;
     background: selected ? Palette.accent-background : (nta.has-hover && enabled ? Palette.foreground.with-alpha(0.10) : transparent);
@@ -2658,14 +2660,15 @@ component NavItem inherits Rectangle {
     Image {
         source: root.icon;
         colorize: root.ink;
-        x: root.compact ? (parent.width - self.width) / 2 : 14px;
+        x: root.compact ? (parent.width - self.width) / 2 : (root.tall ? 16px : 14px);
         y: (parent.height - self.height) / 2;
-        width: 18px;
-        height: 18px;
+        width: root.tall ? 22px : 18px;
+        height: root.tall ? 22px : 18px;
         visible: root.icon.width > 0;
     }
     if !root.compact: Text {
-        x: 44px;
+        x: root.tall ? 54px : 44px;
+        font-size: root.tall ? 17px * Scale.text-scale : 14px * Scale.text-scale;
         text: label;
         color: root.ink;
         font-weight: root.selected ? 600 : 400;
@@ -7613,28 +7616,32 @@ export component AppWindow inherits Window {
         }
         GlassSurface {
             visible: !root.bottom-nav || root.nav-open;
-            x: 10px;
-            y: 10px;
-            width: 56px + 168px * root.nav-t;
-            height: parent.height - 20px - root.inset-bottom - (root.bottom-nav ? 100px : 0px);
-            border-radius: 28px;
+            // Phones: the menu is a full page above the bottom bar. Elsewhere it is a rail that expands over the content.
+            x: root.bottom-nav ? 0px : 10px;
+            y: root.bottom-nav ? 0px : 10px;
+            width: root.bottom-nav ? parent.width : 56px + 168px * root.nav-t;
+            height: root.bottom-nav ? parent.height - root.inset-bottom - 64px : parent.height - 20px - root.inset-bottom;
+            border-radius: root.bottom-nav ? 0px : 28px;
             VerticalLayout {
-                padding: 8px;
-                spacing: 4px;
-                if !root.wide-nav && !Device.tv: NavItem {
+                padding: root.bottom-nav ? 22px : 8px;
+                padding-top: root.bottom-nav ? 26px : 8px;
+                spacing: root.bottom-nav ? 2px : 4px;
+                if !root.wide-nav && !Device.tv && !root.bottom-nav: NavItem {
                     compact: !root.nav-expanded;
+                    tall: root.bottom-nav;
                     label: root.nav-open ? "Close menu" : "Menu";
                     icon: @image-url("icons/menu.svg");
                     clicked => { root.nav-open = !root.nav-open; }
                 }
                 if root.nav-expanded: Text {
-                    text: "Foyer";
-                    font-size: 15px * Scale.text-scale;
-                    font-weight: 700;
+                    text: root.bottom-nav ? "FOYER" : "Foyer";
+                    font-size: root.bottom-nav ? 26px * Scale.text-scale : 15px * Scale.text-scale;
+                    font-weight: root.bottom-nav ? 300 : 700;
+                    letter-spacing: root.bottom-nav ? 3.6px : 0px;
                     color: Palette.foreground;
-                    height: 34px;
+                    height: root.bottom-nav ? 56px : 34px;
                     vertical-alignment: center;
-                    horizontal-alignment: center;
+                    horizontal-alignment: root.bottom-nav ? left : center;
                 }
                 if root.nav-expanded && root.multi-server && root.server-list.length > 1: Dropdown {
                     model: root.server-list;
@@ -7643,6 +7650,7 @@ export component AppWindow inherits Window {
                 }
                 NavItem {
                     compact: !root.nav-expanded;
+                    tall: root.bottom-nav;
                     label: "Home";
                     enabled: !root.offline;
                     icon: @image-url("icons/home.svg");
@@ -7654,6 +7662,7 @@ export component AppWindow inherits Window {
                 }
                 NavItem {
                     compact: !root.nav-expanded;
+                    tall: root.bottom-nav;
                     label: "Search";
                     enabled: !root.offline;
                     icon: @image-url("icons/search.svg");
@@ -7665,6 +7674,7 @@ export component AppWindow inherits Window {
                 }
                 NavItem {
                     compact: !root.nav-expanded;
+                    tall: root.bottom-nav;
                     label: "Favourites";
                     enabled: !root.offline;
                     icon: @image-url("icons/heart.svg");
@@ -7676,6 +7686,7 @@ export component AppWindow inherits Window {
                 }
                 if root.seerr-on: NavItem {
                     compact: !root.nav-expanded;
+                    tall: root.bottom-nav;
                     label: "Requests";
                     enabled: !root.offline;
                     icon: @image-url("icons/requests.svg");
@@ -7689,9 +7700,12 @@ export component AppWindow inherits Window {
                 if root.nav-expanded: Text {
                     text: "LIBRARIES";
                     font-size: 11px * Scale.text-scale;
-                    color: Palette.foreground;
-                    opacity: 0.5;
-                    horizontal-alignment: center;
+                    letter-spacing: root.bottom-nav ? 2px : 0px;
+                    color: root.bottom-nav ? Palette.accent-background : Palette.foreground;
+                    opacity: root.bottom-nav ? 1.0 : 0.5;
+                    horizontal-alignment: root.bottom-nav ? left : center;
+                    height: root.bottom-nav ? 30px : self.preferred-height;
+                    vertical-alignment: root.bottom-nav ? bottom : top;
                 }
                 Rectangle {
                     vertical-stretch: 1;
@@ -7703,6 +7717,7 @@ export component AppWindow inherits Window {
                             spacing: 4px;
                             for lib in libraries: NavItem {
                                 compact: !root.nav-expanded;
+                                tall: root.bottom-nav;
                                 enabled: !root.offline;
                                 label: lib.title;
                                 selected: lib.subtitle == "livetv" ? root.page == "livetv" : root.current-lib == lib.id;
@@ -7736,6 +7751,7 @@ export component AppWindow inherits Window {
                 }
                 if root.nav-expanded && Device.desktop: NavItem {
                     compact: false;
+                    tall: root.bottom-nav;
                     label: root.nav-pinned ? "Unpin sidebar" : "Pin sidebar open";
                     icon: @image-url("icons/pin.svg");
                     selected: root.nav-pinned;
@@ -7746,6 +7762,7 @@ export component AppWindow inherits Window {
                 }
                 NavItem {
                     compact: !root.nav-expanded;
+                    tall: root.bottom-nav;
                     label: "Alerts";
                     icon: @image-url("icons/bell.svg");
                     badge: root.unread-count;
@@ -7757,6 +7774,7 @@ export component AppWindow inherits Window {
                 }
                 if DownloadsUi.allowed || DownloadsUi.any: NavItem {
                     compact: !root.nav-expanded;
+                    tall: root.bottom-nav;
                     label: "Downloads";
                     icon: @image-url("icons/download.svg");
                     badge: DownloadsUi.active;
@@ -7768,6 +7786,7 @@ export component AppWindow inherits Window {
                 }
                 if root.is-admin: NavItem {
                     compact: !root.nav-expanded;
+                    tall: root.bottom-nav;
                     label: "Server";
                     enabled: !root.offline;
                     icon: @image-url("icons/server.svg");
@@ -7779,6 +7798,7 @@ export component AppWindow inherits Window {
                 }
                 NavItem {
                     compact: !root.nav-expanded;
+                    tall: root.bottom-nav;
                     label: "Settings";
                     icon: @image-url("icons/settings.svg");
                     selected: root.page == "settings";
@@ -8251,17 +8271,17 @@ export component AppWindow inherits Window {
                         icon: @image-url("icons/skip-previous.svg");
                         clicked => { root.player-key("prev"); }
                     }
-                    if !root.player-live: IconButton {
+                    if !root.player-live && (Device.tv || !Device.touch): IconButton {
                         icon: @image-url("icons/replay.svg");
                         badge: "\{root.rewind-secs}";
                         clicked => { root.player-key("back10"); }
                     }
-                    IconButton {
+                    if Device.tv || !Device.touch: IconButton {
                         icon: root.player-paused ? @image-url("icons/play.svg") : @image-url("icons/pause.svg");
                         focus-req: root.player-focus-req;
                         clicked => { root.player-key("pause"); }
                     }
-                    if !root.player-live: IconButton {
+                    if !root.player-live && (Device.tv || !Device.touch): IconButton {
                         icon: @image-url("icons/forward.svg");
                         badge: "\{root.forward-secs}";
                         clicked => { root.player-key("fwd30"); }
