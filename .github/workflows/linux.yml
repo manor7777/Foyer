@@ -58,8 +58,16 @@ jobs:
         run: |
           cargo install cargo-deb --version 3.8.0 --locked
           cargo install cargo-generate-rpm --version 0.21.1 --locked
-          cargo deb --no-build --locked -p foyer --output "${{ matrix.name }}.deb"
-          cargo generate-rpm -p crates/app -o "${{ matrix.name }}.rpm"
+          # A pre-release version (0.36.0-beta.10) is not valid in an rpm and would sort above the final release in a
+          # deb: package it as 0.36.0~beta.10 (deb) and 0.36.0 release 0.beta.10 (rpm), both below 0.36.0 itself.
+          ver="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)"
+          deb_args=(); rpm_args=()
+          if [[ "$ver" == *-* ]]; then
+            deb_args=(--deb-version "${ver%%-*}~${ver#*-}")
+            rpm_args=(-s "version = \"${ver%%-*}\"" -s "release = \"0.${ver#*-}\"")
+          fi
+          cargo deb --no-build --locked -p foyer --output "${{ matrix.name }}.deb" "${deb_args[@]}"
+          cargo generate-rpm -p crates/app -o "${{ matrix.name }}.rpm" "${rpm_args[@]}"
           dpkg-deb --info "${{ matrix.name }}.deb"
           dpkg-deb --contents "${{ matrix.name }}.deb"
           rpm -qpR "${{ matrix.name }}.rpm" 2>/dev/null || true
