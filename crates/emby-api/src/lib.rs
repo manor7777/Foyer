@@ -818,7 +818,7 @@ impl Client {
             return self.plex_on_deck(false).await;
         }
         Ok(self
-            .get::<ItemList>("/Shows/NextUp", &[("UserId", uid), ("Limit", "16"), ("Fields", LIST_FIELDS)])
+            .get::<ItemList>("/Shows/NextUp", &[("UserId", uid), ("Limit", "60"), ("EnableTotalRecordCount", "false"), ("Fields", LIST_FIELDS)])
             .await?
             .items)
     }

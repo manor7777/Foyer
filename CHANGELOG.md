@@ -2,6 +2,15 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.0-beta.2
+
+**Fixed (Windows, Linux and Android)**
+- Next Up: a series you had finished could be missing when a new episode arrived, because only the server's first 16 shows (ordered by last watched) were asked for. Foyer now asks for up to 60 and shows the first 30. The home load also logs how many shows the server returned, to help check this against Emby.
+
+**Beta (Android first)**
+- Player: on touch, −10 and +30 buttons sit beside a brass play button over a flat scrim; the boxed control panel is gone.
+- Settings: spaced-caps title, underline tabs and accent section labels. Calmer, more neutral field colours.
+
 ## Foyer 0.36.0-beta.1
 
 **Beta: "Maison" redesign (Android first; the theme is shared code, so Windows and Linux builds of this branch look the same)**

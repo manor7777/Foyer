@@ -1539,7 +1539,9 @@ impl Ctx {
             let mut resume = resume.unwrap_or_default();
             resume.retain(|i| !hide::hidden(&cfg, i, true));
             let order = home_order(&ctx.st.lock().unwrap().cfg);
-            let next = next.unwrap_or_default().into_iter().filter(|i| !hide::hidden(&cfg, i, true)).collect::<Vec<_>>();
+            let next = next.unwrap_or_default();
+            dlog(&format!("next up: the server returned {} shows", next.len()));
+            let next = next.into_iter().filter(|i| !hide::hidden(&cfg, i, true)).collect::<Vec<_>>();
             // Every row's request starts now, together; the rows are still added in the chosen order as each one lands.
             let wanted = |k: &str| order.iter().any(|o| o == k) && shown(k);
             let next_task = wanted("nextup").then(|| {
@@ -4145,6 +4147,9 @@ async fn next_up_items(client: &Client, uid: &str, resume: &[Item], server: Vec<
         }
     }
     out.retain(|i| !resume.iter().any(|r| r.id == i.id));
+    // The server is asked for more than a row should show (it orders by last watched, so a series finished a
+    // while ago can sit past the first few); keep the row to a sensible length.
+    out.truncate(30);
     out
 }
 
