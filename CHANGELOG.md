@@ -2,6 +2,13 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.0-beta.14
+
+Beta, all platforms.
+
+- **Pull to refresh**: the panel's text no longer collides with the Home header while you pull; it is now anchored to the edge of the uncovered area and slides in from above.
+- A crash also writes `crash.log` (with a backtrace) into the logs, so Settings > Advanced > Export logs includes it.
+
 ## Foyer 0.36.0-beta.13
 
 Beta, all platforms.
