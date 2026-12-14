@@ -29,6 +29,14 @@ fn main() {
     device.set_touch(kind == "touch");
     device.set_tv(kind == "tv");
     device.set_linux(kind == "linux");
+    if page == "home" {
+        let card = |title: &str, sub: &str, progress: f32| foyer::Card { id: title.into(), kind: "Movie".into(), title: title.into(), subtitle: sub.into(), progress, ..Default::default() };
+        let row = |title: &str, cards: Vec<foyer::Card>| foyer::Row { title: title.into(), wide: false, cards: slint::ModelRc::new(slint::VecModel::from(cards)) };
+        ui.set_rows(slint::ModelRc::new(slint::VecModel::from(vec![
+            row("Continue Watching", vec![card("Metropolis", "1h 29m remaining", 0.42), card("Safety Last!", "1923", 0.15)]),
+            row("Recently Added", vec![card("Nosferatu", "1922", 0.0), card("The General", "1926", 0.0), card("Sunrise", "1927", 0.0), card("The Kid", "1921", 0.0)]),
+        ])));
+    }
     if page == "detail" {
         ui.set_detail(foyer::Detail {
             id: "1".into(),
