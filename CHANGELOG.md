@@ -11,7 +11,10 @@ Beta, all platforms (anything platform-specific is marked).
 - **New items pill**: when a quiet background refresh finds new titles while you are scrolled down Home, an "N NEW" pill appears at the top; tap it to jump up.
 - **Settings tabs** fade at the right edge when more tabs are off screen.
 - Housekeeping: removed an unused component. The vendored Slint now has a pull-to-refresh overscroll hook (see vendor/i-slint-core/FOYER_PATCH.md).
-- Not in this build: the black strip above screens on notched Android phones (needs a device to test safely), swipe-to-hide on Continue Watching, and search suggestions.
+- **Search**: a clear (×) button in the search box, and your recent searches turn into suggestions that narrow as you type (all platforms).
+- **Refresh from the keyboard** (Windows, Linux, and keyboards on Android): F5 or Ctrl+R refreshes Home, the library, Alerts or Requests with the same REFRESHING animation as a pull. Listed under Shortcuts.
+- **Camera notch** (Android phones and tablets): the app now draws around a display cutout instead of leaving a black strip, and keeps its content clear of it. Test with Developer options > Display cutout. Windows and Linux are unchanged.
+- Not in this build: swipe-to-hide on Continue Watching (it conflicts with the row's horizontal scrolling; long-press a poster for its menu instead).
 
 ## Foyer 0.36.0-beta.11
 

@@ -5,6 +5,9 @@ use slint::winit_030::{winit, EventResult, WinitWindowAccessor};
 /// Haptic feedback (0 tick, 1 confirm, 2 heavy): only phones have it; see android.rs.
 pub fn haptic(_kind: i32) {}
 
+/// Only phones have camera notches; see android.rs.
+pub fn draw_into_cutout() {}
+
 pub fn set_cursor_visible(w: &slint::Window, visible: bool) {
     w.with_winit_window(|win| win.set_cursor_visible(visible));
     // A pinned (always-on-top) fullscreen window can miss the cursor-enter notification winit relies on to

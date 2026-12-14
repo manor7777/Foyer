@@ -134,6 +134,15 @@ pub fn haptic(kind: i32) -> Result<(), String> {
     })
 }
 
+/// Lets the window draw around a camera notch (the dex helper `Cutout`).
+pub fn draw_into_cutout() -> Result<(), String> {
+    with_env(|env, act| {
+        let class = helper_class(env, act, "app.foyer.player.Cutout")?;
+        env.call_static_method(class, "apply", "(Landroid/app/Activity;)V", &[JValue::Object(act)])?;
+        Ok(())
+    })
+}
+
 /// Keeps the screen on (or lets it sleep) through the dex helper `KeepOn`, which runs on the Java UI thread.
 pub fn set_keep_screen_on(on: bool) -> Result<(), String> {
     with_env(|env, act| {
