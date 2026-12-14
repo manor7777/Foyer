@@ -2,6 +2,13 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.0-beta.8
+
+Beta (touch scrolling applies on every platform).
+
+- **Touch scrolling**: swipes were erratic (some flicked far too far, others did not glide at all) because Android delivers batched touch events almost at the same instant, which made the speed calculation swing wildly. Speed is now measured over at least 24 ms and capped, and identical-timestamp events no longer cancel the glide.
+- **Styling**: remaining blue-tinted backdrops on title pages and the player menus are now warm like the rest, and the last pill-shaped chips (sign-in server list, Plex servers, request quota) are squared.
+
 ## Foyer 0.36.0-beta.7
 
 Beta (Android; phone-only parts are marked).
