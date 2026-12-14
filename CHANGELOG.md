@@ -2,6 +2,17 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.0-beta.11
+
+Beta, all platforms (anything platform-specific is marked).
+
+- **Home carousel**: the large card at the top of Home is now a carousel of up to five slides: Continue Watching, Next Up, then newly added titles, in the order of your rows. Swipe, use the dots, the arrows (Windows, Linux, TV) or Left/Right keys. It moves on by itself every 8 s unless the system asks for reduced motion, and pauses while you touch it, point at it or focus it.
+- **Square corners**: every remaining rounded shape is now square (2 px at most): switches, round buttons, the player's play and skip buttons, colour swatches, sliders and the minimised player.
+- **Accessibility** (a standing requirement from now on, see AGENTS.md): outlines of buttons, fields and drop-downs now meet 3:1 contrast; faint text is lifted to at least 4.5:1; icon-only buttons have screen-reader labels (TalkBack on Android); touch targets are at least 44 px; Foyer follows the system's reduce-motion setting (Android "Remove animations", Windows "Show animations" off, GNOME animations off) and turns off its own slide and fade animations and the carousel's auto-advance.
+- **Downloads**: smart downloads keep the next 1, 3 or 5 unwatched episodes of series you already keep offline (at start and after you watch something); optional deletion of watched downloads; an offline storage limit (5 to 100 GB); pause and resume the queue; retry for failed downloads; the space used is shown on the Downloads page. Where you stopped watching an offline copy was already sent to the server when it is back, which is how resuming across devices works.
+- **Casting**: DLNA / UPnP TVs and speakers now appear in the cast picker beside Chromecasts and apps signed in to your server (all platforms; on Android it uses the same Wi-Fi multicast lock as Chromecast). Many DLNA TVs cannot play streams that need transcoding, so choose Original quality for them.
+- Skip intro is unchanged: it uses the intro markers your server has (a Skip intro button, or automatic if switched on).
+
 ## Foyer 0.36.0-beta.10
 
 **Pre-release of the redesign, all platforms.** It is published as a GitHub pre-release, so installed copies of Foyer do not offer it as an update, and a beta never offers the stable release either.

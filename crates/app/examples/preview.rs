@@ -49,7 +49,7 @@ fn main() {
         ui.set_nav_open(true);
     }
     if page == "home" {
-        ui.set_hero_row(1);
+        ui.set_hero_slides(slint::ModelRc::new(slint::VecModel::from(vec![foyer::HeroSlide { row: 1, label: "Continue Watching".into() }, foyer::HeroSlide { row: 2, label: "Newly added".into() }])));
         let card = |title: &str, sub: &str, progress: f32| foyer::Card { id: title.into(), kind: "Movie".into(), title: title.into(), subtitle: sub.into(), progress, ..Default::default() };
         let row = |title: &str, cards: Vec<foyer::Card>| foyer::Row { title: title.into(), wide: false, cards: slint::ModelRc::new(slint::VecModel::from(cards)) };
         ui.set_rows(slint::ModelRc::new(slint::VecModel::from(vec![

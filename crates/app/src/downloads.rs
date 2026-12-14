@@ -44,6 +44,27 @@ static CANCEL: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// Files downloading right now, across every queue (see `Config::downloads_at_once`).
 static ACTIVE: AtomicUsize = AtomicUsize::new(0);
 
+/// The queue is paused: nothing new starts until resumed.
+static PAUSED: AtomicBool = AtomicBool::new(false);
+
+/// Bytes the offline copies on this device take.
+fn offline_bytes() -> u64 {
+    LIST.lock().unwrap().iter().filter(|e| e.offline).map(|e| if e.state == 2 { e.total.max(e.done) } else { e.done }).sum()
+}
+
+/// "3.2 GB of 10 GB" (or just the size when there is no limit); empty when there are no offline copies.
+fn usage_text(limit_gb: u64) -> String {
+    let used = offline_bytes();
+    if used == 0 && limit_gb == 0 {
+        return String::new();
+    }
+    if limit_gb == 0 {
+        format!("Offline downloads use {}", fmt_size(used as i64))
+    } else {
+        format!("Offline downloads use {} of {limit_gb} GB", fmt_size(used as i64))
+    }
+}
+
 /// Frees a download slot when the download ends, however it ends.
 struct SlotGuard;
 impl Drop for SlotGuard {
@@ -268,6 +289,12 @@ impl Ctx {
                 Ok(_) => return ctx.dl_toast("Nothing to download there.".into()),
                 Err(e) => return ctx.dl_toast(format!("Couldn't start the download: {e}")),
             };
+            if offline {
+                let gb = foyer_core::STORAGE_LIMITS_GB[ctx.st.lock().unwrap().cfg.storage_limit.min(foyer_core::STORAGE_LIMITS_GB.len() - 1)];
+                if gb > 0 && offline_bytes() >= gb * 1_000_000_000 {
+                    return ctx.dl_toast(format!("The offline storage limit ({gb} GB) is reached. Delete a download or raise the limit in Settings."));
+                }
+            }
             let mut queued: Vec<(String, String)> = Vec::new();
             {
                 let mut l = LIST.lock().unwrap();
@@ -319,7 +346,7 @@ impl Ctx {
             let permit = loop {
                 let limit = ctx.st.lock().unwrap().cfg.downloads_at_once.clamp(1, 4);
                 let n = ACTIVE.load(Ordering::SeqCst);
-                if n < limit && ACTIVE.compare_exchange(n, n + 1, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+                if !PAUSED.load(Ordering::SeqCst) && n < limit && ACTIVE.compare_exchange(n, n + 1, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
                     break SlotGuard;
                 }
                 tokio::time::sleep(Duration::from_millis(400)).await;
@@ -420,6 +447,9 @@ impl Ctx {
         g.set_rows(ModelRc::new(VecModel::from(rows)));
         g.set_any(!list.is_empty());
         g.set_active(list.iter().filter(|e| e.state < 2).count() as i32);
+        g.set_paused(PAUSED.load(Ordering::SeqCst));
+        let gb = foyer_core::STORAGE_LIMITS_GB[self.st.lock().unwrap().cfg.storage_limit.min(foyer_core::STORAGE_LIMITS_GB.len() - 1)];
+        g.set_usage(usage_text(gb).into());
     }
 
     pub fn show_downloads(&self) {
@@ -465,6 +495,66 @@ impl Ctx {
             persist();
         }
         self.dl_sync_ui();
+    }
+
+    pub fn dl_set_paused(&self, on: bool) {
+        PAUSED.store(on, Ordering::SeqCst);
+        self.dl_sync_ui();
+    }
+
+    /// Tries a failed download again.
+    pub fn dl_retry(&self, id: String, offline: bool) {
+        self.dl_start(id, offline);
+    }
+
+    /// Smart downloads: for each series you keep offline copies of, keeps the next unwatched episodes on
+    /// this device (up to the chosen count), and deletes watched copies if asked. Runs at start and after
+    /// each playback. Needs the server; with no connection it does nothing.
+    pub fn dl_smart_sync(&self) {
+        let (n, remove) = {
+            let s = self.st.lock().unwrap();
+            (foyer_core::SMART_EPISODES[s.cfg.smart_downloads.min(foyer_core::SMART_EPISODES.len() - 1)], s.cfg.smart_remove_watched)
+        };
+        if n == 0 && !remove {
+            return;
+        }
+        let Some((client, uid)) = self.session() else { return };
+        // Series that have an offline episode, with those episodes.
+        let mut series: Vec<(String, Vec<String>)> = Vec::new();
+        for e in LIST.lock().unwrap().iter().filter(|e| e.offline && e.state == 2 && e.subtitle == "Episode") {
+            if let Some(sid) = offline_item(&e.id).and_then(|i| i.series_id) {
+                match series.iter_mut().find(|(s, _)| *s == sid) {
+                    Some((_, v)) => v.push(e.id.clone()),
+                    None => series.push((sid, vec![e.id.clone()])),
+                }
+            }
+        }
+        let ctx = self.clone();
+        self.rt.spawn(async move {
+            for (sid, mine) in series {
+                let Ok(eps) = client.series_episodes(&uid, &sid).await else { continue };
+                let eps: Vec<&Item> = eps.iter().filter(|i| !i.is_missing()).collect();
+                let played = |i: &Item| i.user_data.as_ref().is_some_and(|u| u.played);
+                if remove {
+                    let gone: Vec<String> = eps.iter().filter(|i| played(i) && mine.contains(&i.id)).map(|i| i.id.clone()).collect();
+                    if !gone.is_empty() {
+                        let c = ctx.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            for id in gone {
+                                c.dl_remove(id, true);
+                            }
+                        });
+                    }
+                }
+                if n > 0 {
+                    for ep in eps.iter().filter(|i| !played(i)).take(n) {
+                        if offline_path(&ep.id).is_none() && !LIST.lock().unwrap().iter().any(|e| e.id == ep.id && e.offline && e.state < 2) {
+                            ctx.dl_start(ep.id.clone(), true);
+                        }
+                    }
+                }
+            }
+        });
     }
 
     pub fn dl_open_folder(&self, id: String) {

@@ -60,6 +60,8 @@ export global Scale {
     in-out property <bool> auto: false;
     /// Android: the system font size setting (1.0 = normal). Every text size is multiplied by it.
     in-out property <float> text-scale: 1.0;
+    /// The system asks for no animation (Android "Remove animations", Windows "Show animations" off, GNOME enable-animations off).
+    in-out property <bool> reduce-motion: false;
     in-out property <length> window-w: 1400px;
     in-out property <length> window-h: 900px;
     // Auto size shrinks cards (down to 70%) once the window is narrower than 1400px.
@@ -84,6 +86,8 @@ export global Palette {
     out property <color> control-background: glassy ? (dark ? #ffffff10 : #ffffffb0) : (dark ? Colors.hsv(shue, 0.07 * ssat, 0.125, 1) : #ffffff);
     out property <color> control-hover: glassy ? (dark ? #ffffff1c : #ffffffd8) : (dark ? Colors.hsv(shue, 0.07 * ssat, 0.165, 1) : Colors.hsv(shue, 0.06 * ssat, 0.94, 1));
     out property <color> border: glassy ? (dark ? #ffffff24 : #0000001c) : (dark ? Colors.hsv(shue, 0.12 * ssat, 0.26, 1) : Colors.hsv(shue, 0.10 * ssat, 0.86, 1));
+    /// Outlines of buttons, fields and drop-downs: at least 3:1 against the surface (WCAG non-text contrast).
+    out property <color> control-border: glassy ? (dark ? #ffffff70 : #00000090) : (dark ? Colors.hsv(shue, 0.10 * ssat, 0.48, 1) : Colors.hsv(shue, 0.10 * ssat, 0.48, 1));
     out property <color> foreground: dark ? Colors.hsv(shue, 0.10 * ssat, 0.95, 1) : #1b1a17;
     out property <color> accent-background: dark ? Colors.hsv(hue, asat, 0.84, 1) : Colors.hsv(hue, sat < 0.08 ? 0.0 : clamp(sat, 0.55, 0.95), 0.62, 1);
     out property <color> accent-foreground: dark ? Colors.hsv(hue, 0.5 * ssat, 0.07, 1) : #ffffff;
@@ -110,9 +114,9 @@ component Button inherits Rectangle {
     in property <bool> enabled: true;
     callback clicked();
     height: Device.touch ? 44px : 34px;
-    border-radius: 6px;
+    border-radius: 2px;
     border-width: root.primary ? 0px : 1px;
-    border-color: Palette.border;
+    border-color: Palette.control-border;
     // Flat: hairline outline, or solid accent for the primary action.
     background: !root.enabled ? (root.primary ? Palette.accent-background.with-alpha(0.4) : Palette.field-body.with-alpha(0.4))
         : root.primary ? (ta.pressed ? Palette.accent-background.darker(0.2) : (ta.has-hover ? Palette.accent-background.brighter(0.1) : Palette.accent-background))
@@ -168,9 +172,9 @@ component LineEdit inherits FocusScope {
         return reject;
     }
     Rectangle {
-        border-radius: 6px;
+        border-radius: 2px;
         border-width: 1px;
-        border-color: Palette.border;
+        border-color: Palette.control-border;
         background: Palette.field-body;
         clip: true;
         HorizontalLayout {
@@ -195,7 +199,7 @@ component LineEdit inherits FocusScope {
                     width: parent.width;
                     text: root.placeholder-text;
                     color: Palette.foreground;
-                    opacity: 0.5;
+                    opacity: 0.6;
                     font-size: 13px * Scale.text-scale;
                     vertical-alignment: center;
                     overflow: elide;
@@ -214,7 +218,7 @@ component LineEdit inherits FocusScope {
 
 /// A clickable area the TV remote can reach too: Select / Enter activates it, and it shows a focus ring.
 component Tap inherits TouchArea {
-    in property <length> ring-radius: 6px;
+    in property <length> ring-radius: 2px;
     tap-fs := FocusScope {
         enabled: root.enabled;
         // a mouse click or tap goes to the touch area; only the keyboard / remote focuses this
@@ -249,18 +253,18 @@ component ToggleSwitch inherits Rectangle {
     callback toggled(bool);
     width: 44px;
     height: 22px;
-    border-radius: 11px;
+    border-radius: 2px;
     background: root.checked ? Palette.accent-background : transparent;
     border-width: root.checked ? 0px : 1px;
     border-color: Palette.foreground.with-alpha(0.6);
     Rectangle {
         width: ta.pressed ? 17px : 14px;
         height: 14px;
-        border-radius: 7px;
+        border-radius: 2px;
         background: root.checked ? Palette.accent-foreground : Palette.foreground.with-alpha(0.85);
         x: root.checked ? parent.width - self.width - 5px : 5px;
         y: (parent.height - self.height) / 2;
-        animate x { duration: 120ms; }
+        animate x { duration: Scale.reduce-motion ? 0ms : 120ms; }
     }
     fs := FocusScope {
         key-pressed(e) => {
@@ -299,9 +303,9 @@ component Dropdown inherits Rectangle {
     callback selected(string);
     min-width: 140px;
     height: root.compact ? (Device.touch ? 36px : 28px) : (Device.touch ? 44px : 32px);
-    border-radius: 6px;
+    border-radius: 2px;
     border-width: 1px;
-    border-color: Palette.border;
+    border-color: Palette.control-border;
     background: ta.has-hover ? Palette.field-body.brighter(0.25) : Palette.field-body;
     HorizontalLayout {
         padding-left: 12px;
@@ -365,16 +369,16 @@ component Dropdown inherits Rectangle {
         }
         Rectangle {
             background: Palette.alternate-background;
-            border-radius: 8px;
+            border-radius: 2px;
             border-width: 1px;
-            border-color: Palette.border;
+            border-color: Palette.control-border;
             ScrollView {
                 VerticalLayout {
                     padding: 6px;
                     spacing: 2px;
                     for t[i] in root.model: Rectangle {
                         height: Device.touch ? 44px : 32px;
-                        border-radius: 4px;
+                        border-radius: 2px;
                         background: (i == root.current-index || ra.has-hover) ? Palette.control-hover : transparent;
                         if i == root.current-index: Rectangle {
                             x: 0px;
@@ -417,9 +421,9 @@ component MultiSelect inherits Rectangle {
     property <length> row-h: Device.touch ? 46px : 32px;
     min-width: 140px;
     height: Device.touch ? 44px : 32px;
-    border-radius: 4px;
+    border-radius: 2px;
     border-width: 1px;
-    border-color: Palette.border;
+    border-color: Palette.control-border;
     background: ta.has-hover ? Palette.control-hover : Palette.control-background;
     HorizontalLayout {
         padding-left: 12px;
@@ -449,7 +453,7 @@ component MultiSelect inherits Rectangle {
         }
     }
     Rectangle {
-        border-radius: 4px;
+        border-radius: 2px;
         border-width: fs.has-focus ? 2px : 0px;
         border-color: Palette.accent-background;
     }
@@ -473,7 +477,7 @@ component MultiSelect inherits Rectangle {
         }
         Rectangle {
             background: Palette.alternate-background;
-            border-radius: 8px;
+            border-radius: 2px;
             border-width: 1px;
             border-color: Palette.border;
             ScrollView {
@@ -484,13 +488,13 @@ component MultiSelect inherits Rectangle {
                         height: root.row-h;
                         spacing: 8px;
                         Rectangle {
-                            border-radius: 4px;
+                            border-radius: 2px;
                             background: all-ta.has-hover ? Palette.control-hover : transparent;
                             Text { text: "Select all"; color: Palette.accent-background; font-size: 13px * Scale.text-scale; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
                             all-ta := Tap { clicked => { root.set-all(true); } }
                         }
                         Rectangle {
-                            border-radius: 4px;
+                            border-radius: 2px;
                             background: none-ta.has-hover ? Palette.control-hover : transparent;
                             Text { text: "Clear"; color: Palette.accent-background; font-size: 13px * Scale.text-scale; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
                             none-ta := Tap { clicked => { root.set-all(false); } }
@@ -498,14 +502,14 @@ component MultiSelect inherits Rectangle {
                     }
                     for r[i] in root.rows: Rectangle {
                         height: root.row-h;
-                        border-radius: 4px;
+                        border-radius: 2px;
                         background: ra.has-hover ? Palette.control-hover : transparent;
                         Rectangle {
                             x: 10px;
                             y: (parent.height - self.height) / 2;
                             width: 20px;
                             height: 20px;
-                            border-radius: 4px;
+                            border-radius: 2px;
                             border-width: 2px;
                             border-color: r.on ? Palette.accent-background : Palette.foreground.with-alpha(0.5);
                             background: r.on ? Palette.accent-background : transparent;
@@ -548,6 +552,9 @@ export global SettingsUi {
 
 export global Prefs {
     in-out property <bool> wifi-only;
+    in-out property <int> smart-index: 0;
+    in-out property <bool> smart-remove: false;
+    in-out property <int> storage-index: 0;
     // Downloads at the same time, minus one (the dropdown's index).
     in-out property <int> downloads-index: 1;
     in-out property <int> next-index;
@@ -580,7 +587,7 @@ export global Prefs {
 
 component SettingCard inherits Rectangle {
     background: SettingsUi.query == "" ? Palette.glass-body : transparent;
-    border-radius: 8px;
+    border-radius: 2px;
     border-width: SettingsUi.query == "" ? 1px : 0px;
     border-color: Palette.glass-rim;
     drop-shadow-blur: SettingsUi.query == "" ? 22px : 0px;
@@ -728,6 +735,12 @@ export global DownloadsUi {
     callback remove(string, bool);
     callback play(string);
     callback open-folder(string);
+    callback retry(string, bool);
+    /// Pause the queue: nothing new starts until resumed (files already downloading finish).
+    in-out property <bool> paused;
+    callback set-paused(bool);
+    /// Space used by offline downloads, e.g. "3.2 GB of 10 GB".
+    in-out property <string> usage;
 }
 
 export struct CastTarget {
@@ -804,6 +817,12 @@ export struct HomeRowCfg {
     title: string,
     description: string,
     shown: bool,
+}
+
+/// One slide of the Home carousel: the first card of Home row `row`, under a small label.
+export struct HeroSlide {
+    row: int,
+    label: string,
 }
 
 export struct Row {
@@ -1088,6 +1107,10 @@ export struct NoteRow {
 }
 
 component IconButton inherits Rectangle {
+    /// What a screen reader says for this icon-only button.
+    in property <string> label;
+    accessible-role: button;
+    accessible-label: root.label;
     in property <image> icon;
     in property <string> badge;
     in property <length> size: 40px;
@@ -1097,9 +1120,10 @@ component IconButton inherits Rectangle {
     /// Changing this focuses the button (the TV player puts the remote on play / pause this way).
     in property <int> focus-req: 0;
     changed focus-req => { fs.focus(); }
-    width: size;
-    height: size;
-    border-radius: size / 2;
+    // Touch targets are at least 44 px.
+    width: Device.touch ? max(root.size, 44px) : root.size;
+    height: Device.touch ? max(root.size, 44px) : root.size;
+    border-radius: 2px;
     background: ta.pressed ? #ffffff40 : (ta.has-hover ? #ffffff26 : transparent);
     Image {
         source: root.icon;
@@ -1141,7 +1165,7 @@ component Pill inherits Rectangle {
     in property <bool> compact: false;
     callback clicked();
     height: 40px;
-    border-radius: 6px;
+    border-radius: 2px;
     background: ta.pressed ? #ffffff40 : (ta.has-hover ? #ffffff26 : (root.compact ? transparent : #ffffff14));
     HorizontalLayout {
         padding-left: root.compact ? 10px : 12px;
@@ -1192,6 +1216,7 @@ component MessageBox inherits HorizontalLayout {
         }
     }
     IconButton {
+        label: "Send";
         icon: @image-url("icons/send.svg");
         tint: Palette.foreground;
         clicked => {
@@ -1219,7 +1244,7 @@ component MenuRow inherits Rectangle {
     in property <image> icon;
     callback clicked();
     height: Device.touch ? 46px : 34px;
-    border-radius: 6px;
+    border-radius: 2px;
     background: ta.has-hover ? #ffffff1f : transparent;
     HorizontalLayout {
         padding-left: 10px;
@@ -1286,7 +1311,7 @@ component TrackMenu inherits PopupWindow {
     }
     Rectangle {
         background: #1a1814f4;
-        border-radius: 8px;
+        border-radius: 2px;
         border-width: 1px;
         border-color: #ffffff30;
         VerticalLayout {
@@ -1305,7 +1330,7 @@ component TrackMenu inherits PopupWindow {
                 spacing: 4px;
                 for b in [{ t: "−1s", d: -1.0 }, { t: "−0.1", d: -0.1 }]: Rectangle {
                     width: 46px;
-                    border-radius: 6px;
+                    border-radius: 2px;
                     background: sb.has-hover ? #ffffff30 : #ffffff18;
                     Text { text: b.t; color: white; font-size: 13px * Scale.text-scale; horizontal-alignment: center; vertical-alignment: center; }
                     sb := Tap { clicked => { root.sync(b.d); } }
@@ -1324,7 +1349,7 @@ component TrackMenu inherits PopupWindow {
                 }
                 for b in [{ t: "+0.1", d: 0.1 }, { t: "+1s", d: 1.0 }]: Rectangle {
                     width: 46px;
-                    border-radius: 6px;
+                    border-radius: 2px;
                     background: sb2.has-hover ? #ffffff30 : #ffffff18;
                     Text { text: b.t; color: white; font-size: 13px * Scale.text-scale; horizontal-alignment: center; vertical-alignment: center; }
                     sb2 := Tap { clicked => { root.sync(b.d); } }
@@ -1335,14 +1360,14 @@ component TrackMenu inherits PopupWindow {
                 spacing: 4px;
                 Rectangle {
                     width: 56px;
-                    border-radius: 6px;
+                    border-radius: 2px;
                     background: zo.has-hover ? #ffffff30 : #ffffff18;
                     Text { text: "−"; color: white; font-size: 18px * Scale.text-scale; horizontal-alignment: center; vertical-alignment: center; }
                     zo := Tap { clicked => { root.zoom(-5); } }
                 }
                 Rectangle {
                     horizontal-stretch: 1;
-                    border-radius: 6px;
+                    border-radius: 2px;
                     background: zr.has-hover ? #ffffff18 : transparent;
                     Text {
                         text: root.zoom-value == 100 ? "Zoom 100%" : "Zoom " + root.zoom-value + "%  (reset)";
@@ -1356,7 +1381,7 @@ component TrackMenu inherits PopupWindow {
                 }
                 Rectangle {
                     width: 56px;
-                    border-radius: 6px;
+                    border-radius: 2px;
                     background: zi.has-hover ? #ffffff30 : #ffffff18;
                     Text { text: "+"; color: white; font-size: 18px * Scale.text-scale; horizontal-alignment: center; vertical-alignment: center; }
                     zi := Tap { clicked => { root.zoom(5); } }
@@ -1419,15 +1444,18 @@ component PlayerTools inherits HorizontalLayout {
         clicked => { root.open-sub(self.absolute-position.x); }
     }
     IconButton {
+        label: "Aspect ratio";
         icon: @image-url("icons/aspect.svg");
         tint: root.picture-changed ? Palette.accent-background : white;
         clicked => { root.open-picture(self.absolute-position.x); }
     }
     IconButton {
+        label: "Take screenshot";
         icon: @image-url("icons/camera.svg");
         clicked => { root.screenshot(); }
     }
     if Device.desktop: IconButton {
+        label: "Pin";
         icon: @image-url("icons/pin.svg");
         tint: root.on-top ? Palette.accent-background : white;
         clicked => { root.toggle-on-top(); }
@@ -1440,7 +1468,7 @@ component PlayerTools inherits HorizontalLayout {
 
 component Panel inherits Rectangle {
     background: Palette.control-background;
-    border-radius: 8px;
+    border-radius: 2px;
     border-width: 1px;
     border-color: Palette.border;
     VerticalLayout {
@@ -1532,12 +1560,12 @@ component PillButton inherits Rectangle {
     in property <bool> focus-on-show: false;
     init => { if Device.tv && root.focus-on-show { fs.focus(); } }
     height: 40px;
-    border-radius: 6px;
+    border-radius: 2px;
     background: !root.enabled ? Palette.foreground.with-alpha(0.08)
         : root.primary ? (ta.pressed ? Palette.accent-background.darker(0.2) : (ta.has-hover ? Palette.accent-background.brighter(0.12) : Palette.accent-background))
         : (ta.pressed ? Palette.field-body.darker(0.2) : (ta.has-hover ? Palette.field-body.brighter(0.25) : Palette.field-body));
     border-width: root.primary ? 0px : 1px;
-    border-color: Palette.border;
+    border-color: Palette.control-border;
     HorizontalLayout {
         padding-left: 18px;
         padding-right: 22px;
@@ -1584,7 +1612,7 @@ component RoundIcon inherits Rectangle {
     callback clicked();
     width: 40px;
     height: 40px;
-    border-radius: 20px;
+    border-radius: 2px;
     background: ta.pressed ? Palette.foreground.with-alpha(0.26) : (ta.has-hover ? Palette.foreground.with-alpha(0.22) : Palette.foreground.with-alpha(0.14));
     border-width: 1px;
     border-color: root.active ? Palette.accent-background : Palette.foreground.with-alpha(0.22);
@@ -1616,7 +1644,7 @@ component LetterChip inherits Rectangle {
     callback clicked();
     width: root.label == "All" ? 46px : 32px;
     height: 32px;
-    border-radius: 6px;
+    border-radius: 2px;
     background: root.selected ? Palette.accent-background : (ta.has-hover ? Palette.control-hover : Palette.control-background);
     border-width: 1px;
     border-color: root.selected ? Palette.accent-background : Palette.border;
@@ -1636,7 +1664,7 @@ component StatusChip inherits Rectangle {
     in property <int> kind;
     height: 26px;
     width: chip-text.preferred-width + 24px;
-    border-radius: 4px;
+    border-radius: 2px;
     background: Tags.color(root.kind).with-alpha(0.22);
     border-width: 1px;
     border-color: Tags.color(root.kind);
@@ -1660,7 +1688,7 @@ component QuotaChip inherits Rectangle {
     property <bool> out: root.limited && root.frac <= 0;
     property <color> tone: root.out ? #e5484d : (root.limited && root.frac <= 0.34 ? #f5a524 : Palette.accent-background);
     height: 34px;
-    border-radius: 6px;
+    border-radius: 2px;
     clip: true;
     background: Palette.control-background;
     border-width: 1px;
@@ -1670,7 +1698,7 @@ component QuotaChip inherits Rectangle {
         y: (parent.height - self.height) / 2 - 1px;
         width: 10px;
         height: 10px;
-        border-radius: 5px;
+        border-radius: 2px;
         background: root.tone;
     }
     Text {
@@ -1724,7 +1752,7 @@ component SeerrTabs inherits Rectangle {
                     for name[i] in (root.users ? ["Discover", "Requests", "Watchlist", "Issues", "Users"] : ["Discover", "Requests", "Watchlist", "Issues"]): Rectangle {
                         width: 112px;
                         height: 34px;
-                        border-radius: 6px;
+                        border-radius: 2px;
                         background: i == root.current ? Palette.accent-background : (ta.has-hover ? Palette.control-hover : Palette.control-background);
                         border-width: 1px;
                         border-color: i == root.current ? Palette.accent-background : Palette.border;
@@ -1768,7 +1796,7 @@ component GlassArrow inherits Rectangle {
     callback clicked();
     width: 40px;
     height: 40px;
-    border-radius: 20px;
+    border-radius: 2px;
     background: ta.has-hover ? #000000d0 : #000000a0;
     border-width: 1px;
     border-color: #ffffff38;
@@ -1827,7 +1855,7 @@ component HScroll inherits Rectangle {
         mouse-drag-pan-enabled: true;
         horizontal-scrollbar-policy: always-off;
         vertical-scrollbar-policy: always-off;
-        animate content-x { duration: root.glide ? 220ms : 0ms; easing: ease-out; }
+        animate content-x { duration: (root.glide && !Scale.reduce-motion) ? 220ms : 0ms; easing: ease-out; }
         changed content-width => { root.apply-start(); }
         changed visible-width => { root.apply-start(); }
         @children
@@ -1876,7 +1904,7 @@ component Skeleton inherits Rectangle {
     property <float> p: 0.0;
     background: Palette.control-hover;
     opacity: 0.3 + 0.5 * root.p;
-    animate p { duration: 900ms; easing: ease-in-out; iteration-count: -1; direction: alternate; }
+    animate p { duration: Scale.reduce-motion ? 0ms : 900ms; easing: ease-in-out; iteration-count: -1; direction: alternate; }
     init => { root.p = 1.0; }
 }
 
@@ -1887,7 +1915,7 @@ component CardMenuRow inherits Rectangle {
     in property <bool> enabled: true;
     callback clicked();
     height: Device.touch ? 50px : 36px;
-    border-radius: 6px;
+    border-radius: 2px;
     opacity: root.enabled ? 1 : 0.45;
     background: ra.has-hover && root.enabled ? Palette.control-hover : transparent;
     HorizontalLayout {
@@ -1956,7 +1984,7 @@ component DetailMenu inherits Rectangle {
         }
         Rectangle {
             background: Palette.alternate-background;
-            border-radius: 6px;
+            border-radius: 2px;
             border-width: 1px;
             border-color: Palette.border;
             drop-shadow-blur: 16px;
@@ -2014,7 +2042,7 @@ component TileView inherits Rectangle {
     property <bool> logo: root.card.kind == "studio" || root.card.kind == "network";
     width: 200px * Scale.factor;
     height: 100px * Scale.factor;
-    border-radius: 4px;
+    border-radius: 2px;
     clip: true;
     // Dark in both themes: the logos are whitened.
     background: ta.has-hover ? #2a2620 : #1f1c18;
@@ -2063,7 +2091,7 @@ component LinkChip inherits Rectangle {
     callback clicked();
     height: 30px;
     width: lt.preferred-width + 26px;
-    border-radius: 6px;
+    border-radius: 2px;
     background: ta.pressed ? Palette.control-hover.darker(0.1) : (ta.has-hover ? Palette.control-hover : Palette.background);
     border-width: fs.has-focus ? 2px : 1px;
     border-color: fs.has-focus ? Palette.accent-background : Palette.border;
@@ -2159,7 +2187,7 @@ component CardView inherits Rectangle {
         spacing: 4px;
         Rectangle {
             height: (wide ? 135px : 225px) * (Scale.factor * root.fit);
-            border-radius: 4px;
+            border-radius: 2px;
             background: Palette.control-background;
             clip: true;
             if card.loading && card.image.width == 0: Skeleton { }
@@ -2169,7 +2197,7 @@ component CardView inherits Rectangle {
                 height: 100%;
                 image-fit: cover;
                 opacity: card.image.width > 0 ? 1 : 0;
-                animate opacity { duration: 300ms; easing: ease-out; }
+                animate opacity { duration: Scale.reduce-motion ? 0ms : 300ms; easing: ease-out; }
             }
             if card.badge != "": Rectangle {
                 x: 8px;
@@ -2240,7 +2268,7 @@ component CardView inherits Rectangle {
                 y: 6px;
                 width: 20px;
                 height: 20px;
-                border-radius: 4px;
+                border-radius: 2px;
                 background: Palette.accent-background;
                 Text {
                     text: "✓";
@@ -2271,7 +2299,7 @@ component CardView inherits Rectangle {
                 }
             }
             Rectangle {
-                border-radius: 4px;
+                border-radius: 2px;
                 border-width: fs.has-focus ? 3px : (card.current ? 3px : (ta.has-hover ? 1px : 0px));
                 border-color: (fs.has-focus || card.current) ? Palette.accent-background : Palette.foreground;
             }
@@ -2286,7 +2314,7 @@ component CardView inherits Rectangle {
         Text {
             text: card.subtitle;
             color: Palette.foreground;
-            opacity: 0.55;
+            opacity: 0.65;
             font-size: 11px * Scale.text-scale;
             letter-spacing: 0.3px;
             overflow: elide;
@@ -2334,7 +2362,7 @@ component CardView inherits Rectangle {
         }
         Rectangle {
             background: Palette.alternate-background;
-            border-radius: 4px;
+            border-radius: 2px;
             border-width: 1px;
             border-color: Palette.border;
             drop-shadow-blur: 16px;
@@ -2414,7 +2442,7 @@ component CardView inherits Rectangle {
         y: 225px * Scale.factor - 38px;
         width: 30px;
         height: 30px;
-        border-radius: 4px;
+        border-radius: 2px;
         background: root.card.followed ? Palette.accent-background : #000000b0;
         Image {
             source: @image-url("icons/bell.svg");
@@ -2441,7 +2469,7 @@ component CardView inherits Rectangle {
         y: 225px * Scale.factor - 40px;
         width: parent.width - 20px;
         height: 30px;
-        border-radius: 4px;
+        border-radius: 2px;
         background: root.asked ? Palette.control-hover : (bta.has-hover ? Palette.accent-background.brighter(0.15) : Palette.accent-background);
         Text {
             text: root.asked ? "Requested" : "Request";
@@ -2490,7 +2518,7 @@ component GlassTab inherits Rectangle {
     in property <int> badge: 0;
     callback clicked();
     property <color> tint: root.selected ? Palette.accent-background : Palette.foreground.with-alpha(0.78);
-    animate tint { duration: 240ms; easing: ease-out; }
+    animate tint { duration: Scale.reduce-motion ? 0ms : 240ms; easing: ease-out; }
     VerticalLayout {
         alignment: center;
         spacing: 2px;
@@ -2517,7 +2545,7 @@ component GlassTab inherits Rectangle {
         y: 7px;
         width: max(16px, bd.preferred-width + 8px);
         height: 16px;
-        border-radius: 8px;
+        border-radius: 2px;
         background: Palette.accent-background;
         bd := Text {
             text: root.badge > 99 ? "99+" : root.badge;
@@ -2537,7 +2565,7 @@ component GlassTab inherits Rectangle {
         }
     }
     Rectangle {
-        border-radius: 6px;
+        border-radius: 2px;
         border-width: fs.has-focus ? 2px : 0px;
         border-color: Palette.accent-background;
     }
@@ -2562,8 +2590,8 @@ component GlassBar inherits GlassSurface {
     property <length> right-edge: root.selected >= 0 ? root.pad + (root.selected + 1) * root.slot : root.pad;
     property <length> x0: root.left-edge;
     property <length> x1: root.right-edge;
-    animate x0 { duration: root.right ? 380ms : 200ms; easing: cubic-bezier(0.3, 0.8, 0.25, 1); }
-    animate x1 { duration: root.right ? 200ms : 380ms; easing: cubic-bezier(0.3, 0.8, 0.25, 1); }
+    animate x0 { duration: Scale.reduce-motion ? 0ms : (root.right ? 380ms : 200ms); easing: cubic-bezier(0.3, 0.8, 0.25, 1); }
+    animate x1 { duration: Scale.reduce-motion ? 0ms : (root.right ? 200ms : 380ms); easing: cubic-bezier(0.3, 0.8, 0.25, 1); }
     // How much longer than one tab the lens is right now (0 at rest): it also gets a little taller in flight.
     property <float> stretch: clamp(((root.x1 - root.x0) - root.slot) / max(1px, root.slot), 0.0, 1.0);
     property <length> inset: 5px - 3px * root.stretch;
@@ -2575,7 +2603,7 @@ component GlassBar inherits GlassSurface {
         width: max(0px, root.x1 - root.x0 - root.slot * 0.56);
         height: 2px;
         opacity: root.selected >= 0 ? 1.0 : 0.0;
-        animate opacity { duration: 200ms; }
+        animate opacity { duration: Scale.reduce-motion ? 0ms : 200ms; }
         background: Palette.accent-background;
     }
     for t[i] in root.tabs: GlassTab {
@@ -2599,17 +2627,17 @@ component GlassRound inherits GlassSurface {
     in property <image> icon;
     in property <bool> selected: false;
     callback clicked();
-    border-radius: root.height / 2;
+    border-radius: 2px;
     property <color> tint: root.selected ? Palette.accent-background : Palette.foreground;
-    animate tint { duration: 240ms; easing: ease-out; }
+    animate tint { duration: Scale.reduce-motion ? 0ms : 240ms; easing: ease-out; }
     Rectangle {
         x: 5px;
         y: 5px;
         width: parent.width - 10px;
         height: parent.height - 10px;
-        border-radius: self.height / 2;
+        border-radius: 2px;
         opacity: root.selected ? 1.0 : 0.0;
-        animate opacity { duration: 200ms; }
+        animate opacity { duration: Scale.reduce-motion ? 0ms : 200ms; }
         background: Palette.field-body;
         border-width: 1px;
         border-color: Palette.border;
@@ -2648,9 +2676,9 @@ component NavItem inherits Rectangle {
     callback clicked();
     height: root.tall ? 46px : 38px;
     opacity: enabled ? 1.0 : 0.35;
-    border-radius: 6px;
+    border-radius: 2px;
     background: selected ? Palette.accent-background : (nta.has-hover && enabled ? Palette.foreground.with-alpha(0.10) : transparent);
-    animate background { duration: 180ms; easing: ease-out; }
+    animate background { duration: Scale.reduce-motion ? 0ms : 180ms; easing: ease-out; }
     property <color> ink: selected ? Palette.accent-foreground : Palette.foreground;
     fs := FocusScope {
         key-pressed(e) => {
@@ -2682,7 +2710,7 @@ component NavItem inherits Rectangle {
         y: root.compact ? 3px : (parent.height - self.height) / 2;
         width: max(16px, bd-text.preferred-width + 10px);
         height: 16px;
-        border-radius: 8px;
+        border-radius: 2px;
         background: Palette.accent-background;
         bd-text := Text {
             text: root.badge > 99 ? "99+" : root.badge;
@@ -2696,7 +2724,7 @@ component NavItem inherits Rectangle {
         }
     }
     Rectangle {
-        border-radius: 6px;
+        border-radius: 2px;
         border-width: fs.has-focus ? 2px : 0px;
         border-color: root.selected ? Palette.foreground : Palette.accent-background;
     }
@@ -2731,7 +2759,7 @@ export component AppWindow inherits Window {
     // opaque while playing so resize frames (fullscreen toggle) don't flash the backdrop through
     background: root.full-player ? black : transparent;
     // fade out after stopping so the library can load in behind it
-    animate background { duration: 250ms; easing: ease-out; }
+    animate background { duration: Scale.reduce-motion ? 0ms : 250ms; easing: ease-out; }
     // pinned windows stay on top only while a video is playing
     always-on-top: root.playing && (root.on-top || root.pip);
 
@@ -2743,7 +2771,7 @@ export component AppWindow inherits Window {
     // The menu button opens it over the content on narrow windows (animated; no resize involved).
     // TV: the rail opens with its labels while the remote's focus is in it, and folds away when it moves on.
     property <float> open-t: (root.nav-open || (Device.tv && DpadNav.in-nav)) ? 1.0 : 0.0;
-    animate open-t { duration: 160ms; easing: ease-out; }
+    animate open-t { duration: Scale.reduce-motion ? 0ms : 160ms; easing: ease-out; }
     property <float> nav-t: max(root.width-t, root.open-t);
     property <bool> wide-nav: root.width-t > 0.99;
     property <bool> nav-expanded: root.nav-t > 0.55;
@@ -2794,7 +2822,7 @@ export component AppWindow inherits Window {
         running: root.mini && root.playing && !root.mini-go;
         triggered => { root.mini-go = true; }
     }
-    animate mini-t { duration: 280ms; easing: ease-in-out; }
+    animate mini-t { duration: Scale.reduce-motion ? 0ms : 280ms; easing: ease-in-out; }
     // the full player (and pip) show only once the mini image has grown back to full size
     out property <bool> full-player: root.playing && !root.mini && root.mini-t < 0.001;
     // mpv is drawing into a texture (shown below as an image) rather than straight into the window
@@ -2825,16 +2853,22 @@ export component AppWindow inherits Window {
     in-out property <string> server-text;
     in property <string> grid-title;
     in property <[Row]> rows;
-    /// Which row feeds the large card at the top of Home (phones, tablets, TV): the first of Continue Watching /
-    /// Next Up in the order the user arranged their rows. -1 when there is none. Set from Rust.
-    in-out property <int> hero-row: -1;
+    /// The slides of the large carousel at the top of Home (phones, tablets, TV, desktop): the first of Continue
+    /// Watching, then Next Up, then what was newly added, in the order of the user's own rows. Set from Rust.
+    in-out property <[HeroSlide]> hero-slides: [];
+    in-out property <int> hero-i: 0;
     /// Poster grids (Library, Favourites, Search, Requests): phones in portrait always show three across, like the
     /// prototype; everything else fits as many fixed-size cards as the width allows.
     property <length> grid-avail: root.width - root.pane-width - 48px;
     property <bool> grid-three: Device.touch && root.narrow;
     property <int> grid-cols: root.grid-three ? 3 : max(1, floor(root.grid-avail / (150px * Scale.factor + 14px)));
     property <float> grid-fit: root.grid-three ? ((root.grid-avail - 28px) / 3) / (150px * Scale.factor) : 1.0;
+    property <int> hero-at: root.hero-slides.length == 0 ? 0 : clamp(root.hero-i, 0, root.hero-slides.length - 1);
+    property <int> hero-row: root.hero-slides.length == 0 ? -1 : root.hero-slides[root.hero-at].row;
     property <Card> hero-card: root.hero-row >= 0 && root.hero-row < root.rows.length && root.rows[root.hero-row].cards.length > 0 ? root.rows[root.hero-row].cards[0] : { title: "" };
+    function hero-step(d: int) {
+        if root.hero-slides.length > 1 { root.hero-i = mod(root.hero-at + d + root.hero-slides.length, root.hero-slides.length); }
+    }
     in property <[Card]> libraries;
     in property <string> toast;
     in property <[Card]> cards;
@@ -3414,7 +3448,7 @@ export component AppWindow inherits Window {
 
     // quick fade between pages: drop the opacity on change, a one-shot timer then fades it back up
     property <float> page-op: 1.0;
-    animate page-op { duration: 150ms; easing: ease-out; }
+    animate page-op { duration: Scale.reduce-motion ? 0ms : 150ms; easing: ease-out; }
     changed page => { if root.page != "settings" { SettingsUi.query = ""; } if Device.desktop { root.page-op = 0.2; page-fade.running = true; } }
     page-fade := Timer {
         interval: 16ms;
@@ -3552,7 +3586,7 @@ export component AppWindow inherits Window {
         image-fit: cover;
         // stays fully opaque under the incoming layer, so a cross-fade never dips
         opacity: Hover.active ? 1.0 : 0.0;
-        animate opacity { duration: 350ms; easing: ease-in-out; }
+        animate opacity { duration: Scale.reduce-motion ? 0ms : 350ms; easing: ease-in-out; }
     }
     if !root.full-player && root.hover-backdrop: Image {
         source: Hover.image-b;
@@ -3562,21 +3596,21 @@ export component AppWindow inherits Window {
         height: parent.height;
         image-fit: cover;
         opacity: Hover.active && Hover.front-b ? 1.0 : 0.0;
-        animate opacity { duration: 350ms; easing: ease-in-out; }
+        animate opacity { duration: Scale.reduce-motion ? 0ms : 350ms; easing: ease-in-out; }
     }
     if !root.full-player && root.hover-backdrop: Rectangle {
         background: Palette.dark
             ? @linear-gradient(180deg, #0e0d0b99 0%, #0e0d0bd0 70%, #0e0d0beb 100%)
             : @linear-gradient(180deg, #f4f1eaaa 0%, #f4f1eae0 70%, #f4f1eaf0 100%);
         opacity: Hover.active ? 1.0 : 0.0;
-        animate opacity { duration: 350ms; easing: ease-in-out; }
+        animate opacity { duration: Scale.reduce-motion ? 0ms : 350ms; easing: ease-in-out; }
     }
 
     // Detail pages: the backdrop fills the whole window, dimmed so text stays readable.
     if page == "detail" && !root.full-player: Image {
         source: detail.backdrop;
         opacity: detail.backdrop.width > 0 ? 1.0 : 0.0;
-        animate opacity { duration: 500ms; easing: ease-out; }
+        animate opacity { duration: Scale.reduce-motion ? 0ms : 500ms; easing: ease-out; }
         x: 0px;
         y: 0px;
         width: parent.width;
@@ -3597,7 +3631,7 @@ export component AppWindow inherits Window {
         height: parent.height;
         image-fit: cover;
         opacity: root.sr-detail.backdrop.width > 0 ? 1.0 : 0.0;
-        animate opacity { duration: 500ms; easing: ease-out; }
+        animate opacity { duration: Scale.reduce-motion ? 0ms : 500ms; easing: ease-out; }
     }
     if page == "sr-detail" && !root.full-player: Rectangle {
         background: Palette.dark
@@ -3626,7 +3660,7 @@ export component AppWindow inherits Window {
                     for r in 8: Rectangle {
                         width: 150px;
                         height: 225px;
-                        border-radius: 8px;
+                        border-radius: 2px;
                         clip: true;
                         background: Colors.hsv(mod((c * 8 + r) * 47, 360), 0.55, 0.42, 1);
                         if root.posters.length == 0: Rectangle {
@@ -3637,7 +3671,7 @@ export component AppWindow inherits Window {
                             y: parent.height - 54px;
                             width: parent.width * 0.6;
                             height: 8px;
-                            border-radius: 4px;
+                            border-radius: 2px;
                             background: #ffffff66;
                         }
                         if root.posters.length == 0: Rectangle {
@@ -3645,7 +3679,7 @@ export component AppWindow inherits Window {
                             y: parent.height - 36px;
                             width: parent.width * 0.4;
                             height: 6px;
-                            border-radius: 3px;
+                            border-radius: 2px;
                             background: #ffffff33;
                         }
                         if root.posters.length > 0: Image {
@@ -3669,7 +3703,7 @@ export component AppWindow inherits Window {
             height: min(login-col.preferred-height + 8px, parent.height - 32px);
             // lifted clear of the on-screen keyboard
             y: max(16px, (parent.height - root.kb - self.height) / 2);
-            border-radius: 6px;
+            border-radius: 2px;
             background: #0e0d0bf2;
             border-width: 1px;
             border-color: #ece0c424;
@@ -3732,7 +3766,7 @@ export component AppWindow inherits Window {
                 }
                 for s in (root.login-kind == 3 ? [] : discovered): Rectangle {
                     height: 34px;
-                    border-radius: 6px;
+                    border-radius: 2px;
                     background: dta.has-hover ? #ffffff30 : #ffffff1c;
                     border-width: 1px;
                     border-color: #ffffff30;
@@ -3770,7 +3804,7 @@ export component AppWindow inherits Window {
                     if root.login-kind < 2: Rectangle {
                         min-width: 150px;
                         height: 40px;
-                        border-radius: 6px;
+                        border-radius: 2px;
                         background: root.discovering ? #ffffff0c : (fta.has-hover ? #ffffff24 : #ffffff10);
                         border-width: 1px;
                         border-color: #ece0c430;
@@ -3817,7 +3851,7 @@ export component AppWindow inherits Window {
                     }
                     for name[i] in root.plex-servers: Rectangle {
                         height: 38px;
-                        border-radius: 6px;
+                        border-radius: 2px;
                         background: plex-ta.has-hover ? #ffffff30 : #ffffff1c;
                         border-width: 1px;
                         border-color: #ffffff30;
@@ -3879,7 +3913,7 @@ export component AppWindow inherits Window {
             Rectangle {
                 height: root.can-go-back && root.page != "home" && !(root.page == "detail" && root.narrow) ? 54px : 0px;
                 clip: true;
-                animate height { duration: 150ms; easing: ease-out; }
+                animate height { duration: Scale.reduce-motion ? 0ms : 150ms; easing: ease-out; }
                 RoundIcon {
                     x: 20px;
                     y: 10px; // level with the top of the sidebar
@@ -3922,7 +3956,7 @@ export component AppWindow inherits Window {
                         Rectangle {
                             width: 44px;
                             height: 44px;
-                            border-radius: 22px;
+                            border-radius: 2px;
                             border-width: 1px;
                             border-color: Palette.border;
                             Image {
@@ -3934,9 +3968,9 @@ export component AppWindow inherits Window {
                             TouchArea { clicked => { root.open-search(); } }
                         }
                     }
-                    if root.hero-card.title != "": Rectangle {
+                    if root.hero-slides.length > 0 && root.hero-card.title != "": Rectangle {
                         height: Device.tv ? 380px : (Device.desktop ? 340px : 290px);
-                        border-radius: 6px;
+                        border-radius: 2px;
                         border-width: 1px;
                         border-color: Palette.border;
                         clip: true;
@@ -3953,7 +3987,7 @@ export component AppWindow inherits Window {
                             padding: 20px;
                             spacing: 6px;
                             Text {
-                                text: root.rows[root.hero-row].title.to-uppercase();
+                                text: root.hero-slides[root.hero-at].label.to-uppercase();
                                 font-size: 11px * Scale.text-scale;
                                 letter-spacing: 2px;
                                 color: Palette.accent-background;
@@ -3984,7 +4018,78 @@ export component AppWindow inherits Window {
                                 }
                             }
                         }
-                        TouchArea { clicked => { root.open-item(root.hero-card.id, root.hero-card.kind); } }
+                        hero-fs := FocusScope {
+                            accessible-role: button;
+                            accessible-label: root.hero-card.title + ", " + root.hero-slides[root.hero-at].label + ", slide " + (root.hero-at + 1) + " of " + root.hero-slides.length;
+                            key-pressed(e) => {
+                                if e.text == Key.LeftArrow && root.hero-slides.length > 1 { root.hero-step(-1); return accept; }
+                                if e.text == Key.RightArrow && root.hero-slides.length > 1 { root.hero-step(1); return accept; }
+                                if e.text == Key.Return || e.text == " " { root.open-item(root.hero-card.id, root.hero-card.kind); return accept; }
+                                return reject;
+                            }
+                        }
+                        Rectangle {
+                            border-width: hero-fs.has-focus ? 3px : 0px;
+                            border-color: Palette.accent-background;
+                        }
+                        hero-ta := TouchArea {
+                            property <length> down-x;
+                            pointer-event(e) => {
+                                if e.kind == PointerEventKind.down { self.down-x = self.mouse-x; }
+                                if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                                    if self.mouse-x - self.down-x > 40px { root.hero-step(-1); }
+                                    else if self.mouse-x - self.down-x < -40px { root.hero-step(1); }
+                                }
+                            }
+                            clicked => { if abs(self.mouse-x - self.down-x) <= 40px { root.open-item(root.hero-card.id, root.hero-card.kind); } }
+                        }
+                        // Slide dots (each at least 44px to hit) and, away from touch, arrows.
+                        if root.hero-slides.length > 1: HorizontalLayout {
+                            alignment: end;
+                            y: 4px;
+                            height: 44px;
+                            padding-right: 8px;
+                            for sl[i] in root.hero-slides: Rectangle {
+                                width: 44px;
+                                accessible-role: button;
+                                accessible-label: "Show slide " + (i + 1) + ", " + sl.label;
+                                Rectangle {
+                                    width: i == root.hero-at ? 22px : 10px;
+                                    height: 4px;
+                                    background: i == root.hero-at ? Palette.accent-background : Palette.foreground.with-alpha(0.6);
+                                    animate width { duration: Scale.reduce-motion ? 0ms : 150ms; }
+                                }
+                                TouchArea { clicked => { root.hero-i = i; } }
+                            }
+                        }
+                        if root.hero-slides.length > 1 && !Device.touch: Rectangle {
+                            x: 8px;
+                            y: (parent.height - 44px) / 2;
+                            width: 44px;
+                            height: 44px;
+                            background: #000000a0;
+                            accessible-role: button;
+                            accessible-label: "Previous slide";
+                            Text { text: "‹"; color: white; font-size: 28px; horizontal-alignment: center; vertical-alignment: center; }
+                            TouchArea { clicked => { root.hero-step(-1); } }
+                        }
+                        if root.hero-slides.length > 1 && !Device.touch: Rectangle {
+                            x: parent.width - 52px;
+                            y: (parent.height - 44px) / 2;
+                            width: 44px;
+                            height: 44px;
+                            background: #000000a0;
+                            accessible-role: button;
+                            accessible-label: "Next slide";
+                            Text { text: "›"; color: white; font-size: 28px; horizontal-alignment: center; vertical-alignment: center; }
+                            TouchArea { clicked => { root.hero-step(1); } }
+                        }
+                        // Moves on by itself every 8 s, unless the system asks for less motion or the pointer is over it.
+                        Timer {
+                            interval: 8s;
+                            running: root.hero-slides.length > 1 && !Scale.reduce-motion && !hero-ta.has-hover && !hero-fs.has-focus && !hero-ta.pressed;
+                            triggered => { root.hero-step(1); }
+                        }
                     }
                     for row in rows: VerticalLayout {
                         spacing: 8px;
@@ -4017,6 +4122,19 @@ export component AppWindow inherits Window {
                     spacing: 10px;
                     padding-bottom: 24px + root.under-bar;
                     PageTitle { text: "DOWNLOADS"; }
+                    if DownloadsUi.usage != "": Text {
+                        text: DownloadsUi.usage;
+                        color: Palette.foreground;
+                        opacity: 0.7;
+                        font-size: 12px * Scale.text-scale;
+                    }
+                    if DownloadsUi.active > 0 || DownloadsUi.paused: HorizontalLayout {
+                        alignment: start;
+                        PillButton {
+                            text: DownloadsUi.paused ? "Resume downloads" : "Pause downloads";
+                            clicked => { DownloadsUi.set-paused(!DownloadsUi.paused); }
+                        }
+                    }
                     if DownloadsUi.rows.length == 0: Text {
                         text: "Nothing downloaded yet. Use a title's Options menu (or press and hold / right-click a poster) to download it for offline play or as a file.";
                         color: Palette.foreground;
@@ -4025,7 +4143,7 @@ export component AppWindow inherits Window {
                     }
                     for d in DownloadsUi.rows: Rectangle {
                         height: 76px;
-                        border-radius: 6px;
+                        border-radius: 2px;
                         background: Palette.control-background;
                         border-width: 1px;
                         border-color: Palette.border;
@@ -4070,17 +4188,27 @@ export component AppWindow inherits Window {
                             spacing: 4px;
                             if d.state == 2 && d.offline: IconButton {
                                 icon: @image-url("icons/play.svg");
-                                size: 40px;
+                                label: "Play " + d.title;
+                                size: 44px;
                                 tint: Palette.foreground;
                                 clicked => { DownloadsUi.play(d.id); }
                             }
                             if d.state == 2 && !d.offline && Device.desktop: IconButton {
                                 icon: @image-url("icons/library.svg");
-                                size: 40px;
+                                label: "Show " + d.title + " in its folder";
+                                size: 44px;
                                 tint: Palette.foreground;
                                 clicked => { DownloadsUi.open-folder(d.id); }
                             }
+                            if d.state == 3: IconButton {
+                                icon: @image-url("icons/refresh.svg");
+                                label: "Retry " + d.title;
+                                size: 44px;
+                                tint: Palette.foreground;
+                                clicked => { DownloadsUi.retry(d.id, d.offline); }
+                            }
                             IconButton {
+                                label: (d.state < 2 ? "Cancel " : "Delete ") + d.title;
                                 icon: d.state < 2 ? @image-url("icons/close.svg") : @image-url("icons/delete.svg");
                                 size: 40px;
                                 tint: Palette.foreground;
@@ -4156,7 +4284,7 @@ export component AppWindow inherits Window {
                         property <length> ox: n.image.width > 0 ? 58px : 0px;
                         property <length> tw: self.width - 46px - self.ox - (n.read ? 44px : 84px);
                         height: max(24px + nt.preferred-height + (n.body != "" ? 3px + nb.preferred-height : 0px) + 3px + nw.preferred-height, n.image.width > 0 ? 90px : 0px);
-                        border-radius: 6px;
+                        border-radius: 2px;
                         // Read cards stay as solid as unread ones (a see-through fill let the bright backdrop wash out
                         // the white text); they are told apart by the accent border, the dot and the bolder title.
                         background: Palette.glass-body;
@@ -4171,7 +4299,7 @@ export component AppWindow inherits Window {
                             y: (parent.height - self.height) / 2;
                             width: 10px;
                             height: 10px;
-                            border-radius: 5px;
+                            border-radius: 2px;
                             background: n.read ? transparent : Palette.accent-background;
                         }
                         if n.image.width > 0: Image {
@@ -4210,10 +4338,11 @@ export component AppWindow inherits Window {
                             width: parent.tw;
                             text: n.when + (n.item != "" ? (Device.desktop ? "  ·  click to open" : "  ·  tap to open") : "");
                             color: Palette.foreground;
-                            opacity: 0.5;
+                            opacity: 0.6;
                             font-size: 11px * Scale.text-scale;
                         }
                         IconButton {
+                            label: "Close";
                             x: parent.width - self.width - 12px;
                             y: (parent.height - self.height) / 2;
                             icon: @image-url("icons/close.svg");
@@ -4222,6 +4351,7 @@ export component AppWindow inherits Window {
                             clicked => { root.note-delete(n.id); }
                         }
                         if !n.read: IconButton {
+                            label: "Done";
                             x: parent.width - self.width - 52px;
                             y: (parent.height - self.height) / 2;
                             icon: @image-url("icons/check.svg");
@@ -4587,7 +4717,7 @@ export component AppWindow inherits Window {
                         }
                         for h in root.history: Rectangle {
                             height: 40px;
-                            border-radius: 6px;
+                            border-radius: 2px;
                             background: hta.has-hover ? Palette.control-background : transparent;
                             HorizontalLayout {
                                 padding-left: 12px;
@@ -4707,7 +4837,7 @@ export component AppWindow inherits Window {
                             Rectangle {
                                 width: 176px;
                                 height: 99px;
-                                border-radius: 6px;
+                                border-radius: 2px;
                                 clip: true;
                                 background: Palette.control-hover;
                                 Image {
@@ -4762,31 +4892,37 @@ export component AppWindow inherits Window {
                         HorizontalLayout {
                             spacing: 4px;
                             if se.remote: IconButton {
+                                label: "Previous";
                                 icon: @image-url("icons/skip-previous.svg");
                                 tint: Palette.foreground;
                                 clicked => { root.session-cmd(se.id, "PreviousTrack"); }
                             }
                             if se.remote: IconButton {
+                                label: "Rewind";
                                 icon: @image-url("icons/replay.svg");
                                 tint: Palette.foreground;
                                 clicked => { root.session-cmd(se.id, "Rewind"); }
                             }
                             if se.remote: IconButton {
+                                label: "Play or pause";
                                 icon: se.paused ? @image-url("icons/play.svg") : @image-url("icons/pause.svg");
                                 tint: Palette.foreground;
                                 clicked => { root.session-cmd(se.id, se.paused ? "Unpause" : "Pause"); }
                             }
                             if se.remote: IconButton {
+                                label: "Skip forward";
                                 icon: @image-url("icons/forward.svg");
                                 tint: Palette.foreground;
                                 clicked => { root.session-cmd(se.id, "FastForward"); }
                             }
                             if se.remote: IconButton {
+                                label: "Next";
                                 icon: @image-url("icons/skip-next.svg");
                                 tint: Palette.foreground;
                                 clicked => { root.session-cmd(se.id, "NextTrack"); }
                             }
                             if se.remote: IconButton {
+                                label: "Stop";
                                 icon: @image-url("icons/stop.svg");
                                 tint: Palette.foreground;
                                 clicked => { root.session-cmd(se.id, "Stop"); }
@@ -4796,6 +4932,7 @@ export component AppWindow inherits Window {
                                 send(text) => { root.session-message(se.id, text); }
                             }
                             if !se.remote && root.is-plex: IconButton {
+                                label: "Stop";
                                 icon: @image-url("icons/stop.svg");
                                 tint: Palette.foreground;
                                 clicked => { root.session-cmd(se.id, "Stop"); }
@@ -4803,7 +4940,7 @@ export component AppWindow inherits Window {
                             if !se.remote && !root.is-plex: Text {
                                 text: "This device can't be remote controlled.";
                                 color: Palette.foreground;
-                                opacity: 0.5;
+                                opacity: 0.6;
                                 vertical-alignment: center;
                             }
                         }
@@ -4846,6 +4983,7 @@ export component AppWindow inherits Window {
                                 }
                             }
                             IconButton {
+                                label: "Stop";
                                 icon: t.running ? @image-url("icons/stop.svg") : @image-url("icons/play.svg");
                                 tint: Palette.foreground;
                                 clicked => {
@@ -4864,7 +5002,7 @@ export component AppWindow inherits Window {
                             Text {
                                 text: a.date;
                                 color: Palette.foreground;
-                                opacity: 0.5;
+                                opacity: 0.6;
                                 font-size: 12px * Scale.text-scale;
                                 vertical-alignment: center;
                                 min-width: 130px;
@@ -5005,6 +5143,34 @@ export component AppWindow inherits Window {
                                 width: 230px;
                                 model: ["1 at a time", "2 at a time", "3 at a time", "4 at a time"];
                                 current-index <=> Prefs.downloads-index;
+                                selected => { Prefs.changed(); }
+                            }
+                        }
+                        SettingRow {
+                            title: "Smart downloads";
+                            description: "For a series you already keep offline, Foyer downloads the next unwatched episodes by itself (when Foyer starts and after you watch one).";
+                            Dropdown {
+                                width: 230px;
+                                model: ["Off", "Next episode", "Next 3 episodes", "Next 5 episodes"];
+                                current-index <=> Prefs.smart-index;
+                                selected => { Prefs.changed(); }
+                            }
+                        }
+                        SettingRow {
+                            title: "Delete watched downloads";
+                            description: "Removes an offline episode from this device once you have watched it.";
+                            ToggleSwitch {
+                                checked <=> Prefs.smart-remove;
+                                toggled(c) => { Prefs.changed(); }
+                            }
+                        }
+                        SettingRow {
+                            title: "Offline storage limit";
+                            description: "No new offline downloads start once the downloads kept on this device reach this size.";
+                            Dropdown {
+                                width: 230px;
+                                model: ["No limit", "5 GB", "10 GB", "25 GB", "50 GB", "100 GB"];
+                                current-index <=> Prefs.storage-index;
                                 selected => { Prefs.changed(); }
                             }
                         }
@@ -5251,7 +5417,7 @@ export component AppWindow inherits Window {
                                             col: mod(i, 5);
                                             width: acc.sw;
                                             height: acc.sw;
-                                            border-radius: acc.sw / 2;
+                                            border-radius: 2px;
                                             background: c;
                                             border-width: Palette.seed == c ? 3px : (swa.has-hover ? 2px : 0px);
                                             border-color: Palette.foreground;
@@ -5277,7 +5443,7 @@ export component AppWindow inherits Window {
                                     Rectangle {
                                         width: 240px;
                                         height: 150px;
-                                        border-radius: 6px;
+                                        border-radius: 2px;
                                         clip: true;
                                         Rectangle { background: Colors.hsv(root.pick-h, 1, 1, 1); }
                                         Rectangle { background: @linear-gradient(90deg, #ffffffff 0%, #ffffff00 100%); }
@@ -5287,7 +5453,7 @@ export component AppWindow inherits Window {
                                             y: (1 - root.pick-v) * parent.height - 8px;
                                             width: 16px;
                                             height: 16px;
-                                            border-radius: 8px;
+                                            border-radius: 2px;
                                             border-width: 2px;
                                             border-color: white;
                                             drop-shadow-blur: 4px;
@@ -5305,13 +5471,13 @@ export component AppWindow inherits Window {
                                     Rectangle {
                                         width: 240px;
                                         height: 16px;
-                                        border-radius: 8px;
+                                        border-radius: 2px;
                                         background: @linear-gradient(90deg, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
                                         Rectangle {
                                             x: root.pick-h / 360 * parent.width - 8px;
                                             width: 16px;
                                             height: 16px;
-                                            border-radius: 8px;
+                                            border-radius: 2px;
                                             border-width: 2px;
                                             border-color: white;
                                             background: Colors.hsv(root.pick-h, 1, 1, 1);
@@ -5330,7 +5496,7 @@ export component AppWindow inherits Window {
                                         Rectangle {
                                             width: 32px;
                                             height: 32px;
-                                            border-radius: 4px;
+                                            border-radius: 2px;
                                             background: root.picked;
                                             border-width: 1px;
                                             border-color: Palette.border;
@@ -5701,7 +5867,7 @@ export component AppWindow inherits Window {
                         width: min(480px, root.width - root.pane-width - 48px);
                         height: sc-col.preferred-height;
                         background: Palette.control-background;
-                        border-radius: 6px;
+                        border-radius: 2px;
                         border-width: 1px;
                         border-color: Palette.border;
                         sc-col := VerticalLayout {
@@ -5892,7 +6058,7 @@ export component AppWindow inherits Window {
                             y: root.narrow ? 12px : 60px;
                             width: root.narrow ? min(parent.width - 48px, 200px) : 180px;
                             height: root.narrow ? self.width * 1.5 : 270px;
-                            border-radius: 8px;
+                            border-radius: 2px;
                             clip: true;
                             background: Palette.control-background;
                             border-width: 1px;
@@ -6015,7 +6181,7 @@ export component AppWindow inherits Window {
                         Heading { text: "DETAILS"; }
                         Rectangle {
                             background: Palette.control-background;
-                            border-radius: 6px;
+                            border-radius: 2px;
                             border-width: 1px;
                             border-color: Palette.border;
                             VerticalLayout {
@@ -6152,7 +6318,7 @@ export component AppWindow inherits Window {
                     Text {
                         text: root.sr-scope-note;
                         color: Palette.foreground;
-                        opacity: 0.55;
+                        opacity: 0.65;
                         font-size: 12px * Scale.text-scale;
                     }
                     if root.sr-requests.length == 0 && !busy: Text {
@@ -6170,7 +6336,7 @@ export component AppWindow inherits Window {
                         y: 0px;
                         width: parent.width;
                         height: 112px;
-                        border-radius: 6px;
+                        border-radius: 2px;
                         background: Palette.control-background;
                         border-width: 1px;
                         border-color: Palette.border;
@@ -6182,7 +6348,7 @@ export component AppWindow inherits Window {
                             spacing: 14px;
                             Rectangle {
                                 width: 64px;
-                                border-radius: 6px;
+                                border-radius: 2px;
                                 clip: true;
                                 background: Palette.control-hover;
                                 if r.poster.width > 0: Image {
@@ -6331,7 +6497,7 @@ export component AppWindow inherits Window {
                         Rectangle {
                             width: 150px;
                             height: 225px;
-                            border-radius: 8px;
+                            border-radius: 2px;
                             clip: true;
                             background: Palette.control-background;
                             if root.sr-person.photo.width > 0: Image {
@@ -6498,7 +6664,7 @@ export component AppWindow inherits Window {
                     }
                     for it in root.sr-issues: Rectangle {
                         height: 96px;
-                        border-radius: 6px;
+                        border-radius: 2px;
                         background: Palette.control-background;
                         border-width: 1px;
                         border-color: Palette.border;
@@ -6510,7 +6676,7 @@ export component AppWindow inherits Window {
                             spacing: 14px;
                             Rectangle {
                                 width: 54px;
-                                border-radius: 6px;
+                                border-radius: 2px;
                                 clip: true;
                                 background: Palette.control-hover;
                                 if it.poster.width > 0: Image {
@@ -6576,7 +6742,7 @@ export component AppWindow inherits Window {
                         Rectangle {
                             width: 120px;
                             height: 180px;
-                            border-radius: 8px;
+                            border-radius: 2px;
                             clip: true;
                             background: Palette.control-background;
                             if root.sr-issue.poster.width > 0: Image {
@@ -6634,7 +6800,7 @@ export component AppWindow inherits Window {
                     }
                     for cm in root.sr-comments: Rectangle {
                         background: Palette.control-background;
-                        border-radius: 6px;
+                        border-radius: 2px;
                         border-width: 1px;
                         border-color: Palette.border;
                         VerticalLayout {
@@ -6651,7 +6817,7 @@ export component AppWindow inherits Window {
                                 Text {
                                     text: cm.when;
                                     color: Palette.foreground;
-                                    opacity: 0.5;
+                                    opacity: 0.6;
                                     font-size: 12px * Scale.text-scale;
                                 }
                             }
@@ -6724,7 +6890,7 @@ export component AppWindow inherits Window {
                     }
                     for u in root.sr-users: Rectangle {
                         height: 76px;
-                        border-radius: 6px;
+                        border-radius: 2px;
                         background: Palette.control-background;
                         border-width: 1px;
                         border-color: Palette.border;
@@ -6737,7 +6903,7 @@ export component AppWindow inherits Window {
                             Rectangle {
                                 width: 48px;
                                 height: 48px;
-                                border-radius: 24px;
+                                border-radius: 2px;
                                 background: Palette.accent-background.with-alpha(0.28);
                                 Text {
                                     text: u.initial;
@@ -7034,7 +7200,7 @@ export component AppWindow inherits Window {
                                 y: 2px;
                                 width: p.w;
                                 height: 52px;
-                                border-radius: 6px;
+                                border-radius: 2px;
                                 clip: true;
                                 background: pta.has-hover ? Palette.control-background.brighter(0.25) : Palette.control-background;
                                 border-width: p.now ? 1px : 0px;
@@ -7063,7 +7229,7 @@ export component AppWindow inherits Window {
                                     y: 6px;
                                     width: 8px;
                                     height: 8px;
-                                    border-radius: 4px;
+                                    border-radius: 2px;
                                     background: #ff4d4d;
                                 }
                                 pta := Tap {
@@ -7140,7 +7306,7 @@ export component AppWindow inherits Window {
                             y: self.banner ? 0px : (root.narrow ? 66px : 60px);
                             width: self.banner ? parent.width : (root.narrow ? 124px : (detail.kind == "Episode" ? 320px : 180px));
                             height: self.banner ? self.slices * 8px : (root.narrow ? self.width * 1.5 : (detail.kind == "Episode" ? 180px : 270px));
-                            border-radius: self.banner ? 0px : 6px;
+                            border-radius: self.banner ? 0px : 2px;
                             clip: true;
                             background: self.banner ? transparent : Palette.control-background;
                             border-width: self.banner ? 0px : 1px;
@@ -7219,7 +7385,7 @@ export component AppWindow inherits Window {
                                 for g in root.detail-genres: Rectangle {
                                     height: 26px;
                                     width: gt.preferred-width + 22px;
-                                    border-radius: 4px;
+                                    border-radius: 2px;
                                     background: gta.has-hover ? Palette.control-hover : Palette.control-background;
                                     border-width: 1px;
                                     border-color: Palette.border;
@@ -7433,7 +7599,7 @@ export component AppWindow inherits Window {
                         Heading { text: "MEDIA INFO"; }
                         Rectangle {
                             background: Palette.control-background;
-                            border-radius: 6px;
+                            border-radius: 2px;
                             border-width: 1px;
                             border-color: Palette.border;
                             VerticalLayout {
@@ -7532,7 +7698,7 @@ export component AppWindow inherits Window {
                                 spacing: 12px;
                                 Rectangle {
                                     width: 96px;
-                                    border-radius: 4px;
+                                    border-radius: 2px;
                                     clip: true;
                                     background: Palette.control-background;
                                     if ep.image.width > 0: Image {
@@ -7590,11 +7756,12 @@ export component AppWindow inherits Window {
                                 }
                             }
                             Rectangle {
-                                border-radius: 6px;
+                                border-radius: 2px;
                                 border-width: ep-fs.has-focus ? 3px : 0px;
                                 border-color: Palette.accent-background;
                             }
                             IconButton {
+                                label: "Play or pause";
                                 x: parent.width - 52px;
                                 y: (parent.height - self.height) / 2;
                                 icon: @image-url("icons/play.svg");
@@ -7904,7 +8071,7 @@ export component AppWindow inherits Window {
             y: 14px;
             // 14 px bar padding, then (on desktop) two 40 px buttons and the 12 px gaps around them
             x: parent.width - self.width - (root.controls-op > 0 ? (Device.desktop ? 170px : (Device.touch ? 118px : 66px)) : 16px);
-            animate x { duration: 160ms; easing: ease-out; }
+            animate x { duration: Scale.reduce-motion ? 0ms : 160ms; easing: ease-out; }
         }
 
         // Touch: a big play/pause button in the middle while the controls are showing.
@@ -7913,7 +8080,7 @@ export component AppWindow inherits Window {
             height: 80px;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            border-radius: 40px;
+            border-radius: 2px;
             background: Palette.accent-background;
             // Drawn from plain shapes rather than the icon images: on some phones the big SVG icon drew as a
             // solid square.
@@ -7957,7 +8124,7 @@ export component AppWindow inherits Window {
             height: 54px;
             x: parent.width / 2 + (-128px);
             y: (parent.height - self.height) / 2;
-            border-radius: 27px;
+            border-radius: 2px;
             border-width: 1px;
             border-color: #ece0c438;
             background: #0000008c;
@@ -7985,7 +8152,7 @@ export component AppWindow inherits Window {
             height: 54px;
             x: parent.width / 2 + (74px);
             y: (parent.height - self.height) / 2;
-            border-radius: 27px;
+            border-radius: 2px;
             border-width: 1px;
             border-color: #ece0c438;
             background: #0000008c;
@@ -8011,7 +8178,7 @@ export component AppWindow inherits Window {
         if root.skip-flash != 0: Rectangle {
             width: 120px;
             height: 120px;
-            border-radius: 60px;
+            border-radius: 2px;
             x: root.skip-flash < 0 ? parent.width * 0.25 - 60px : parent.width * 0.75 - 60px;
             y: (parent.height - self.height) / 2;
             background: #000000a8;
@@ -8088,7 +8255,7 @@ export component AppWindow inherits Window {
             spacing: 10px;
             if root.skip-kind == 2: Rectangle {
                 width: 150px;
-                border-radius: 8px;
+                border-radius: 2px;
                 background: keep-ta.has-hover ? #ffffff30 : #00000099;
                 border-width: 1px;
                 border-color: #ffffff55;
@@ -8097,7 +8264,7 @@ export component AppWindow inherits Window {
             }
             Rectangle {
                 width: root.skip-kind == 1 ? 140px : 200px;
-                border-radius: 8px;
+                border-radius: 2px;
                 background: skip-ta.has-hover ? Palette.accent-background.brighter(0.15) : Palette.accent-background;
                 Text {
                     text: root.skip-kind == 1 ? "Skip intro" : "Play next  ·  Space";
@@ -8124,6 +8291,7 @@ export component AppWindow inherits Window {
                 padding: 14px;
                 spacing: 12px;
                 IconButton {
+                    label: "Back";
                     icon: @image-url("icons/back.svg");
                     clicked => { root.player-key("quit"); }
                 }
@@ -8140,19 +8308,23 @@ export component AppWindow inherits Window {
                 // Room for the clock (drawn separately, so it can stay on screen when this bar fades).
                 if root.show-clock: Rectangle { width: 96px; }
                 if !root.player-live: IconButton {
+                    label: "Cast";
                     icon: @image-url("icons/cast.svg");
                     clicked => { CastUi.request-current(); }
                 }
                 // The in-app mini player and the shrink-the-window picture-in-picture are desktop features.
                 if Device.desktop: IconButton {
+                    label: "Shrink";
                     icon: @image-url("icons/shrink.svg");
                     clicked => { root.mini = true; }
                 }
                 if Device.desktop: IconButton {
+                    label: "Picture in picture";
                     icon: @image-url("icons/pip.svg");
                     clicked => { root.pip = true; }
                 }
                 if Device.touch: IconButton {
+                    label: "Picture in picture";
                     icon: @image-url("icons/pip.svg");
                     clicked => { root.enter-system-pip(); }
                 }
@@ -8187,14 +8359,14 @@ export component AppWindow inherits Window {
                         width: parent.width;
                         y: (parent.height - self.height) / 2;
                         height: seek-ta.has-hover ? 6px : 4px;
-                        border-radius: 3px;
+                        border-radius: 2px;
                         background: #ffffff44;
                     }
                     seek-fill := Rectangle {
                         x: 0px;
                         y: (parent.height - self.height) / 2;
                         height: seek-ta.has-hover ? 6px : 4px;
-                        border-radius: 3px;
+                        border-radius: 2px;
                         width: parent.width * min(1.0, root.player-pos / max(root.player-dur, 1));
                         background: Palette.accent-background;
                     }
@@ -8203,7 +8375,7 @@ export component AppWindow inherits Window {
                         y: (parent.height - self.height) / 2;
                         width: 14px;
                         height: 14px;
-                        border-radius: 7px;
+                        border-radius: 2px;
                         background: white;
                     }
                     for t in root.player-chapters: Rectangle {
@@ -8220,7 +8392,7 @@ export component AppWindow inherits Window {
                         y: -self.height - 24px;
                         width: self.pictured ? min(240px, parent.width) : 80px;
                         height: self.pictured ? self.width * root.preview-image.height / max(1, root.preview-image.width) + 24px : 24px;
-                        border-radius: 8px;
+                        border-radius: 2px;
                         background: #0e0d0bf0;
                         border-width: 1px;
                         border-color: #ffffff40;
@@ -8277,25 +8449,30 @@ export component AppWindow inherits Window {
                     height: 40px;
                     spacing: 4px;
                     if root.player-has-prev: IconButton {
+                        label: "Previous";
                         icon: @image-url("icons/skip-previous.svg");
                         clicked => { root.player-key("prev"); }
                     }
                     if !root.player-live && (Device.tv || !Device.touch): IconButton {
+                        label: "Rewind";
                         icon: @image-url("icons/replay.svg");
                         badge: "\{root.rewind-secs}";
                         clicked => { root.player-key("back10"); }
                     }
                     if Device.tv || !Device.touch: IconButton {
+                        label: "Play or pause";
                         icon: root.player-paused ? @image-url("icons/play.svg") : @image-url("icons/pause.svg");
                         focus-req: root.player-focus-req;
                         clicked => { root.player-key("pause"); }
                     }
                     if !root.player-live && (Device.tv || !Device.touch): IconButton {
+                        label: "Skip forward";
                         icon: @image-url("icons/forward.svg");
                         badge: "\{root.forward-secs}";
                         clicked => { root.player-key("fwd30"); }
                     }
                     if root.player-has-next: IconButton {
+                        label: "Next";
                         icon: @image-url("icons/skip-next.svg");
                         clicked => { root.player-key("next"); }
                     }
@@ -8312,7 +8489,7 @@ export component AppWindow inherits Window {
                             y: -self.height;
                             width: 40px;
                             height: 120px;
-                            border-radius: 20px;
+                            border-radius: 2px;
                             background: #0e0d0be6;
                             border-width: 1px;
                             border-color: #ffffff30;
@@ -8429,7 +8606,7 @@ export component AppWindow inherits Window {
         Rectangle {
             // A button under the pointer takes the hover from the area behind it, so count the buttons too.
             opacity: pip-ta.has-hover || pb1.hovered || pb2.hovered || pb3.hovered || root.player-paused ? 1.0 : 0.0;
-            animate opacity { duration: 150ms; }
+            animate opacity { duration: Scale.reduce-motion ? 0ms : 150ms; }
             background: #00000070;
             HorizontalLayout {
                 padding: 6px;
@@ -8438,17 +8615,20 @@ export component AppWindow inherits Window {
                 y: 0px;
                 height: 44px;
                 pb1 := IconButton {
+                    label: "Full screen";
                     size: 32px;
                     icon: @image-url("icons/expand.svg");
                     clicked => { root.pip = false; }
                 }
                 pb2 := IconButton {
+                    label: "Close";
                     size: 32px;
                     icon: @image-url("icons/close.svg");
                     clicked => { root.player-key("quit"); }
                 }
             }
             pb3 := IconButton {
+                label: "Play or pause";
                 size: 52px;
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
@@ -8475,7 +8655,7 @@ export component AppWindow inherits Window {
         y: root.mini-t * self.y0;
         width: parent.width + root.mini-t * (root.mini-w - parent.width);
         height: parent.height + root.mini-t * (root.mini-h - parent.height);
-        border-radius: 12px * root.mini-t;
+        border-radius: 2px;
         background: black;
         clip: true;
         border-width: 1px * root.mini-t;
@@ -8493,7 +8673,7 @@ export component AppWindow inherits Window {
         }
         if root.mini && root.mini-t > 0.95: Rectangle {
             opacity: mini-ta.has-hover || mini-ta.pressed || mb1.hovered || mb2.hovered || mb3.hovered ? 1.0 : 0.0;
-            animate opacity { duration: 150ms; }
+            animate opacity { duration: Scale.reduce-motion ? 0ms : 150ms; }
             background: #00000070;
             HorizontalLayout {
                 padding: 6px;
@@ -8502,17 +8682,20 @@ export component AppWindow inherits Window {
                 y: 0px;
                 height: 44px;
                 mb1 := IconButton {
+                    label: "Full screen";
                     size: 32px;
                     icon: @image-url("icons/expand.svg");
                     clicked => { root.mini = false; }
                 }
                 mb2 := IconButton {
+                    label: "Close";
                     size: 32px;
                     icon: @image-url("icons/close.svg");
                     clicked => { root.player-key("quit"); }
                 }
             }
             mb3 := IconButton {
+                label: "Play or pause";
                 size: 52px;
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
@@ -8534,7 +8717,7 @@ export component AppWindow inherits Window {
                 width: min(520px, root.width - 32px);
                 height: msg-col.preferred-height;
                 background: Palette.alternate-background;
-                border-radius: 8px;
+                border-radius: 2px;
                 msg-col := VerticalLayout {
                     padding: 24px;
                     spacing: 12px;
@@ -8576,7 +8759,7 @@ export component AppWindow inherits Window {
                 width: min(480px, root.width - 32px);
                 height: cast-col.preferred-height;
                 background: Palette.alternate-background;
-                border-radius: 8px;
+                border-radius: 2px;
                 TouchArea { }
                 cast-col := VerticalLayout {
                     padding: 24px;
@@ -8593,7 +8776,7 @@ export component AppWindow inherits Window {
                         opacity: 0.7;
                     }
                     if !CastUi.searching && CastUi.targets.length == 0: Text {
-                        text: "No devices found. Chromecasts and other apps signed in to your server show up here when they are on and on the same network.";
+                        text: "No devices found. Chromecasts, DLNA TVs and speakers, and other apps signed in to your server show up here when they are on and on the same network.";
                         color: Palette.foreground;
                         opacity: 0.7;
                         wrap: word-wrap;
@@ -8605,7 +8788,7 @@ export component AppWindow inherits Window {
                             spacing: 10px;
                         for t[i] in CastUi.targets: Rectangle {
                             height: 56px;
-                            border-radius: 8px;
+                            border-radius: 2px;
                             background: ct.has-hover ? Palette.control-hover : Palette.control-background;
                             Image {
                                 x: 14px;
@@ -8657,7 +8840,7 @@ export component AppWindow inherits Window {
         width: min(560px, root.width - 32px);
         height: 48px;
         background: Palette.alternate-background;
-        border-radius: 6px;
+        border-radius: 2px;
         border-width: 1px;
         border-color: Palette.border;
         drop-shadow-blur: 12px;
@@ -8689,11 +8872,13 @@ export component AppWindow inherits Window {
             y: 4px;
             spacing: 4px;
             IconButton {
+                label: "Play or pause";
                 icon: CastUi.paused ? @image-url("icons/play.svg") : @image-url("icons/pause.svg");
                 size: 40px;
                 clicked => { CastUi.toggle-pause(); }
             }
             IconButton {
+                label: "Stop";
                 icon: @image-url("icons/stop.svg");
                 size: 40px;
                 clicked => { CastUi.stop(); }
@@ -8713,7 +8898,7 @@ export component AppWindow inherits Window {
                     width: min(480px, root.width - 32px);
                     height: cc-col.preferred-height;
                     background: Palette.alternate-background;
-                    border-radius: 8px;
+                    border-radius: 2px;
                     TouchArea { }
                     cc-col := VerticalLayout {
                         padding: 24px;
@@ -8739,12 +8924,12 @@ export component AppWindow inherits Window {
                                 Rectangle {
                                     y: (parent.height - 6px) / 2;
                                     height: 6px;
-                                    border-radius: 3px;
+                                    border-radius: 2px;
                                     background: Palette.foreground.with-alpha(0.2);
                                     Rectangle {
                                         x: 0px;
                                         width: parent.width * min(1.0, max(0.0, CastUi.position / CastUi.duration));
-                                        border-radius: 3px;
+                                        border-radius: 2px;
                                         background: Palette.accent-background;
                                     }
                                 }
@@ -8785,36 +8970,42 @@ export component AppWindow inherits Window {
                             alignment: center;
                             spacing: 14px;
                             if CastUi.has-prev: IconButton {
+                                label: "Previous";
                                 icon: @image-url("icons/skip-previous.svg");
                                 size: 52px;
                                 tint: Palette.foreground;
                                 clicked => { CastUi.episode(-1); }
                             }
                             if CastUi.can-control: IconButton {
+                                label: "Rewind";
                                 icon: @image-url("icons/replay.svg");
                                 size: 52px;
                                 tint: Palette.foreground;
                                 clicked => { CastUi.skip(-1); }
                             }
                             IconButton {
+                                label: "Play or pause";
                                 icon: CastUi.paused ? @image-url("icons/play.svg") : @image-url("icons/pause.svg");
                                 size: 52px;
                                 tint: Palette.foreground;
                                 clicked => { CastUi.toggle-pause(); }
                             }
                             if CastUi.can-control: IconButton {
+                                label: "Skip forward";
                                 icon: @image-url("icons/forward.svg");
                                 size: 52px;
                                 tint: Palette.foreground;
                                 clicked => { CastUi.skip(1); }
                             }
                             if CastUi.has-next: IconButton {
+                                label: "Next";
                                 icon: @image-url("icons/skip-next.svg");
                                 size: 52px;
                                 tint: Palette.foreground;
                                 clicked => { CastUi.episode(1); }
                             }
                             IconButton {
+                                label: "Stop";
                                 icon: @image-url("icons/stop.svg");
                                 size: 52px;
                                 tint: Palette.foreground;
@@ -8842,14 +9033,14 @@ export component AppWindow inherits Window {
                         if CastUi.can-control && CastUi.transcode-note != "": Text {
                             text: CastUi.transcode-note;
                             color: Palette.foreground;
-                            opacity: 0.55;
+                            opacity: 0.65;
                             font-size: 11px * Scale.text-scale;
                             wrap: word-wrap;
                         }
                         if CastUi.can-control: Text {
                             text: "Changing audio, subtitles or quality restarts the picture for a moment.";
                             color: Palette.foreground;
-                            opacity: 0.55;
+                            opacity: 0.65;
                             font-size: 11px * Scale.text-scale;
                             wrap: word-wrap;
                         }
@@ -8873,7 +9064,7 @@ export component AppWindow inherits Window {
         width: min(560px, root.width - 32px);
         height: 48px;
         background: Palette.accent-background;
-        border-radius: 6px;
+        border-radius: 2px;
         drop-shadow-blur: 12px;
         drop-shadow-color: #00000080;
         Image {
@@ -8911,7 +9102,7 @@ export component AppWindow inherits Window {
         width: min(560px, root.width - 32px);
         height: toast-text.preferred-height + 24px;
         background: Palette.alternate-background;
-        border-radius: 8px;
+        border-radius: 2px;
         drop-shadow-blur: 12px;
         drop-shadow-color: #00000080;
         toast-text := Text {
@@ -8974,7 +9165,7 @@ export component AppWindow inherits Window {
                 width: min(680px, root.width - 16px);
                 height: min(520px, root.height - 16px);
                 background: Palette.alternate-background;
-                border-radius: 8px;
+                border-radius: 2px;
                 VerticalLayout {
                     padding: root.narrow || root.height < 520px ? 12px : 20px;
                     spacing: 10px;
@@ -9024,7 +9215,7 @@ export component AppWindow inherits Window {
                             spacing: 4px;
                             for r in root.sub-results: Rectangle {
                                 height: 56px;
-                                border-radius: 6px;
+                                border-radius: 2px;
                                 background: sta.has-hover ? Palette.control-background : transparent;
                                 VerticalLayout {
                                     padding-left: 10px;
@@ -9067,7 +9258,7 @@ export component AppWindow inherits Window {
                     width: min(420px, root.width - 32px);
                     height: min(root.height - 48px, 440px);
                     background: Palette.alternate-background;
-                    border-radius: 6px;
+                    border-radius: 2px;
                     border-width: 1px;
                     border-color: Palette.border;
                     VerticalLayout {
@@ -9130,7 +9321,7 @@ export component AppWindow inherits Window {
                     width: min(400px, root.width - 32px);
                     height: pw-col.preferred-height;
                     background: Palette.alternate-background;
-                    border-radius: 6px;
+                    border-radius: 2px;
                     border-width: 1px;
                     border-color: Palette.border;
                     pw-col := VerticalLayout {
@@ -9198,7 +9389,7 @@ export component AppWindow inherits Window {
                     width: min(360px, root.width - 32px);
                     height: pin-col.preferred-height;
                     background: Palette.alternate-background;
-                    border-radius: 6px;
+                    border-radius: 2px;
                     border-width: 1px;
                     border-color: Palette.border;
                     pin-col := VerticalLayout {
@@ -9248,7 +9439,7 @@ export component AppWindow inherits Window {
                 width: min(520px, parent.width - 32px);
                 height: min(parent.height - 48px, rq-col.preferred-height);
                 background: Palette.alternate-background;
-                border-radius: 6px;
+                border-radius: 2px;
                 border-width: 1px;
                 border-color: Palette.border;
                 rq-col := VerticalLayout {
@@ -9268,7 +9459,7 @@ export component AppWindow inherits Window {
                     if root.sr-tv-left >= 0: Rectangle {
                         height: 28px;
                         width: ql.preferred-width + 24px;
-                        border-radius: 4px;
+                        border-radius: 2px;
                         background: Palette.accent-background;
                         ql := Text {
                             text: root.sr-tv-left + (root.sr-tv-left == 1 ? " season" : " seasons") + " left to request";
@@ -9285,7 +9476,7 @@ export component AppWindow inherits Window {
                             spacing: 6px;
                             for s[i] in root.sr-seasons: Rectangle {
                                 height: 46px;
-                                border-radius: 8px;
+                                border-radius: 2px;
                                 background: Palette.control-background;
                                 HorizontalLayout {
                                     padding: 10px;
@@ -9344,7 +9535,7 @@ export component AppWindow inherits Window {
                 width: min(520px, root.width - 32px);
                 height: rp-col.preferred-height;
                 background: Palette.alternate-background;
-                border-radius: 6px;
+                border-radius: 2px;
                 border-width: 1px;
                 border-color: Palette.border;
                 rp-col := VerticalLayout {
@@ -9422,7 +9613,7 @@ export component AppWindow inherits Window {
         y: 16px;
         width: min(390px, parent.width - 32px);
         height: nb-col.preferred-height + 4px;
-        border-radius: 6px;
+        border-radius: 2px;
         background: #0e0d0bec;
         border-width: 1px;
         border-color: #ffffff3c;
@@ -9461,6 +9652,7 @@ export component AppWindow inherits Window {
                             horizontal-stretch: 1;
                         }
                         IconButton {
+                            label: "Close";
                             icon: @image-url("icons/close.svg");
                             size: 28px;
                             clicked => { root.note-dismiss(); }
@@ -9503,7 +9695,7 @@ export component AppWindow inherits Window {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             background: Palette.alternate-background;
-            border-radius: 6px;
+            border-radius: 2px;
             border-width: 1px;
             border-color: Palette.border;
             TouchArea { }
@@ -9559,7 +9751,7 @@ export component AppWindow inherits Window {
                 width: min(420px, root.width - 32px);
                 height: cf-col.preferred-height;
                 background: Palette.alternate-background;
-                border-radius: 8px;
+                border-radius: 2px;
                 cf-col := VerticalLayout {
                     padding: 24px;
                     spacing: 12px;
@@ -9605,7 +9797,7 @@ export component AppWindow inherits Window {
                 width: min(460px, root.width - 32px);
                 height: err-col.preferred-height + 40px;
                 background: Palette.alternate-background;
-                border-radius: 8px;
+                border-radius: 2px;
                 err-col := VerticalLayout {
                     padding: 20px;
                     spacing: 12px;

@@ -293,6 +293,24 @@ pub fn font_scale() -> f32 {
     .unwrap_or(1.0)
 }
 
+/// Settings > Accessibility > "Remove animations" (or Developer options' animator scale set to off).
+pub fn reduce_motion() -> bool {
+    with_env(|env, act| {
+        let res = env.call_method(act, "getContentResolver", "()Landroid/content/ContentResolver;", &[])?.l()?;
+        let name = env.new_string("animator_duration_scale")?;
+        let v = env
+            .call_static_method(
+                "android/provider/Settings$Global",
+                "getFloat",
+                "(Landroid/content/ContentResolver;Ljava/lang/String;F)F",
+                &[(&res).into(), (&name).into(), 1.0f32.into()],
+            )?
+            .f()?;
+        Ok(v == 0.0)
+    })
+    .unwrap_or(false)
+}
+
 /// Wi-Fi drops multicast packets unless an app holds a multicast lock, so Cast devices (found with mDNS) stay
 /// invisible without one. Hold it while searching.
 pub fn multicast_lock(on: bool) {

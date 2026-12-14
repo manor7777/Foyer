@@ -96,6 +96,9 @@ pub fn init(ui: &AppWindow, ctx: &Ctx) {
         remember(&s.cfg);
         g.set_wifi_only(s.cfg.wifi_only_downloads);
         g.set_downloads_index(s.cfg.downloads_at_once.clamp(1, 4) as i32 - 1);
+        g.set_smart_index(s.cfg.smart_downloads as i32);
+        g.set_smart_remove(s.cfg.smart_remove_watched);
+        g.set_storage_index(s.cfg.storage_limit as i32);
         g.set_next_index(s.cfg.next_prompt as i32);
         g.set_sub_size(s.cfg.sub_size as i32);
         g.set_sub_colour(s.cfg.sub_colour as i32);
@@ -108,6 +111,9 @@ pub fn init(ui: &AppWindow, ctx: &Ctx) {
         c.update_cfg(|cfg| {
             cfg.wifi_only_downloads = g.get_wifi_only();
             cfg.downloads_at_once = (g.get_downloads_index().clamp(0, 3) + 1) as usize;
+            cfg.smart_downloads = (g.get_smart_index().max(0) as usize).min(foyer_core::SMART_EPISODES.len() - 1);
+            cfg.smart_remove_watched = g.get_smart_remove();
+            cfg.storage_limit = (g.get_storage_index().max(0) as usize).min(foyer_core::STORAGE_LIMITS_GB.len() - 1);
             cfg.next_prompt = g.get_next_index().max(0) as usize;
             cfg.sub_size = g.get_sub_size().max(0) as usize;
             cfg.sub_colour = g.get_sub_colour().max(0) as usize;

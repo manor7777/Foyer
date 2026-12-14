@@ -6,6 +6,7 @@ mod config;
 mod format;
 mod quality;
 pub mod color;
+pub mod dlna;
 pub mod gcast;
 pub mod refresh;
 pub mod remote;

@@ -199,6 +199,10 @@ pub struct Status {
 }
 
 impl Cast {
+    /// A cast driven by another protocol (DLNA) through the same commands and status.
+    pub fn from_parts(tx: UnboundedSender<Cmd>, status: Arc<std::sync::Mutex<Status>>) -> Self {
+        Cast { tx, status }
+    }
     pub fn send(&self, c: Cmd) {
         let _ = self.tx.send(c);
     }

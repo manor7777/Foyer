@@ -70,6 +70,11 @@ fn yes() -> bool {
     true
 }
 
+/// How many upcoming episodes smart downloads keep per series (the settings list follows this order).
+pub const SMART_EPISODES: [usize; 4] = [0, 1, 3, 5];
+/// Offline storage limits in GB (0 = none).
+pub const STORAGE_LIMITS_GB: [u64; 6] = [0, 5, 10, 25, 50, 100];
+
 // Container-level default: any field missing from an older config.json falls back to its default,
 // so adding a setting can never make an existing file unreadable.
 #[derive(Serialize, Deserialize, Clone)]
@@ -240,6 +245,13 @@ pub struct Config {
     pub wifi_only_downloads: bool,
     /// How many files download at the same time (1 to 4).
     pub downloads_at_once: usize,
+    /// Smart downloads: keep the next unwatched episodes of series you already keep offline
+    /// (index into SMART_EPISODES; 0 = off).
+    pub smart_downloads: usize,
+    /// Smart downloads: delete an offline episode once you have watched it.
+    pub smart_remove_watched: bool,
+    /// Most space offline downloads may use (index into STORAGE_LIMITS_GB; 0 = no limit).
+    pub storage_limit: usize,
     /// When "Play next" appears if the server marked no credits (index into NEXT_PROMPT_SECS).
     pub next_prompt: usize,
     /// Plain-text subtitles: size (index into SUB_SCALES), colour (into SUB_COLOURS) and a box behind them.
@@ -389,6 +401,9 @@ impl Default for Config {
             background_notify: true,
             wifi_only_downloads: false,
             downloads_at_once: 2,
+            smart_downloads: 0,
+            smart_remove_watched: false,
+            storage_limit: 0,
             next_prompt: 0,
             sub_size: 1,
             sub_colour: 0,
