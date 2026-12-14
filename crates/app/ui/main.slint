@@ -80,10 +80,10 @@ export global Palette {
     out property <bool> dark: SysPalette.color-scheme != ColorScheme.light;
     out property <bool> glassy: material > 0;
     out property <color> background: dark ? Colors.hsv(shue, 0.20 * ssat, 0.065, 1) : Colors.hsv(shue, 0.05 * ssat, 0.97, 1);
-    out property <color> alternate-background: glassy ? (dark ? #0c0b0999 : #ffffffb8) : (dark ? Colors.hsv(shue, 0.16 * ssat, 0.095, 1) : #ffffff);
-    out property <color> control-background: glassy ? (dark ? #ffffff10 : #ffffffb0) : (dark ? Colors.hsv(shue, 0.12 * ssat, 0.125, 1) : #ffffff);
-    out property <color> control-hover: glassy ? (dark ? #ffffff1c : #ffffffd8) : (dark ? Colors.hsv(shue, 0.12 * ssat, 0.165, 1) : Colors.hsv(shue, 0.06 * ssat, 0.94, 1));
-    out property <color> border: glassy ? (dark ? #ffffff24 : #0000001c) : (dark ? Colors.hsv(shue, 0.20 * ssat, 0.24, 1) : Colors.hsv(shue, 0.10 * ssat, 0.86, 1));
+    out property <color> alternate-background: glassy ? (dark ? #0c0b0999 : #ffffffb8) : (dark ? Colors.hsv(shue, 0.10 * ssat, 0.095, 1) : #ffffff);
+    out property <color> control-background: glassy ? (dark ? #ffffff10 : #ffffffb0) : (dark ? Colors.hsv(shue, 0.07 * ssat, 0.125, 1) : #ffffff);
+    out property <color> control-hover: glassy ? (dark ? #ffffff1c : #ffffffd8) : (dark ? Colors.hsv(shue, 0.07 * ssat, 0.165, 1) : Colors.hsv(shue, 0.06 * ssat, 0.94, 1));
+    out property <color> border: glassy ? (dark ? #ffffff24 : #0000001c) : (dark ? Colors.hsv(shue, 0.12 * ssat, 0.26, 1) : Colors.hsv(shue, 0.10 * ssat, 0.86, 1));
     out property <color> foreground: dark ? Colors.hsv(shue, 0.10 * ssat, 0.95, 1) : #1b1a17;
     out property <color> accent-background: dark ? Colors.hsv(hue, asat, 0.84, 1) : Colors.hsv(hue, sat < 0.08 ? 0.0 : clamp(sat, 0.55, 0.95), 0.62, 1);
     out property <color> accent-foreground: dark ? Colors.hsv(hue, 0.5 * ssat, 0.07, 1) : #ffffff;
@@ -91,6 +91,8 @@ export global Palette {
     out property <float> glass-alpha: 1.0;
     out property <color> glass-body: dark ? Colors.hsv(shue, 0.16 * ssat, 0.09, glass-alpha) : Colors.hsv(shue, 0.05 * ssat, 0.98, glass-alpha);
     out property <brush> glass-rim: dark ? @linear-gradient(180deg, #ece0c424 0%, #ece0c424 100%) : @linear-gradient(180deg, #0000001c 0%, #0000001c 100%);
+    /// Text fields, drop-downs and secondary buttons: a neutral panel, not the accent.
+    out property <color> field-body: dark ? Colors.hsv(shue, 0.06 * ssat, 0.13, 1) : #ffffffe0;
     /// The selected tab: a quiet wash of the accent.
     out property <color> lens-body: dark ? Colors.hsv(hue, 0.5 * ssat, 0.84, 0.14) : Colors.hsv(hue, 0.6 * ssat, 0.62, 0.12);
     out property <brush> lens-rim: dark ? @linear-gradient(180deg, Colors.hsv(hue, 0.5 * ssat, 0.84, 0.38) 0%, Colors.hsv(hue, 0.5 * ssat, 0.84, 0.38) 100%) : @linear-gradient(180deg, #00000022 0%, #00000022 100%);
@@ -112,9 +114,9 @@ component Button inherits Rectangle {
     border-width: root.primary ? 0px : 1px;
     border-color: Palette.border;
     // Flat: hairline outline, or solid accent for the primary action.
-    background: !root.enabled ? (root.primary ? Palette.accent-background.with-alpha(0.4) : Palette.lens-body.with-alpha(0.4))
+    background: !root.enabled ? (root.primary ? Palette.accent-background.with-alpha(0.4) : Palette.field-body.with-alpha(0.4))
         : root.primary ? (ta.pressed ? Palette.accent-background.darker(0.2) : (ta.has-hover ? Palette.accent-background.brighter(0.1) : Palette.accent-background))
-        : (ta.pressed ? Palette.lens-body.darker(0.2) : (ta.has-hover ? Palette.lens-body.brighter(0.25) : Palette.lens-body));
+        : (ta.pressed ? Palette.field-body.darker(0.2) : (ta.has-hover ? Palette.field-body.brighter(0.25) : Palette.field-body));
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 16px;
@@ -168,8 +170,8 @@ component LineEdit inherits FocusScope {
     Rectangle {
         border-radius: 6px;
         border-width: 1px;
-        border-color: Palette.lens-rim;
-        background: Palette.lens-body;
+        border-color: Palette.border;
+        background: Palette.field-body;
         clip: true;
         HorizontalLayout {
             padding-left: 10px;
@@ -299,8 +301,8 @@ component Dropdown inherits Rectangle {
     height: root.compact ? (Device.touch ? 36px : 28px) : (Device.touch ? 44px : 32px);
     border-radius: 6px;
     border-width: 1px;
-    border-color: Palette.lens-rim;
-    background: ta.has-hover ? Palette.lens-body.brighter(0.25) : Palette.lens-body;
+    border-color: Palette.border;
+    background: ta.has-hover ? Palette.field-body.brighter(0.25) : Palette.field-body;
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 10px;
@@ -1533,9 +1535,9 @@ component PillButton inherits Rectangle {
     border-radius: 6px;
     background: !root.enabled ? Palette.foreground.with-alpha(0.08)
         : root.primary ? (ta.pressed ? Palette.accent-background.darker(0.2) : (ta.has-hover ? Palette.accent-background.brighter(0.12) : Palette.accent-background))
-        : (ta.pressed ? Palette.lens-body.darker(0.2) : (ta.has-hover ? Palette.lens-body.brighter(0.25) : Palette.lens-body));
+        : (ta.pressed ? Palette.field-body.darker(0.2) : (ta.has-hover ? Palette.field-body.brighter(0.25) : Palette.field-body));
     border-width: root.primary ? 0px : 1px;
-    border-color: Palette.lens-rim;
+    border-color: Palette.border;
     HorizontalLayout {
         padding-left: 18px;
         padding-right: 22px;
@@ -2605,9 +2607,9 @@ component GlassRound inherits GlassSurface {
         border-radius: self.height / 2;
         opacity: root.selected ? 1.0 : 0.0;
         animate opacity { duration: 200ms; }
-        background: Palette.lens-body;
+        background: Palette.field-body;
         border-width: 1px;
-        border-color: Palette.lens-rim;
+        border-color: Palette.border;
     }
     Image {
         source: root.icon;
@@ -2808,8 +2810,10 @@ export component AppWindow inherits Window {
     in-out property <string> server-text;
     in property <string> grid-title;
     in property <[Row]> rows;
-    /// The first card of the first row: shown large at the top of Home on phones, tablets and TV.
-    property <Card> hero-card: root.rows.length > 0 && root.rows[0].cards.length > 0 ? root.rows[0].cards[0] : { title: "" };
+    /// Which row feeds the large card at the top of Home (phones, tablets, TV): the first of Continue Watching /
+    /// Next Up in the order the user arranged their rows. -1 when there is none. Set from Rust.
+    in-out property <int> hero-row: -1;
+    property <Card> hero-card: root.hero-row >= 0 && root.hero-row < root.rows.length && root.rows[root.hero-row].cards.length > 0 ? root.rows[root.hero-row].cards[0] : { title: "" };
     in property <[Card]> libraries;
     in property <string> toast;
     in property <[Card]> cards;
@@ -3639,7 +3643,7 @@ export component AppWindow inherits Window {
         }
         // dim the wall so the card reads clearly
         Rectangle {
-            background: @linear-gradient(180deg, #0b0f1a99 0%, #0b0f1ad2 100%);
+            background: @linear-gradient(180deg, #0e0d0b99 0%, #0e0d0bd8 100%);
         }
 
         // liquid glass sign-in card
@@ -3648,37 +3652,27 @@ export component AppWindow inherits Window {
             height: min(login-col.preferred-height + 8px, parent.height - 32px);
             // lifted clear of the on-screen keyboard
             y: max(16px, (parent.height - root.kb - self.height) / 2);
-            border-radius: 26px;
-            background: #0f1422d8;
+            border-radius: 6px;
+            background: #0e0d0bf2;
             border-width: 1px;
-            border-color: #ffffff3a;
-            drop-shadow-blur: 56px;
-            drop-shadow-color: #000000c0;
-            drop-shadow-offset-y: 18px;
+            border-color: #ece0c424;
             Rectangle {
-                // soft top highlight, like light catching the glass edge
-                x: 18px;
-                y: 1px;
-                width: parent.width - 36px;
-                height: 1px;
-                background: @linear-gradient(90deg, #ffffff00 0%, #ffffff66 50%, #ffffff00 100%);
+                // a thin accent line along the top edge
+                x: 0px;
+                y: 0px;
+                width: 64px;
+                height: 2px;
+                background: Palette.accent-background;
             }
             login-col := VerticalLayout {
                 padding: 30px;
                 padding-top: 26px;
                 spacing: 12px;
-                HorizontalLayout {
-                    alignment: center;
-                    Image {
-                        source: @image-url("icons/app.png");
-                        width: 68px;
-                        height: 68px;
-                    }
-                }
                 Text {
-                    text: "Foyer";
+                    text: "FOYER";
                     font-size: 28px * Scale.text-scale;
-                    font-weight: 700;
+                    letter-spacing: 4px;
+                    font-weight: 300;
                     color: white;
                     horizontal-alignment: center;
                 }
@@ -3759,10 +3753,10 @@ export component AppWindow inherits Window {
                     if root.login-kind < 2: Rectangle {
                         min-width: 150px;
                         height: 40px;
-                        border-radius: 20px;
-                        background: root.discovering ? #ffffff14 : (fta.has-hover ? #ffffff30 : #ffffff1c);
+                        border-radius: 6px;
+                        background: root.discovering ? #ffffff0c : (fta.has-hover ? #ffffff24 : #ffffff10);
                         border-width: 1px;
-                        border-color: #ffffff3a;
+                        border-color: #ece0c430;
                         HorizontalLayout {
                             padding-left: 18px;
                             padding-right: 18px;
@@ -3942,7 +3936,7 @@ export component AppWindow inherits Window {
                             padding: 20px;
                             spacing: 6px;
                             Text {
-                                text: root.rows[0].title.to-uppercase();
+                                text: root.rows[root.hero-row].title.to-uppercase();
                                 font-size: 11px * Scale.text-scale;
                                 letter-spacing: 2px;
                                 color: Palette.accent-background;
@@ -7100,28 +7094,27 @@ export component AppWindow inherits Window {
                         height: max(root.narrow ? 0px : 420px, hero-text.y + hero-text.height + 24px);
                         // poster (a landscape still for episodes)
                         hero-poster := Rectangle {
-                            x: root.narrow ? (parent.width - self.width) / 2 : 24px;
-                            y: root.narrow ? 12px : 60px;
-                            width: root.narrow ? min(parent.width - 48px, detail.kind == "Episode" ? 480px : 200px) : (detail.kind == "Episode" ? 320px : 180px);
-                            height: root.narrow ? (detail.kind == "Episode" ? self.width * 9 / 16 : self.width * 1.5) : (detail.kind == "Episode" ? 180px : 270px);
-                            border-radius: 8px;
+                            property <bool> banner: root.narrow && detail.kind == "Episode";
+                            x: self.banner ? 0px : 24px;
+                            y: self.banner ? 0px : (root.narrow ? 12px : 60px);
+                            width: self.banner ? parent.width : (root.narrow ? 124px : (detail.kind == "Episode" ? 320px : 180px));
+                            height: self.banner ? 170px : (root.narrow ? self.width * 1.5 : (detail.kind == "Episode" ? 180px : 270px));
+                            border-radius: self.banner ? 0px : 6px;
                             clip: true;
                             background: Palette.control-background;
-                            border-width: 1px;
+                            border-width: self.banner ? 0px : 1px;
                             border-color: Palette.border;
-                            drop-shadow-blur: 24px;
-                            drop-shadow-color: #00000088;
-                            drop-shadow-offset-y: 8px;
                             if detail.poster.width > 0: Image {
                                 source: detail.poster;
                                 width: 100%;
                                 height: 100%;
                                 image-fit: cover;
                             }
+                            if hero-poster.banner: Rectangle { background: @linear-gradient(180deg, #00000000 45%, #000000b0 100%); }
                         }
                         hero-text := VerticalLayout {
                             x: root.narrow ? 24px : 24px + hero-poster.width + 24px;
-                            y: root.narrow ? hero-poster.y + hero-poster.height + 16px : 50px;
+                            y: root.narrow ? hero-poster.y + hero-poster.height + (hero-poster.banner ? 8px : 16px) : 50px;
                             width: parent.width - self.x - 24px;
                             height: self.preferred-height;
                             spacing: 8px;
@@ -7130,9 +7123,10 @@ export component AppWindow inherits Window {
                                 alignment: start;
                                 Image {
                                     source: detail.logo;
-                                    width: 280px;
-                                    height: 64px;
+                                    width: 240px;
+                                    height: 56px;
                                     image-fit: contain;
+                                    horizontal-alignment: left;
                                     // Episodes: the logo goes back to the series page.
                                     Tap {
                                         enabled: detail.series-id != "";
@@ -7143,8 +7137,8 @@ export component AppWindow inherits Window {
                             }
                             WrapText {
                                 text: detail.title;
-                                font-size: 28px * Scale.text-scale;
-                                font-weight: 700;
+                                font-size: 32px * Scale.text-scale;
+                                font-weight: 300;
                             }
                             if detail.subtitle != "": Text {
                                 text: detail.subtitle;
@@ -7168,7 +7162,7 @@ export component AppWindow inherits Window {
                                 for g in root.detail-genres: Rectangle {
                                     height: 26px;
                                     width: gt.preferred-width + 22px;
-                                    border-radius: 13px;
+                                    border-radius: 4px;
                                     background: gta.has-hover ? Palette.control-hover : Palette.control-background;
                                     border-width: 1px;
                                     border-color: Palette.border;
@@ -8574,7 +8568,7 @@ export component AppWindow inherits Window {
         width: min(560px, root.width - 32px);
         height: 48px;
         background: Palette.alternate-background;
-        border-radius: 24px;
+        border-radius: 6px;
         border-width: 1px;
         border-color: Palette.border;
         drop-shadow-blur: 12px;
@@ -8790,7 +8784,7 @@ export component AppWindow inherits Window {
         width: min(560px, root.width - 32px);
         height: 48px;
         background: Palette.accent-background;
-        border-radius: 24px;
+        border-radius: 6px;
         drop-shadow-blur: 12px;
         drop-shadow-color: #00000080;
         Image {

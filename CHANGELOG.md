@@ -2,6 +2,14 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.0-beta.3
+
+**Beta (Android first; the theme is shared code)**
+- Home: the large card at the top follows your own row order: it is the first of Continue Watching or Next Up, never a library tile. Its artwork fills in when the picture loads.
+- Title page: a slim edge-to-edge banner for episodes (and a small poster otherwise) in place of the very large picture; the series logo sits on the left; lighter title; flat genre chips.
+- Sign-in: a flat matte card with a spaced wordmark and an accent line, in place of the blue glass card and icon; flat buttons.
+- Text fields, drop-downs and secondary buttons use a neutral panel colour instead of an accent tint.
+
 ## Foyer 0.36.0-beta.2
 
 **Fixed (Windows, Linux and Android)**
