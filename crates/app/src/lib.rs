@@ -2325,6 +2325,7 @@ impl Ctx {
         ui.set_show_clock(s.cfg.show_clock);
         ui.set_clock_24h(s.cfg.clock_24h);
         ui.set_haptics(s.cfg.haptics);
+        platform::draw_into_cutout();
         HAPTICS.store(s.cfg.haptics, Ordering::Relaxed);
         ui.set_clock_with_controls(s.cfg.clock_with_controls);
         ui.set_clock_size(s.cfg.clock_size as i32);

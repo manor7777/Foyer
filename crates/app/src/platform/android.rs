@@ -215,6 +215,13 @@ pub fn move_to_back() {
 /// flag on Android's UI thread (never use the native glue's `set_window_flags` from the player thread: its
 /// window lock deadlocks with the UI thread); only changes are sent, as the player reports its state several
 /// times a second.
+/// Draws into the area around a camera notch rather than leaving it black.
+pub fn draw_into_cutout() {
+    if let Err(e) = android_media::draw_into_cutout() {
+        eprintln!("cutout mode failed: {e}");
+    }
+}
+
 /// A short vibration for a tap, switch, long-press or pull to refresh (0 tick, 1 confirm, 2 heavy). Uses the
 /// view's own haptic feedback, so it needs no permission and follows the system's touch-feedback setting.
 pub fn haptic(kind: i32) {

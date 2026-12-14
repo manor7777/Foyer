@@ -126,9 +126,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1797282127.7749262,
-    "seen": 1797282483.065691,
-    "ast_hash": "1df385933de347370d387f0a60a356a2",
+    "mtime": 1797282841.4810665,
+    "seen": 1797283143.570446,
+    "ast_hash": "c3ae55a44ddd294c96e57c37aefd1d1c",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
@@ -486,21 +486,21 @@
     "semantic_hash": ""
   },
   "crates/app/src/lib.rs": {
-    "mtime": 1797282043.2325811,
-    "seen": 1797282483.0655265,
-    "ast_hash": "ed19c8db7a49880674455340c25c0973",
+    "mtime": 1797282835.7215996,
+    "seen": 1797283143.5703077,
+    "ast_hash": "04561a30a5b5bb839a616d1c35019759",
     "semantic_hash": ""
   },
   "crates/app/src/platform/android.rs": {
-    "mtime": 1797281875.998871,
-    "seen": 1797282483.0655332,
-    "ast_hash": "ce3ce817eaf168a7d416dbac4cfeef7b",
+    "mtime": 1797282835.7192805,
+    "seen": 1797283143.5703135,
+    "ast_hash": "c93f0b756be731c9e885b132b2b1d212",
     "semantic_hash": ""
   },
   "crates/app/src/platform/android_media.rs": {
-    "mtime": 1797281875.9992535,
-    "seen": 1797282483.0655344,
-    "ast_hash": "2da9c19215483a56001e445f208b7193",
+    "mtime": 1797282835.7190096,
+    "seen": 1797283143.5703144,
+    "ast_hash": "6fc0f3ecfce97e2a69183b85232a4679",
     "semantic_hash": ""
   },
   "crates/app/src/platform/android_notify.rs": {
@@ -528,9 +528,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/platform/winit_ops.rs": {
-    "mtime": 1797281875.9985025,
-    "seen": 1797282483.0655427,
-    "ast_hash": "3719fd4c1fab2b6c1245275cc5706fa2",
+    "mtime": 1797282835.7194586,
+    "seen": 1797283143.5703223,
+    "ast_hash": "e7224a2e1cd7355e81a5473d371256c5",
     "semantic_hash": ""
   },
   "crates/app/src/sysmedia.rs": {
@@ -1491,6 +1491,12 @@
     "mtime": 1797280955.7672048,
     "seen": 1797282483.0655587,
     "ast_hash": "2bb4480ecfa7cf2f226ae0156cc3b7b7",
+    "semantic_hash": ""
+  },
+  "crates/app/android/java/app/foyer/player/Cutout.java": {
+    "mtime": 1797282835.7079265,
+    "seen": 1797283143.5702846,
+    "ast_hash": "e998a77798c5f1504dd7ff1dbd6f4537",
     "semantic_hash": ""
   }
 }

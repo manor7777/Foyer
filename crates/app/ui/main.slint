@@ -2835,6 +2835,8 @@ export component AppWindow inherits Window {
     property <length> kb: root.virtual-keyboard-size.height;
     /// Space the system (navigation bar, taskbar) takes at the bottom of the window.
     property <length> inset-bottom: root.safe-area-insets.bottom;
+    /// Clear of a camera notch at the top (phones and tablets only; the system bars are hidden).
+    property <length> inset-top: (Device.touch && !root.full-player) ? root.safe-area-insets.top : 0px;
     /// Pages run behind the floating bottom bar; each leaves this much at the end of its content, so the
     /// last item can still scroll clear of the bar.
     property <length> under-bar: root.bottom-nav && root.kb <= 1px ? 100px + root.inset-bottom : 0px;
@@ -3608,6 +3610,11 @@ export component AppWindow inherits Window {
                 root.full-screen = !root.full-screen;
                 return accept;
             }
+            // F5 or Ctrl+R refreshes the page (the same as pulling it down on a phone).
+            if (e.text == Key.F5 || (e.modifiers.control && e.text == "r")) && !root.full-player && (root.page == "home" || root.page == "grid" || root.page == "notifications" || root.page == "sr-discover") {
+                Pull.released(72px);
+                return accept;
+            }
             if e.text == Key.Back && root.nav-open && !root.wide-nav {
                 root.nav-open = false;
                 return accept;
@@ -3970,6 +3977,7 @@ export component AppWindow inherits Window {
             opacity: root.page-op;
 
           VerticalLayout {
+            Rectangle { height: root.inset-top; }
             // Back appears only where there is somewhere to go back to
             Rectangle {
                 height: root.can-go-back && root.page != "home" && !(root.page == "detail" && root.narrow) ? 54px : 0px;
@@ -4760,6 +4768,12 @@ export component AppWindow inherits Window {
                             accepted => { self.dismiss(); root.search(self.text); }
                             init => { self.focus(); }
                         }
+                        if root.search-text != "": IconButton {
+                            label: "Clear search";
+                            icon: @image-url("icons/close.svg");
+                            tint: Palette.foreground;
+                            clicked => { root.search-text = ""; search-box.focus(); }
+                        }
                         Button {
                             text: "Search";
                             primary: true;
@@ -4769,7 +4783,7 @@ export component AppWindow inherits Window {
                     if !root.search-active: VerticalLayout {
                         spacing: 6px;
                         HorizontalLayout {
-                            Heading { text: "RECENT SEARCHES"; }
+                            Heading { text: root.search-text == "" ? "RECENT SEARCHES" : "SUGGESTIONS"; }
                             Rectangle { horizontal-stretch: 1; }
                             if root.history.length > 0: Button {
                                 text: "Clear history";
@@ -4782,7 +4796,8 @@ export component AppWindow inherits Window {
                             opacity: 0.6;
                         }
                         for h in root.history: Rectangle {
-                            height: 40px;
+                            visible: root.search-text == "" || (SettingsUi.matches(root.search-text, h) && h.to-lowercase() != root.search-text.to-lowercase());
+                            height: self.visible ? 44px : 0px;
                             border-radius: 2px;
                             background: hta.has-hover ? Palette.control-background : transparent;
                             HorizontalLayout {
@@ -5128,7 +5143,7 @@ export component AppWindow inherits Window {
                       Rectangle {
                         x: parent.width - 36px;
                         width: 36px;
-                        visible: tabs.content-width > tabs.width + 2px && -tabs.viewport-x < tabs.content-width - tabs.width - 2px;
+                        visible: tabs.content-width > tabs.width + 2px && -tabs.content-x < tabs.content-width - tabs.width - 2px;
                         background: @linear-gradient(90deg, transparent 0%, Palette.background 100%);
                       }
                     }
@@ -5913,6 +5928,10 @@ export component AppWindow inherits Window {
                         SettingRow {
                             title: "F / F11";
                             description: "Full screen";
+                        }
+                        SettingRow {
+                            title: "F5 / Ctrl+R";
+                            description: "Refresh Home, the library, Alerts or Requests";
                         }
                         SettingRow {
                             title: "J";
