@@ -38,3 +38,5 @@ back to back, so two samples could be ~1 ms apart: the same swipe then flung abs
 ## Pull to refresh (beta.12)
 
 `items/flickable.rs` gains an opt-in overscroll for the page ScrollViews: `set_pull_enabled(bool)` (the app turns it on for Home, Library, Alerts and Requests) and `set_pull_hook(fn(f32))`. While enabled and the content is at the top, a downward vertical drag moves `content_y` positive with a rubber-band curve (`pull_rubber`, max 160 px) instead of clamping; on release the hook receives the offset and the content springs back over 380 ms. Statics are used because the Slint compiler (builtins) is not vendored, so Flickable cannot get new properties. Re-apply when updating Slint.
+
+The pull only applies to a flickable that scrolls vertically (`content_height > height`), so sideways rows, the letter bar and menu lists are untouched; the app also switches it off while the More menu or player is open.

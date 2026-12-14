@@ -2,6 +2,13 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.0-beta.15
+
+Beta, all platforms.
+
+- **Pull to refresh on Favourites and the Library**: the panel now opens above the whole page (title, tabs, search and letters ride down with the posters) instead of between the header and the posters.
+- **Fix**: pull to refresh was also active on other scrolling areas of those pages (the More menu's Libraries list, the sideways rows, the letter bar), which left a gap in the Libraries list, made it scroll when it did not need to and could fire a refresh from the wrong place. It now belongs only to the page's own vertical scroll, and is off while the More menu or the player is open.
+
 ## Foyer 0.36.0-beta.14
 
 Beta, all platforms.
