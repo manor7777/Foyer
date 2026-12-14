@@ -52,7 +52,8 @@ const WHEEL_SCROLL_DURATION: Duration = Duration::from_millis(180);
 /// The maximum duration between a move and a release event to start an animation
 /// If the duration is larger than this value, no animation will be executed because
 /// it is not desired
-const MAX_DURATION: Duration = Duration::from_millis(100);
+// FOYER PATCH: 150 ms (was 100) so a fast flick still glides when the last touch sample is a frame or two old.
+const MAX_DURATION: Duration = Duration::from_millis(150);
 
 /// The implementation of the `Flickable` element
 #[repr(C)]
@@ -715,6 +716,9 @@ impl FlickableData {
                 }
 
                 inner.velocity_rb = VelocityRingBuffer::default();
+                // FOYER PATCH: record the press as the first sample, so a flick that produces a single move
+                // event before the finger lifts still has a velocity (it used to need two moves and just stopped).
+                inner.velocity_rb.push(crate::animations::current_tick(), LogicalVector::default());
                 inner.pressed_mouse_state = Some((crate::animations::current_tick(), *position));
                 inner.last_mouse_position = *position;
                 let content_x = (Flickable::FIELD_OFFSETS.content_x()).apply_pin(flick);
@@ -817,7 +821,7 @@ impl FlickableData {
         let can_x = content_width > flickable_width || flick.content_x() != zero;
         let can_y = content_height > flickable_height || flick.content_y() != zero;
         (can_x && dx > DISTANCE_THRESHOLD && dx * 1.25 >= dy)
-            || (can_y && dy > DISTANCE_THRESHOLD && dy > dx * 1.25)
+            || (can_y && dy > DISTANCE_THRESHOLD && dy > dx)
     }
 
     /// Whether the flickable has any content to pan in either direction, regardless of mouse movement.
@@ -932,8 +936,14 @@ impl FlickableData {
                     } else if abs(mouse_delta.x_length()) > DISTANCE_THRESHOLD
                         || abs(mouse_delta.y_length()) > DISTANCE_THRESHOLD
                     {
-                        // drag in a unsupported direction gives up the grab
-                        InputEventResult::EventIgnored
+                        // FOYER PATCH: only give up on a clearly unsupported direction. A fast diagonal first move
+                        // used to end the whole gesture; now we keep waiting for it to settle on an axis.
+                        let (dx, dy) = (abs(mouse_delta.x_length()).get(), abs(mouse_delta.y_length()).get());
+                        if dx.max(dy) >= 2 as Coord * dx.min(dy) {
+                            InputEventResult::EventIgnored
+                        } else {
+                            InputEventResult::EventAccepted
+                        }
                     } else {
                         // the mouse was moved, but not enough to start the drag, we still want to accept further events
                         // so that we may pass the threshold at some point

@@ -21,3 +21,10 @@ of view in a row or page, so the arrow keys can reach them (focusing one scrolls
 
 When bumping the `slint` version, take the new `i-slint-core` from crates.io, re-apply the change (look
 for `FOYER PATCH`), and check whether upstream has fixed this (then delete `vendor/` and the patch entry).
+
+## Touch scrolling changes (0.36.0-beta.6)
+
+All in `items/flickable.rs`, marked `FOYER PATCH`: (1) the press is stored as the first velocity sample, so a flick with
+only one move event still glides; (2) a vertical drag is captured when it is more vertical than horizontal (was 1.25x);
+(3) a fast diagonal first move no longer gives up the gesture (only clearly unsupported directions do);
+(4) a fling is still started when the last touch sample is up to 150 ms old (was 100).
