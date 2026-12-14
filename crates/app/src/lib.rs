@@ -5446,7 +5446,11 @@ pub fn run() -> Result<(), slint::PlatformError> {
     player::redact_log(&logs_dir().join("mpv.log").to_string_lossy());
     std::panic::set_hook(Box::new(|info| {
         let _ = std::fs::create_dir_all(data_dir());
-        let _ = std::fs::write(data_dir().join("crash.log"), format!("{info}\n"));
+        let report = format!("{} {info}\n{}\n", chrono::Local::now().format("%F %T"), std::backtrace::Backtrace::force_capture());
+        let _ = std::fs::write(data_dir().join("crash.log"), &report);
+        // Settings > Advanced > Export logs picks this one up.
+        let _ = std::fs::create_dir_all(logs_dir());
+        let _ = std::fs::write(logs_dir().join("crash.log"), &report);
     }));
 
     let Some(instance_lock) = notes::single_instance(std::env::args().any(|a| a == "--restarted")) else { return Ok(()) };

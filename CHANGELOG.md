@@ -2,6 +2,12 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.0-beta.13
+
+Beta, all platforms.
+
+- A crash now also writes `crash.log` (with a backtrace) into the logs, so Settings > Advanced > Export logs includes it. This build is to catch the crash after a pull to refresh; no other changes.
+
 ## Foyer 0.36.0-beta.12
 
 Beta, all platforms (anything platform-specific is marked).
