@@ -18,9 +18,9 @@
     "semantic_hash": ""
   },
   "Cargo.toml": {
-    "mtime": 1797249374.9983249,
-    "seen": 1797249379.890668,
-    "ast_hash": "7622a368c8eb4a7f9eccd133b4f276c4",
+    "mtime": 1797252070.6050408,
+    "seen": 1797252157.1676497,
+    "ast_hash": "61a8d9904ba0b863872c3ccfa4b200c0",
     "semantic_hash": ""
   },
   "crates/app/Cargo.toml": {
@@ -126,9 +126,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1797249375.845193,
-    "seen": 1797249379.8908696,
-    "ast_hash": "345208dbfbc446d62b89964fce569f5a",
+    "mtime": 1797252071.5864272,
+    "seen": 1797252157.1679535,
+    "ast_hash": "1be0355c8f6ac9813d0acc5fc63c0fae",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
@@ -828,9 +828,9 @@
     "semantic_hash": ""
   },
   "vendor/i-slint-core/items/flickable/data_ringbuffer.rs": {
-    "mtime": 1797191087.3289893,
-    "seen": 1797239295.4631026,
-    "ast_hash": "7415a0591c2cc83be78a16e8ab278093",
+    "mtime": 1797252059.2623117,
+    "seen": 1797252157.1678548,
+    "ast_hash": "62c64e8e7b0eac3a3c64f834310a45e9",
     "semantic_hash": ""
   },
   "vendor/i-slint-core/items/image.rs": {
@@ -1140,9 +1140,9 @@
     "semantic_hash": ""
   },
   "vendor/i-slint-core/FOYER_PATCH.md": {
-    "mtime": 1797247533.1245403,
-    "seen": 1797247953.5114443,
-    "ast_hash": "5b08db4548639908de4de7fbe2f1f8d6",
+    "mtime": 1797252059.263833,
+    "seen": 1797252157.1679692,
+    "ast_hash": "5388b65d5fe7f1109f436e5be19c24f6",
     "semantic_hash": ""
   },
   "vendor/i-slint-core/LICENSES/GPL-3.0-only.txt": {

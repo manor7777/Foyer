@@ -3730,7 +3730,7 @@ export component AppWindow inherits Window {
                 }
                 for s in (root.login-kind == 3 ? [] : discovered): Rectangle {
                     height: 34px;
-                    border-radius: 17px;
+                    border-radius: 6px;
                     background: dta.has-hover ? #ffffff30 : #ffffff1c;
                     border-width: 1px;
                     border-color: #ffffff30;
@@ -3815,7 +3815,7 @@ export component AppWindow inherits Window {
                     }
                     for name[i] in root.plex-servers: Rectangle {
                         height: 38px;
-                        border-radius: 19px;
+                        border-radius: 6px;
                         background: plex-ta.has-hover ? #ffffff30 : #ffffff1c;
                         border-width: 1px;
                         border-color: #ffffff30;
@@ -9259,7 +9259,7 @@ export component AppWindow inherits Window {
                     if root.sr-tv-left >= 0: Rectangle {
                         height: 28px;
                         width: ql.preferred-width + 24px;
-                        border-radius: 14px;
+                        border-radius: 4px;
                         background: Palette.accent-background;
                         ql := Text {
                             text: root.sr-tv-left + (root.sr-tv-left == 1 ? " season" : " seasons") + " left to request";

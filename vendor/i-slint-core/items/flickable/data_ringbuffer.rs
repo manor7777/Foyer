@@ -68,9 +68,6 @@ impl<const N: usize> VelocityRingBuffer<N> {
         let oldest_index = if self.full { self.curr_index } else { 0 };
         let newest_index = self.latest_index();
         let duration = self.values[newest_index].0.duration_since(self.values[oldest_index].0);
-        if duration == Duration::ZERO {
-            return Default::default();
-        }
 
         // The oldest recorded delta happened before the oldest timestamp in the covered time span,
         // so it does not belong to the average velocity between oldest and newest.
@@ -81,7 +78,13 @@ impl<const N: usize> VelocityRingBuffer<N> {
             index = (index + 1) % N;
         }
 
-        (total_delta.cast::<f32>() / duration.as_secs_f32()).cast::<Coord>()
+        // FOYER PATCH: touch events are timestamped when they are processed, and Android hands over batched
+        // events back to back, so two samples can be a millisecond apart and give a huge, random velocity (one
+        // flick glides for miles, the next is dropped). Take the time as at least 24 ms and cap the speed.
+        let duration = duration.max(Duration::from_millis(24));
+        let v = total_delta.cast::<f32>() / duration.as_secs_f32();
+        const MAX_SPEED: f32 = 6000.0;
+        Vector2D::new(v.x.clamp(-MAX_SPEED, MAX_SPEED), v.y.clamp(-MAX_SPEED, MAX_SPEED)).cast::<Coord>()
     }
 }
 

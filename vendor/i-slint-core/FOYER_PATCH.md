@@ -28,3 +28,9 @@ All in `items/flickable.rs`, marked `FOYER PATCH`: (1) the press is stored as th
 only one move event still glides; (2) a vertical drag is captured when it is more vertical than horizontal (was 1.25x);
 (3) a fast diagonal first move no longer gives up the gesture (only clearly unsupported directions do);
 (4) a fling is still started when the last touch sample is up to 150 ms old (was 100).
+
+## Fling velocity (0.36.0-beta.8)
+
+`items/flickable/data_ringbuffer.rs`, `mean_velocity`: the velocity is computed over at least 24 ms and capped at
+6000 px/s per axis, and samples with identical timestamps no longer give zero. Android delivers batched touch events
+back to back, so two samples could be ~1 ms apart: the same swipe then flung absurdly far, or not at all.
