@@ -18,9 +18,9 @@
     "semantic_hash": ""
   },
   "Cargo.toml": {
-    "mtime": 1797262238.5359795,
-    "seen": 1797262325.878609,
-    "ast_hash": "9ac5b926b2c4fd175a44b1744aaf075e",
+    "mtime": 1797282127.7794156,
+    "seen": 1797282483.065498,
+    "ast_hash": "b2c8ec35346eecc5658beb6303c2298e",
     "semantic_hash": ""
   },
   "crates/app/Cargo.toml": {
@@ -120,15 +120,15 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1797191087.2636943,
-    "seen": 1797239295.4631767,
-    "ast_hash": "086d094f702e2cc963455ff55a9e44cd",
+    "mtime": 1797280955.7592049,
+    "seen": 1797282483.0656898,
+    "ast_hash": "2dee8418ae993c1997533ceee6e6a444",
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1797262239.6189463,
-    "seen": 1797262325.8787754,
-    "ast_hash": "98abb3b45261260b3a799818eefe2480",
+    "mtime": 1797282127.7749262,
+    "seen": 1797282483.065691,
+    "ast_hash": "1df385933de347370d387f0a60a356a2",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
@@ -474,9 +474,9 @@
     "semantic_hash": ""
   },
   "crates/app/examples/preview.rs": {
-    "mtime": 1797249023.8566096,
-    "seen": 1797249379.8906827,
-    "ast_hash": "ef0f90e6873ca355ac26bc9cf55c9931",
+    "mtime": 1797280955.7592049,
+    "seen": 1797282483.0655148,
+    "ast_hash": "6d40821d169b07cfb59c4f1ed8edba36",
     "semantic_hash": ""
   },
   "crates/app/src/cardmenu.rs": {
@@ -486,21 +486,21 @@
     "semantic_hash": ""
   },
   "crates/app/src/lib.rs": {
-    "mtime": 1797240720.4547687,
-    "seen": 1797241184.145709,
-    "ast_hash": "49fc813aa3326993df1997dc3531e1f6",
+    "mtime": 1797282043.2325811,
+    "seen": 1797282483.0655265,
+    "ast_hash": "ed19c8db7a49880674455340c25c0973",
     "semantic_hash": ""
   },
   "crates/app/src/platform/android.rs": {
-    "mtime": 1797191087.2687023,
-    "seen": 1797239295.463016,
-    "ast_hash": "d31ad6e32d71d48d5468b27011d1e90b",
+    "mtime": 1797281875.998871,
+    "seen": 1797282483.0655332,
+    "ast_hash": "ce3ce817eaf168a7d416dbac4cfeef7b",
     "semantic_hash": ""
   },
   "crates/app/src/platform/android_media.rs": {
-    "mtime": 1797191087.2715263,
-    "seen": 1797239295.463017,
-    "ast_hash": "a69d9cc3bb23461b85005d5c03b59732",
+    "mtime": 1797281875.9992535,
+    "seen": 1797282483.0655344,
+    "ast_hash": "2da9c19215483a56001e445f208b7193",
     "semantic_hash": ""
   },
   "crates/app/src/platform/android_notify.rs": {
@@ -528,9 +528,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/platform/winit_ops.rs": {
-    "mtime": 1797191087.2715263,
-    "seen": 1797239295.4630249,
-    "ast_hash": "f9fd60a24c6398395bea043aaf7b0ecc",
+    "mtime": 1797281875.9985025,
+    "seen": 1797282483.0655427,
+    "ast_hash": "3719fd4c1fab2b6c1245275cc5706fa2",
     "semantic_hash": ""
   },
   "crates/app/src/sysmedia.rs": {
@@ -552,9 +552,9 @@
     "semantic_hash": ""
   },
   "crates/core/src/config.rs": {
-    "mtime": 1797237826.0262356,
-    "seen": 1797239295.4630373,
-    "ast_hash": "72896cda49d0aa89a3282899d7122814",
+    "mtime": 1797281842.8650026,
+    "seen": 1797282483.0655575,
+    "ast_hash": "03b0f4c918c3067a97d093f7fe18a6c5",
     "semantic_hash": ""
   },
   "crates/core/src/format.rs": {
@@ -564,9 +564,9 @@
     "semantic_hash": ""
   },
   "crates/core/src/lib.rs": {
-    "mtime": 1797191087.2760441,
-    "seen": 1797239295.4630404,
-    "ast_hash": "109a9b6f521226b2434d004fc9d374f8",
+    "mtime": 1797280955.7672048,
+    "seen": 1797282483.065563,
+    "ast_hash": "300fa266ca4fa7ecef2d750a5c1a725e",
     "semantic_hash": ""
   },
   "crates/core/src/quality.rs": {
@@ -804,9 +804,9 @@
     "semantic_hash": ""
   },
   "vendor/i-slint-core/items.rs": {
-    "mtime": 1797191087.3268058,
-    "seen": 1797239295.4630992,
-    "ast_hash": "4bbec3c7027a98f0b21d79c315bff1a7",
+    "mtime": 1797281593.734787,
+    "seen": 1797282483.0656307,
+    "ast_hash": "5d7be1b76a64edc66d6da06a7c6b4817",
     "semantic_hash": ""
   },
   "vendor/i-slint-core/items/component_container.rs": {
@@ -822,9 +822,9 @@
     "semantic_hash": ""
   },
   "vendor/i-slint-core/items/flickable.rs": {
-    "mtime": 1797247533.1226175,
-    "seen": 1797247953.5113842,
-    "ast_hash": "30e9ccd329216a4df77d64c417b54105",
+    "mtime": 1797281593.734169,
+    "seen": 1797282483.065634,
+    "ast_hash": "44818f00453555bdeab6d5a6ea593610",
     "semantic_hash": ""
   },
   "vendor/i-slint-core/items/flickable/data_ringbuffer.rs": {
@@ -1140,9 +1140,9 @@
     "semantic_hash": ""
   },
   "vendor/i-slint-core/FOYER_PATCH.md": {
-    "mtime": 1797252059.263833,
-    "seen": 1797252157.1679692,
-    "ast_hash": "5388b65d5fe7f1109f436e5be19c24f6",
+    "mtime": 1797282127.7754807,
+    "seen": 1797282483.0657,
+    "ast_hash": "f5cee2299fb7103dc05a3d8e4436cd23",
     "semantic_hash": ""
   },
   "vendor/i-slint-core/LICENSES/GPL-3.0-only.txt": {
@@ -1236,9 +1236,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/downloads.rs": {
-    "mtime": 1797191087.2687023,
-    "seen": 1797239295.4630044,
-    "ast_hash": "41f92c341abd303eaf67093306aca0bf",
+    "mtime": 1797280955.7592049,
+    "seen": 1797282483.0655222,
+    "ast_hash": "0005450cc1277661eca89ad9a77c4b40",
     "semantic_hash": ""
   },
   "crates/app/ui/icons/cloud-off.svg": {
@@ -1254,15 +1254,15 @@
     "semantic_hash": ""
   },
   "crates/app/src/cast.rs": {
-    "mtime": 1797191087.2687023,
-    "seen": 1797239295.4630024,
-    "ast_hash": "695fce7505ef6f0e13fc057d9f35b7c2",
+    "mtime": 1797280955.7592049,
+    "seen": 1797282483.0655203,
+    "ast_hash": "1da44615a65b65e464a9981ece9f2650",
     "semantic_hash": ""
   },
   "crates/core/src/gcast.rs": {
-    "mtime": 1797191087.2760441,
-    "seen": 1797239295.4630392,
-    "ast_hash": "3f25d59b202ec06ba1fc19de0b8c0d6f",
+    "mtime": 1797280955.7672048,
+    "seen": 1797282483.0655613,
+    "ast_hash": "c365f77d721e383421b99c961beb901f",
     "semantic_hash": ""
   },
   "crates/app/ui/icons/cast.svg": {
@@ -1452,9 +1452,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/prefs.rs": {
-    "mtime": 1797191087.2715263,
-    "seen": 1797239295.4630258,
-    "ast_hash": "ff0b2fdb0146156177a46da7744d9db0",
+    "mtime": 1797280955.7632048,
+    "seen": 1797282483.0655441,
+    "ast_hash": "3e5b6bd1bd6cb6215f508cf93a6e1b58",
     "semantic_hash": ""
   },
   "crates/app/src/thumbs.rs": {
@@ -1479,6 +1479,18 @@
     "mtime": 1797237826.0064769,
     "seen": 1797239295.4631817,
     "ast_hash": "082d8cc7db39783f598b7eda8c911f9d",
+    "semantic_hash": ""
+  },
+  "crates/app/android/java/app/foyer/player/Haptic.java": {
+    "mtime": 1797281876.0027432,
+    "seen": 1797282483.0655031,
+    "ast_hash": "faf20268fa72520a517b34f001fa6180",
+    "semantic_hash": ""
+  },
+  "crates/core/src/dlna.rs": {
+    "mtime": 1797280955.7672048,
+    "seen": 1797282483.0655587,
+    "ast_hash": "2bb4480ecfa7cf2f226ae0156cc3b7b7",
     "semantic_hash": ""
   }
 }

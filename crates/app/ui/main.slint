@@ -44,6 +44,33 @@ export global PageScroll {
     in-out property <length> range;
 }
 
+/// A light vibration on touch phones (Android); the other platforms ignore it. 0 tick, 1 confirm, 2 heavy.
+export global Haptic {
+    callback fire(int);
+}
+
+/// Pull to refresh. The page being pulled is the scroll view itself (patched Slint lets it move past the top);
+/// `PageScroll.y` is how far it has been pulled. Letting go past 72 px starts a refresh and the page rests
+/// `hold` px down, showing the status, until Rust says it is done.
+export global Pull {
+    in-out property <bool> refreshing;
+    /// What the panel says once done ("3 NEW", "UP TO DATE"); empty while pulling or refreshing.
+    in-out property <string> status;
+    /// New items found by a refresh nobody asked for (a pill offers to scroll up to them).
+    in-out property <int> new-count;
+    callback enable(bool);
+    callback refresh();
+    callback released(length);
+    released(off) => {
+        if off >= 72px && !root.refreshing {
+            root.status = "";
+            root.refreshing = true;
+            Haptic.fire(1);
+            root.refresh();
+        }
+    }
+}
+
 export global Hover {
     // Two layers so one backdrop cross-fades into the next; `front-b` picks the visible one.
     in-out property <image> image;
@@ -288,6 +315,7 @@ component ToggleSwitch inherits Rectangle {
         width: parent.width + (Device.touch ? 20px : 0px);
         height: parent.height + (Device.touch ? 24px : 0px);
         clicked => {
+            Haptic.fire(0);
             root.checked = !root.checked;
             root.toggled(root.checked);
         }
@@ -686,7 +714,7 @@ component SettingsTab inherits Rectangle {
         horizontal-alignment: center;
         vertical-alignment: center;
     }
-    ta := Tap { clicked => { root.clicked(); } }
+    ta := Tap { clicked => { Haptic.fire(0); root.clicked(); } }
 }
 
 
@@ -2160,6 +2188,7 @@ component CardView inherits Rectangle {
         triggered => {
             self.running = false;
             root.long-fired = true;
+            Haptic.fire(2);
             root.open-menu(ta.pressed-x, ta.pressed-y);
         }
     }
@@ -2623,47 +2652,6 @@ component GlassBar inherits GlassSurface {
 }
 
 /// A round glass button standing beside the bar (the "More" drawer).
-component GlassRound inherits GlassSurface {
-    in property <image> icon;
-    in property <bool> selected: false;
-    callback clicked();
-    border-radius: 2px;
-    property <color> tint: root.selected ? Palette.accent-background : Palette.foreground;
-    animate tint { duration: Scale.reduce-motion ? 0ms : 240ms; easing: ease-out; }
-    Rectangle {
-        x: 5px;
-        y: 5px;
-        width: parent.width - 10px;
-        height: parent.height - 10px;
-        border-radius: 2px;
-        opacity: root.selected ? 1.0 : 0.0;
-        animate opacity { duration: Scale.reduce-motion ? 0ms : 200ms; }
-        background: Palette.field-body;
-        border-width: 1px;
-        border-color: Palette.border;
-    }
-    Image {
-        source: root.icon;
-        colorize: root.tint;
-        width: 24px;
-        height: 24px;
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-    }
-    fs := FocusScope {
-        key-pressed(e) => {
-            if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; }
-            return reject;
-        }
-    }
-    Rectangle {
-        border-radius: root.border-radius;
-        border-width: fs.has-focus ? 2px : 0px;
-        border-color: Palette.accent-background;
-    }
-    TouchArea { clicked => { root.clicked(); } }
-}
-
 component NavItem inherits Rectangle {
     in property <string> label;
     in property <image> icon;
@@ -2747,6 +2735,71 @@ component Heading inherits Text {
     letter-spacing: 2.4px;
 }
 
+/// The panel a pulled page uncovers: the wordmark opens up as you pull, a line draws across, and the status
+/// reads PULL TO REFRESH, RELEASE, REFRESHING and then the result.
+component PullReveal inherits Rectangle {
+    in property <bool> active: true;
+    in property <length> hold;
+    property <length> pulled: max(0px, PageScroll.y);
+    property <length> off: root.pulled + root.hold;
+    property <float> t: min(1.0, root.off / 72px);
+    property <bool> past: root.pulled >= 72px;
+    changed past => { if root.past && !Pull.refreshing { Haptic.fire(0); } }
+    property <float> sweep: 0;
+    Timer {
+        interval: 900ms;
+        running: Pull.refreshing && root.active;
+        triggered => { root.sweep = root.sweep == 0 ? 1 : 0; }
+    }
+    visible: root.active && root.off > 0.5px;
+    clip: true;
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.off;
+        background: Palette.glass-body;
+    }
+    VerticalLayout {
+        alignment: start;
+        padding-top: 16px;
+        spacing: 7px;
+        Text {
+            text: "FOYER";
+            font-size: 22px * Scale.text-scale;
+            font-weight: 300;
+            letter-spacing: 4px + root.t * 10px;
+            color: Palette.foreground;
+            opacity: 0.35 + 0.65 * root.t;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: Pull.status != "" ? Pull.status : Pull.refreshing ? "REFRESHING" : root.past ? "RELEASE" : "PULL TO REFRESH";
+            font-size: 11px * Scale.text-scale;
+            font-weight: 500;
+            letter-spacing: 2.4px;
+            color: Palette.accent-background;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 140px;
+                height: 2px;
+                background: Palette.foreground.with-alpha(0.12);
+                clip: true;
+                Rectangle {
+                    height: parent.height;
+                    background: Palette.accent-background;
+                    width: Pull.refreshing && Pull.status == "" ? 56px : parent.width * root.t;
+                    x: Pull.refreshing && Pull.status == "" ? (parent.width - self.width) * root.sweep : 0px;
+                    animate x { duration: 900ms; easing: ease-in-out; }
+                }
+            }
+        }
+    }
+}
+
 export component AppWindow inherits Window {
     title: "Foyer";
     default-font-family: "Inter";
@@ -2794,6 +2847,9 @@ export component AppWindow inherits Window {
 
     // state
     in-out property <string> page: "login"; // login | home | grid | detail
+    // How far a page rests down while it refreshes (animated here: a global cannot animate).
+    property <length> pull-hold: Pull.refreshing ? 96px : 0px;
+    animate pull-hold { duration: Scale.reduce-motion ? 0ms : 380ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1); }
     in property <bool> busy: false;
     /// A saved sign-in is being checked: show nothing rather than flash the login page.
     in property <bool> restoring: false;
@@ -3270,6 +3326,8 @@ export component AppWindow inherits Window {
     in-out property <bool> autoplay-next: true;
     in-out property <bool> show-clock: true;
     in-out property <bool> clock-24h: false;
+    in-out property <bool> haptics: true;
+    callback set-haptics(bool);
     in-out property <bool> clock-with-controls: false;
     callback set-clock-with-controls(bool);
     /// Clock size while the controls are hidden (0 small .. 3 extra large).
@@ -3449,7 +3507,10 @@ export component AppWindow inherits Window {
     // quick fade between pages: drop the opacity on change, a one-shot timer then fades it back up
     property <float> page-op: 1.0;
     animate page-op { duration: Scale.reduce-motion ? 0ms : 150ms; easing: ease-out; }
-    changed page => { if root.page != "settings" { SettingsUi.query = ""; } if Device.desktop { root.page-op = 0.2; page-fade.running = true; } }
+    changed page => {
+        // Pages that can be pulled down to refresh.
+        Pull.enable(root.page == "home" || root.page == "grid" || root.page == "notifications" || root.page == "sr-discover");
+        if root.page != "settings" { SettingsUi.query = ""; } if Device.desktop { root.page-op = 0.2; page-fade.running = true; } }
     page-fade := Timer {
         interval: 16ms;
         running: false;
@@ -3924,6 +3985,7 @@ export component AppWindow inherits Window {
             Rectangle {
               vertical-stretch: 1;
 
+            PullReveal { active: root.page != "grid"; hold: root.pull-hold; }
             if busy: Spinner {
                 indeterminate: true;
                 width: 40px;
@@ -3939,7 +4001,7 @@ export component AppWindow inherits Window {
                 VerticalLayout {
                     alignment: start;
                     padding: 22px;
-                    padding-top: Device.desktop ? 24px : 0px;
+                    padding-top: (Device.desktop ? 24px : 0px) + root.pull-hold;
                     spacing: 20px;
                     padding-bottom: 24px + root.under-bar;
                     if !Device.desktop: HorizontalLayout {
@@ -4227,6 +4289,7 @@ export component AppWindow inherits Window {
                 VerticalLayout {
                     alignment: start;
                     padding: 24px;
+                    padding-top: 24px + root.pull-hold;
                     spacing: 10px;
                     padding-bottom: 24px + root.under-bar;
                     // Wide: title and buttons on one line. Narrow: the buttons go under the title.
@@ -4626,15 +4689,17 @@ export component AppWindow inherits Window {
                         picked(l) => { root.fav-letter-picked(l); }
                     }
               }
+              Rectangle {
+              vertical-stretch: 1;
+              PullReveal { hold: root.pull-hold; }
               ScrollView {
                 content-y <=> PageScroll.y;
                 changed content-height => { PageScroll.range = self.content-height - self.height; }
-                vertical-stretch: 1;
                 mouse-drag-pan-enabled: true;
                 VerticalLayout {
                     alignment: start;
                     padding: 24px;
-                    padding-top: 4px;
+                    padding-top: 4px + root.pull-hold;
                     spacing: 12px;
                     padding-bottom: 24px + root.under-bar;
                     if cards.length == 0 && !busy: Text {
@@ -4665,6 +4730,7 @@ export component AppWindow inherits Window {
                         }
                     }
 }
+              }
               }
             }
 
@@ -5043,7 +5109,9 @@ export component AppWindow inherits Window {
                         placeholder-text: "Search settings";
                         text <=> SettingsUi.query;
                     }
-                    if SettingsUi.query == "": Flickable {
+                    if SettingsUi.query == "": Rectangle {
+                      height: 44px;
+                      tabs := Flickable {
                         height: 44px;
                         content-width: tabrow.preferred-width;
                         interactive: true;
@@ -5055,6 +5123,14 @@ export component AppWindow inherits Window {
                                 clicked => { SettingsUi.tab = i; }
                             }
                         }
+                      }
+                      // fade at the right edge while more tabs wait off screen
+                      Rectangle {
+                        x: parent.width - 36px;
+                        width: 36px;
+                        visible: tabs.content-width > tabs.width + 2px && -tabs.viewport-x < tabs.content-width - tabs.width - 2px;
+                        background: @linear-gradient(90deg, transparent 0%, Palette.background 100%);
+                      }
                     }
                     if SettingsUi.shows(0): SettingGroup {
                         label: "Playback";
@@ -5511,6 +5587,14 @@ export component AppWindow inherits Window {
                                 }
                             }
                         }
+                        if Device.touch && !Device.tv: SettingRow {
+                            title: "Haptic feedback";
+                            description: "A light buzz on taps, tabs, switches, long-presses and pull to refresh.";
+                            ToggleSwitch {
+                                checked <=> root.haptics;
+                                toggled(c) => { root.set-haptics(c); }
+                            }
+                        }
                         if Device.windows: SettingRow {
                             title: "Window material";
                             description: "Experimental. Mica and Acrylic let your Windows wallpaper and accent colour show through the window (Windows 11).";
@@ -5936,6 +6020,7 @@ export component AppWindow inherits Window {
                 mouse-drag-pan-enabled: true;
                 VerticalLayout {
                     alignment: start;
+                    padding-top: 24px + root.pull-hold;
                     padding: 24px;
                     spacing: 14px;
                     padding-bottom: 24px + root.under-bar;
@@ -7986,6 +8071,33 @@ export component AppWindow inherits Window {
             }
         }
 
+        // After a quiet refresh found new titles while you were further down Home: tap to go back up to them.
+        if root.page == "home" && Pull.new-count > 0 && PageScroll.y < -120px && !root.full-player: Rectangle {
+            x: root.pane-width + (parent.width - root.pane-width - self.width) / 2;
+            y: 14px;
+            width: pill-text.preferred-width + 32px;
+            height: 34px;
+            border-radius: 4px;
+            background: Palette.accent-background;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: #0000008c;
+            pill-text := Text {
+                text: "\{Pull.new-count} NEW  ↑";
+                font-size: 11px * Scale.text-scale;
+                font-weight: 600;
+                letter-spacing: 2px;
+                color: Palette.accent-foreground;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            Tap {
+                clicked => {
+                    Pull.new-count = 0;
+                    PageScroll.y = 0px;
+                }
+            }
+        }
+
         // Phones and tablets: a floating liquid-glass bar along the bottom (not wider than is comfortable),
         // with the "More" drawer as a round glass button beside it.
         // Phones and tablets: a flat bar docked along the bottom (hairline on top, accent bar over the selected tab),
@@ -8012,6 +8124,7 @@ export component AppWindow inherits Window {
             selected: root.nav-open ? 4 : root.page == "home" ? 0 : root.page == "search" ? 1
                 : (root.page == "grid" && root.fav-tabs.length > 0) ? 2 : (root.page == "notifications" || root.page == "manage-alerts") ? 3 : -1;
             activate(i) => {
+                Haptic.fire(0);
                 if i == 4 { root.nav-open = !root.nav-open; return; }
                 root.nav-open = false;
                 if i == 0 { root.go-home(); }

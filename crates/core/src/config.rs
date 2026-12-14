@@ -112,6 +112,9 @@ pub struct Config {
     /// 24-hour clock instead of 12-hour (e.g. 17:05 rather than 5:05pm).
     #[serde(default)]
     pub clock_24h: bool,
+    /// Light vibration on taps and pull to refresh (Android).
+    #[serde(default = "yes")]
+    pub haptics: bool,
     #[serde(default)]
     pub auto_skip_intro: bool,
     /// Seconds the rewind / skip-forward buttons and arrow keys jump.
@@ -346,6 +349,7 @@ impl Default for Config {
             autoplay_next: true,
             show_clock: true,
             clock_24h: false,
+            haptics: true,
             clock_with_controls: false,
             clock_size: 0,
             hw_decode: true,

@@ -2,6 +2,17 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.0-beta.12
+
+Beta, all platforms (anything platform-specific is marked).
+
+- **Pull to refresh** on Home, the Library grid, Alerts and Requests (Discover): drag the page down and the whole page moves with your finger, uncovering the FOYER wordmark, a line that draws across and the words PULL TO REFRESH, then RELEASE past the threshold. On release the page rests lower while REFRESHING shows, then reads the result (N NEW, UP TO DATE or COULD NOT REFRESH) and settles back. Works with touch on Android and touchscreens on Windows and Linux; with a mouse there is no pull gesture (the server is still polled automatically). Reduce-motion shortens the settle to instant.
+- **Haptics** (Android only; Windows and Linux do nothing): a light tick on tab changes, the bottom bar, switches and settings tabs, a firmer tap when a pull passes the threshold or finishes with new items, and a long press on a poster. Settings > Appearance > Haptic feedback turns it off; it also follows Android's own touch-feedback setting. No new permission.
+- **New items pill**: when a quiet background refresh finds new titles while you are scrolled down Home, an "N NEW" pill appears at the top; tap it to jump up.
+- **Settings tabs** fade at the right edge when more tabs are off screen.
+- Housekeeping: removed an unused component. The vendored Slint now has a pull-to-refresh overscroll hook (see vendor/i-slint-core/FOYER_PATCH.md).
+- Not in this build: the black strip above screens on notched Android phones (needs a device to test safely), swipe-to-hide on Continue Watching, and search suggestions.
+
 ## Foyer 0.36.0-beta.11
 
 Beta, all platforms (anything platform-specific is marked).

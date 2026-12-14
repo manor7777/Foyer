@@ -41,6 +41,41 @@ use num_traits::Float;
 mod data_ringbuffer;
 use data_ringbuffer::VelocityRingBuffer;
 
+// ---- FOYER PATCH: pull to refresh (see FOYER_PATCH.md) ----
+// While enabled, a downward drag that starts at the top of a vertically scrolling Flickable moves its content
+// past the top (rubber-banded) instead of stopping there. On release the content springs back and the hook is
+// told how far it had been pulled. The UI is single-threaded, so these are plain statics.
+struct PullState {
+    enabled: core::sync::atomic::AtomicBool,
+    active: core::sync::atomic::AtomicBool,
+    hook: RefCell<Option<Rc<dyn Fn(f32)>>>,
+}
+// SAFETY: only ever touched from the UI thread.
+unsafe impl Sync for PullState {}
+static PULL: PullState = PullState {
+    enabled: core::sync::atomic::AtomicBool::new(false),
+    active: core::sync::atomic::AtomicBool::new(false),
+    hook: RefCell::new(None),
+};
+/// Turns the overscroll on or off (the app turns it on only for pages that can be pulled).
+pub fn set_pull_enabled(on: bool) {
+    PULL.enabled.store(on, core::sync::atomic::Ordering::Relaxed);
+}
+/// Called with the pulled distance (logical px) when a pull is let go.
+pub fn set_pull_hook(f: impl Fn(f32) + 'static) {
+    *PULL.hook.borrow_mut() = Some(Rc::new(f));
+}
+fn pull_enabled() -> bool {
+    PULL.enabled.load(core::sync::atomic::Ordering::Relaxed)
+}
+fn pull_active() -> bool {
+    PULL.active.load(core::sync::atomic::Ordering::Relaxed)
+}
+/// Finger travel to on-screen distance: follows the finger at first, then gives (saturates at 160).
+fn pull_rubber(raw: f32) -> f32 {
+    160.0 * raw / (raw + 171.0)
+}
+
 /// Deceleration during the animation. It slows down the initial velocity of the simulation
 /// so that the simulation stops at some point if it didn't reach the limit
 /// The unit is: LogicalPixel/s^2
@@ -116,7 +151,7 @@ impl Item for Flickable {
                 }
 
                 let y = (Flickable::FIELD_OFFSETS.content_y()).apply_pin(flick);
-                if *y_out_of_bounds && !y.has_binding() {
+                if *y_out_of_bounds && !y.has_binding() && !pull_active() {
                     y.set(p.y_length());
                 }
             },
@@ -429,6 +464,9 @@ struct FlickableDataInner {
     /// Ringbuffer to store the last move deltas. From those data the velocity can be
     /// calculated required for the animation after the release event
     velocity_rb: VelocityRingBuffer<5>,
+
+    /// FOYER PATCH: finger travel past the top while pulling to refresh.
+    pull_raw: f32,
 
     /// The animation details of the currently running animation for smooth mouse wheel scrolling.
     /// This allows us to add the missing delta of the animation to the next scroll event if the user scrolls again
@@ -819,7 +857,7 @@ impl FlickableData {
         let dx = abs(mouse_delta.x_length());
         let dy = abs(mouse_delta.y_length());
         let can_x = content_width > flickable_width || flick.content_x() != zero;
-        let can_y = content_height > flickable_height || flick.content_y() != zero;
+        let can_y = content_height > flickable_height || flick.content_y() != zero || pull_enabled();
         (can_x && dx > DISTANCE_THRESHOLD && dx * 1.25 >= dy)
             || (can_y && dy > DISTANCE_THRESHOLD && dy > dx)
     }
@@ -837,6 +875,7 @@ impl FlickableData {
 
         (content_width > flickable_width || flick.content_x() != zero)
             || (content_height > flickable_height || flick.content_y() != zero)
+            || pull_enabled()
     }
 
     fn handle_mouse(
@@ -853,6 +892,29 @@ impl FlickableData {
                 InputEventResult::GrabMouse
             }
             MouseEvent::Exit | MouseEvent::Released { .. } => {
+                if inner.pull_raw > 0.0 {
+                    // FOYER PATCH: a pull is let go: spring back, and tell the app how far it went.
+                    let content_y = (Flickable::FIELD_OFFSETS.content_y()).apply_pin(flick);
+                    let offset = content_y.get().get();
+                    inner.pull_raw = 0.0;
+                    inner.capture_events = None;
+                    inner.pressed_mouse_state = None;
+                    PULL.active.store(false, core::sync::atomic::Ordering::Relaxed);
+                    drop(inner);
+                    let hook = PULL.hook.borrow().clone();
+                    if let Some(hook) = hook {
+                        hook(offset as f32);
+                    }
+                    content_y.set_animated_value(
+                        LogicalLength::zero(),
+                        super::PropertyAnimation {
+                            duration: 380,
+                            easing: crate::animations::EasingCurve::CubicBezier([0.2, 0.9, 0.25, 1.0]),
+                            ..Default::default()
+                        },
+                    );
+                    return InputEventResult::EventAccepted;
+                }
                 if inner.capture_events.is_some_and(|f| f == CaptureEvents::MouseOrTouchScreen) {
                     let was_capturing = true;
                     inner.animate(flick, flick_rc);
@@ -894,6 +956,21 @@ impl FlickableData {
                         // and start capturing mouse events.
                         let content_x = (Flickable::FIELD_OFFSETS.content_x()).apply_pin(flick);
                         let content_y = (Flickable::FIELD_OFFSETS.content_y()).apply_pin(flick);
+                        // FOYER PATCH: at the top, pulling down (or letting a pull back up) moves the content
+                        // past the top instead of being stopped there.
+                        if pull_enabled() {
+                            let dy = mouse_delta.y_length().get();
+                            let dx = mouse_delta.x_length().get();
+                            let at_top = content_y.get().get() >= -0.5;
+                            if inner.pull_raw > 0.0 || (at_top && dy > 0.0 && dy.abs() > dx.abs()) {
+                                inner.pull_raw = (inner.pull_raw + dy).max(0.0);
+                                PULL.active.store(inner.pull_raw > 0.0, core::sync::atomic::Ordering::Relaxed);
+                                content_y.set(LogicalLength::new(pull_rubber(inner.pull_raw)));
+                                inner.last_mouse_position = *position;
+                                inner.capture_events = Some(CaptureEvents::MouseOrTouchScreen);
+                                return InputEventResult::GrabMouse;
+                            }
+                        }
                         let current_content_position =
                             LogicalPoint::from_lengths(content_x.get(), content_y.get());
 
