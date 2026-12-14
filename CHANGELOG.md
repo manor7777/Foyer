@@ -2,6 +2,14 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.0-beta.10
+
+**Pre-release of the redesign, all platforms.** It is published as a GitHub pre-release, so installed copies of Foyer do not offer it as an update, and a beta never offers the stable release either.
+
+- **Windows and Linux**: the sidebar is now a flat docked panel with the FOYER wordmark, and Home gets the same hero as on phones (it follows your row order). Everything else in the redesign (page titles, section headings, flat cards, settings and accent picker, title pages, player) applies here too.
+- **Android**: installs next to the current Foyer as "Foyer Beta". Phones get the bottom bar, a full-page More menu, three-across grids, and more forgiving touch scrolling.
+- Packaging: the pre-release version is written as `0.36.0~beta.10` in the .deb, as release `0.beta.10` in the .rpm, and as `0.35.910` in the .msi, so each sorts below the final 0.36.0. On Windows and Linux a beta replaces the installed Foyer (same app); reinstall the stable build to go back.
+
 ## Foyer 0.36.0-beta.9
 
 Beta (every platform; these are shared components).
