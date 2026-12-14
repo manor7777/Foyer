@@ -12,6 +12,19 @@ impl Platform for P {
     }
 }
 
+/// A synthetic 16:9 still (warm light on the left, a dark figure shape) so the fade can be judged without artwork.
+fn sample_still() -> slint::Image {
+    let (w, h) = (640u32, 360u32);
+    let mut buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(w, h);
+    for (i, px) in buf.make_mut_slice().iter_mut().enumerate() {
+        let (x, y) = ((i as u32 % w) as f32 / w as f32, (i as u32 / w) as f32 / h as f32);
+        let glow = (1.0 - ((x - 0.3).powi(2) + (y - 0.35).powi(2)).sqrt() * 1.6).clamp(0.0, 1.0);
+        let figure = if (x - 0.62).abs() < 0.12 && y > 0.25 { 0.55 } else { 1.0 };
+        *px = slint::Rgba8Pixel { r: (60.0 + 170.0 * glow * figure) as u8, g: (45.0 + 120.0 * glow * figure) as u8, b: (35.0 + 70.0 * glow) as u8, a: 255 };
+    }
+    slint::Image::from_rgba8(buf)
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let page = a.get(1).cloned().unwrap_or_else(|| "settings".into());
@@ -39,8 +52,17 @@ fn main() {
             row("Recently Added", vec![card("Nosferatu", "1922", 0.0), card("The General", "1926", 0.0), card("Sunrise", "1927", 0.0), card("The Kid", "1921", 0.0)]),
         ])));
     }
+    if page == "grid" {
+        let card = |t: &str, s: &str| foyer::Card { id: t.into(), kind: "Movie".into(), title: t.into(), subtitle: s.into(), ..Default::default() };
+        ui.set_grid_title("Movies".into());
+        ui.set_lib_controls(true);
+        ui.set_lib_total(8);
+        ui.set_lib_genres(slint::ModelRc::new(slint::VecModel::from(vec![slint::SharedString::from("All genres"), slint::SharedString::from("Comedy")])));
+        ui.set_cards(slint::ModelRc::new(slint::VecModel::from(vec![card("Metropolis", "1927"), card("Nosferatu", "1922"), card("The General", "1926"), card("Safety Last!", "1923"), card("Sunrise", "1927"), card("The Kid", "1921")])));
+    }
     if page == "detail" {
         ui.set_detail(foyer::Detail {
+            poster: if std::env::var("PREVIEW_IMG").is_ok() { sample_still() } else { Default::default() },
             id: "1".into(),
             kind: "Episode".into(),
             title: "Lethe".into(),
