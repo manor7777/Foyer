@@ -18,9 +18,9 @@
     "semantic_hash": ""
   },
   "Cargo.toml": {
-    "mtime": 1797252070.6050408,
-    "seen": 1797252157.1676497,
-    "ast_hash": "61a8d9904ba0b863872c3ccfa4b200c0",
+    "mtime": 1797259394.328844,
+    "seen": 1797259506.3691719,
+    "ast_hash": "0356236660723358282f42bce886e113",
     "semantic_hash": ""
   },
   "crates/app/Cargo.toml": {
@@ -126,9 +126,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1797252071.5864272,
-    "seen": 1797252157.1679535,
-    "ast_hash": "1be0355c8f6ac9813d0acc5fc63c0fae",
+    "mtime": 1797259395.0585868,
+    "seen": 1797259506.3693368,
+    "ast_hash": "45ea1ea17531de1df601d26c8f718bb8",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
