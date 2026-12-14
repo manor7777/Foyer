@@ -2854,6 +2854,11 @@ export component AppWindow inherits Window {
 
     // state
     in-out property <string> page: "login"; // login | home | grid | detail
+    // Pull to refresh is live only on its pages, and not while a menu or the player is over them.
+    function sync-pull() {
+        Pull.enable((root.page == "home" || root.page == "grid" || root.page == "notifications" || root.page == "sr-discover") && !root.nav-open && !root.full-player);
+    }
+    changed nav-open => { root.sync-pull(); }
     // How far a page rests down while it refreshes (animated here: a global cannot animate).
     property <length> pull-hold: Pull.refreshing ? 96px : 0px;
     animate pull-hold { duration: Scale.reduce-motion ? 0ms : 380ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1); }
@@ -3505,7 +3510,7 @@ export component AppWindow inherits Window {
     }
     // The lift is a fraction of the window height, so it must be recomputed when the height changes too (going
     // fullscreen with the controls up left a subtitle stranded mid-screen until the controls next faded).
-    changed full-player => { root.sub-lift(root.controls-op * (170px + root.bar-extra) / max(root.height, 1px)); }
+    changed full-player => { root.sync-pull(); root.sub-lift(root.controls-op * (170px + root.bar-extra) / max(root.height, 1px)); }
     // TV: when the controls fade, the remote's focus must not stay on a button that is no longer there.
     changed controls-on => {
         if (Device.tv || DpadNav.pad) && !root.controls-on && root.full-player { root-focus.focus(); }
@@ -3516,7 +3521,7 @@ export component AppWindow inherits Window {
     animate page-op { duration: Scale.reduce-motion ? 0ms : 150ms; easing: ease-out; }
     changed page => {
         // Pages that can be pulled down to refresh.
-        Pull.enable(root.page == "home" || root.page == "grid" || root.page == "notifications" || root.page == "sr-discover");
+        root.sync-pull();
         if root.page != "settings" { SettingsUi.query = ""; } if Device.desktop { root.page-op = 0.2; page-fade.running = true; } }
     page-fade := Timer {
         interval: 16ms;
@@ -4622,10 +4627,17 @@ export component AppWindow inherits Window {
             }
 
             // ---- library / search grid ----
-            if page == "grid": VerticalLayout {
-              // title and filters stay put; only the posters scroll
+            if page == "grid": Rectangle {
+              PullReveal { hold: root.pull-hold; }
               VerticalLayout {
-                    vertical-stretch: 0;
+              // title and filters stay put; only the posters scroll
+              Rectangle {
+                vertical-stretch: 0;
+                height: grid-head.preferred-height;
+                // The header rides down with the pull exactly as far as the posters do, so the panel opens above everything.
+                grid-head := VerticalLayout {
+                    y: max(0px, PageScroll.y) + root.pull-hold;
+                    height: self.preferred-height;
                     padding: 24px;
                     padding-bottom: 12px;
                     spacing: 12px;
@@ -4701,10 +4713,10 @@ export component AppWindow inherits Window {
                         current: root.fav-letter;
                         picked(l) => { root.fav-letter-picked(l); }
                     }
+                }
               }
               Rectangle {
               vertical-stretch: 1;
-              PullReveal { hold: root.pull-hold; }
               ScrollView {
                 content-y <=> PageScroll.y;
                 changed content-height => { PageScroll.range = self.content-height - self.height; }
@@ -4745,6 +4757,7 @@ export component AppWindow inherits Window {
 }
               }
               }
+            }
             }
 
             // ---- search ----

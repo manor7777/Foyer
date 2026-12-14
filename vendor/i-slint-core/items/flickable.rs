@@ -857,7 +857,7 @@ impl FlickableData {
         let dx = abs(mouse_delta.x_length());
         let dy = abs(mouse_delta.y_length());
         let can_x = content_width > flickable_width || flick.content_x() != zero;
-        let can_y = content_height > flickable_height || flick.content_y() != zero || pull_enabled();
+        let can_y = content_height > flickable_height || flick.content_y() != zero;
         (can_x && dx > DISTANCE_THRESHOLD && dx * 1.25 >= dy)
             || (can_y && dy > DISTANCE_THRESHOLD && dy > dx)
     }
@@ -875,7 +875,6 @@ impl FlickableData {
 
         (content_width > flickable_width || flick.content_x() != zero)
             || (content_height > flickable_height || flick.content_y() != zero)
-            || pull_enabled()
     }
 
     fn handle_mouse(
@@ -958,7 +957,10 @@ impl FlickableData {
                         let content_y = (Flickable::FIELD_OFFSETS.content_y()).apply_pin(flick);
                         // FOYER PATCH: at the top, pulling down (or letting a pull back up) moves the content
                         // past the top instead of being stopped there.
-                        if pull_enabled() {
+                        // Only a flickable that really scrolls vertically (the page), never a sideways row,
+                        // the letter bar or a menu list.
+                        let geo = Flickable::geometry_without_virtual_keyboard(flick_rc);
+                        if pull_enabled() && (flick.content_height() > geo.height_length() || inner.pull_raw > 0.0) {
                             let dy = mouse_delta.y_length().get();
                             let dx = mouse_delta.x_length().get();
                             let at_top = content_y.get().get() >= -0.5;
