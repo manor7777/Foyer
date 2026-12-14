@@ -2,6 +2,13 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.0-beta.6
+
+Beta (Android; both changes apply on every platform).
+
+- **Touch scrolling**: fast swipes no longer get missed. A quick flick that produced only one touch sample now still glides, a swipe that starts a bit diagonal scrolls the page instead of being dropped, and the glide still starts if the last touch sample is slightly old. Sideways swipes on rows still go to the row.
+- **Remaining pages**: Downloads, Alerts, Manage alerts, Requests, Recordings, Live TV, Server and the Requests sub-pages now use the same spaced-capitals page title as Home, Library and Settings.
+
 ## Foyer 0.36.0-beta.5
 
 Beta (Android; the layout changes apply on every platform).

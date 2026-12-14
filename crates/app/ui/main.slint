@@ -2699,6 +2699,14 @@ component NavItem inherits Rectangle {
     nta := TouchArea { enabled: root.enabled; clicked => { if (!Device.touch) { fs.focus(); } root.clicked(); } }
 }
 
+/// A page's own title: the same spaced capitals as the Foyer wordmark on the home screen.
+component PageTitle inherits Text {
+    color: Palette.foreground;
+    font-size: 26px * Scale.text-scale;
+    font-weight: 300;
+    letter-spacing: 3.6px;
+}
+
 component Heading inherits Text {
     color: Palette.foreground;
     font-size: 20px * Scale.text-scale;
@@ -4003,7 +4011,7 @@ export component AppWindow inherits Window {
                     padding: 24px;
                     spacing: 10px;
                     padding-bottom: 24px + root.under-bar;
-                    Heading { text: "Downloads"; }
+                    PageTitle { text: "DOWNLOADS"; }
                     if DownloadsUi.rows.length == 0: Text {
                         text: "Nothing downloaded yet. Use a title's Options menu (or press and hold / right-click a poster) to download it for offline play or as a file.";
                         color: Palette.foreground;
@@ -4091,7 +4099,7 @@ export component AppWindow inherits Window {
                     // Wide: title and buttons on one line. Narrow: the buttons go under the title.
                     HorizontalLayout {
                         spacing: 10px;
-                        Heading { text: "Alerts"; horizontal-stretch: 1; vertical-alignment: center; }
+                        PageTitle { text: "ALERTS"; horizontal-stretch: 1; vertical-alignment: center; }
                         if !root.narrow: PillButton {
                             text: "Manage alerts";
                             icon: @image-url("icons/settings.svg");
@@ -4231,7 +4239,7 @@ export component AppWindow inherits Window {
                     padding: 24px;
                     padding-bottom: 24px + root.under-bar;
                     spacing: 10px;
-                    Heading { text: "Manage alerts"; }
+                    PageTitle { text: "MANAGE ALERTS"; }
                     SettingGroup {
                         label: "What alerts you";
                         SettingRow {
@@ -4636,7 +4644,7 @@ export component AppWindow inherits Window {
                     padding: 24px;
                     spacing: 14px;
                     padding-bottom: 24px + root.under-bar;
-                    Heading { text: "Server"; }
+                    PageTitle { text: "SERVER"; }
                     Panel {
                         Text {
                             text: root.server-info.name;
@@ -5762,7 +5770,7 @@ export component AppWindow inherits Window {
                     padding-bottom: 24px + root.under-bar;
                     HorizontalLayout {
                         spacing: 12px;
-                        Heading { text: "Requests"; }
+                        PageTitle { text: "REQUESTS"; }
                         Rectangle { horizontal-stretch: 1; }
                         Text {
                             text: root.sr-user;
@@ -6096,7 +6104,7 @@ export component AppWindow inherits Window {
                     padding-bottom: 24px + root.under-bar;
                     HorizontalLayout {
                         spacing: 12px;
-                        Heading { text: "Requests"; }
+                        PageTitle { text: "REQUESTS"; }
                         Rectangle { horizontal-stretch: 1; }
                         Text {
                             text: root.sr-user;
@@ -6254,7 +6262,7 @@ export component AppWindow inherits Window {
                     padding: 24px;
                     spacing: 14px;
                     padding-bottom: 24px + root.under-bar;
-                    Heading { text: root.sr-browse-title; }
+                    PageTitle { text: root.sr-browse-title.to-uppercase(); }
                     HorizontalLayout {
                         spacing: 10px;
                         LineEdit {
@@ -6404,7 +6412,7 @@ export component AppWindow inherits Window {
                     padding-bottom: 24px + root.under-bar;
                     HorizontalLayout {
                         spacing: 12px;
-                        Heading { text: "Requests"; }
+                        PageTitle { text: "REQUESTS"; }
                         Rectangle { horizontal-stretch: 1; }
                         Text {
                             text: root.sr-user;
@@ -6455,7 +6463,7 @@ export component AppWindow inherits Window {
                     padding-bottom: 24px + root.under-bar;
                     HorizontalLayout {
                         spacing: 12px;
-                        Heading { text: "Requests"; }
+                        PageTitle { text: "REQUESTS"; }
                         Rectangle { horizontal-stretch: 1; }
                         Text {
                             text: root.sr-user;
@@ -6684,7 +6692,7 @@ export component AppWindow inherits Window {
                     padding-bottom: 24px + root.under-bar;
                     HorizontalLayout {
                         spacing: 12px;
-                        Heading { text: "Requests"; }
+                        PageTitle { text: "REQUESTS"; }
                         Rectangle { horizontal-stretch: 1; }
                         Text {
                             text: root.sr-user;
@@ -6929,7 +6937,7 @@ export component AppWindow inherits Window {
                 spacing: 10px;
                 HorizontalLayout {
                     spacing: 10px;
-                    Heading { text: "Live TV"; horizontal-stretch: 1; vertical-alignment: center; }
+                    PageTitle { text: "LIVE TV"; horizontal-stretch: 1; vertical-alignment: center; }
                     if DvrUi.can-record: PillButton {
                         text: "Recordings";
                         clicked => { DvrUi.open(); }
@@ -7076,7 +7084,7 @@ export component AppWindow inherits Window {
                     padding: 24px;
                     padding-bottom: 24px + root.under-bar;
                     spacing: 6px;
-                    Heading { text: "Recordings"; }
+                    PageTitle { text: "RECORDINGS"; }
                     if DvrUi.rows.length == 0 && !busy: Text {
                         text: "Nothing recorded or scheduled. Choose a programme in the Live TV guide to record it.";
                         color: Palette.foreground;
