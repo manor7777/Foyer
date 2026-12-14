@@ -2,6 +2,14 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.0-beta.9
+
+Beta (every platform; these are shared components).
+
+- **Section headings** everywhere (home rows, Trending, Now playing, Cast, Episodes, Seerr and Server pages) are now small spaced capitals in the accent colour.
+- **Posters and cards**: squarer corners, lighter titles, smaller quieter subtitles, thinner progress line and badges.
+- **Title pages**: cast and crew show as compact cards instead of full-size posters; episodes are a hairline-separated list.
+
 ## Foyer 0.36.0-beta.8
 
 Beta (touch scrolling applies on every platform).
