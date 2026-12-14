@@ -9,6 +9,8 @@ enum Target {
     /// Another app signed in to the same server.
     Session { id: String, name: String, who: String },
     Chromecast(gcast::Device),
+    /// A DLNA / UPnP renderer (smart TVs, speakers, receivers).
+    Dlna(foyer_core::dlna::Device),
 }
 
 impl Target {
@@ -16,6 +18,7 @@ impl Target {
         match self {
             Target::Session { name, .. } => name,
             Target::Chromecast(d) => &d.name,
+            Target::Dlna(d) => &d.name,
         }
     }
 
@@ -24,6 +27,7 @@ impl Target {
         match self {
             Target::Session { who, .. } => who.clone(),
             Target::Chromecast(_) => "Chromecast".into(),
+            Target::Dlna(_) => "DLNA".into(),
         }
     }
 }
@@ -223,9 +227,10 @@ impl Ctx {
         let ctx = self.clone();
         self.rt.spawn(async move {
             platform::multicast_lock(true);
-            let devices = gcast::discover(Duration::from_millis(3500)).await;
+            let (cc, dl) = tokio::join!(gcast::discover(Duration::from_millis(3500)), foyer_core::dlna::discover(Duration::from_millis(3500)));
             platform::multicast_lock(false);
-            ctx.cast_add(gen, devices.into_iter().map(Target::Chromecast).collect(), true);
+            let all: Vec<Target> = cc.into_iter().map(Target::Chromecast).chain(dl.into_iter().map(Target::Dlna)).collect();
+            ctx.cast_add(gen, all, true);
         });
     }
 
@@ -275,9 +280,13 @@ impl Ctx {
                         client.session_play(id, &item_id, ticks(start)).await.map_err(|e| e.to_string())?;
                         Ok((Active::Session { client: client.clone(), id: id.clone() }, None))
                     }
-                    Target::Chromecast(dev) => {
+                    Target::Chromecast(_) | Target::Dlna(_) => {
                         let prep = prepare(&client, &uid, &item_id).await?;
-                        let cast = gcast::start(dev, prep.url.clone(), &prep.content_type, &prep.title, "Casting from Foyer", prep.image.clone(), start).await?;
+                        let cast = match &target {
+                            Target::Dlna(dev) => foyer_core::dlna::start(dev, prep.url.clone(), &prep.content_type, &prep.title, prep.image.clone(), start).await?,
+                            Target::Chromecast(dev) => gcast::start(dev, prep.url.clone(), &prep.content_type, &prep.title, "Casting from Foyer", prep.image.clone(), start).await?,
+                            Target::Session { .. } => unreachable!(),
+                        };
                         // The device streams straight from the server, so tell the server what is playing: it then shows
                         // the session (and its progress) like any other player, and remembers where you got to.
                         let (c, st) = (client.clone(), cast.status_handle());

@@ -573,11 +573,35 @@ fn cards_model(cards: &[CardData]) -> ModelRc<Card> {
 }
 
 /// Updates the Home rows in place, so the scroll position, the focused card and loaded pictures survive.
-/// Points Home's large top card at the first of Continue Watching / Next Up in the user's own row order.
+/// Fills Home's carousel: the first card of Continue Watching, Next Up, then what was newly added
+/// (up to five slides, each from a different row, in the order of the user's own rows).
 fn set_hero_row(ui: &AppWindow) {
     let rows = ui.get_rows();
-    let at = (0..rows.row_count()).find(|i| rows.row_data(*i).is_some_and(|r| (r.title == "Continue Watching" || r.title == "Next Up") && r.cards.row_count() > 0));
-    ui.set_hero_row(at.map_or(-1, |i| i as i32));
+    let mut slides: Vec<HeroSlide> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    for i in 0..rows.row_count() {
+        let Some(r) = rows.row_data(i) else { continue };
+        let label = if r.title == "Continue Watching" || r.title == "Next Up" {
+            r.title.to_string()
+        } else if r.title.starts_with("Recently added to ") {
+            "Newly added".to_string()
+        } else {
+            continue;
+        };
+        let Some(first) = r.cards.row_data(0) else { continue };
+        if seen.contains(&first.id.to_string()) {
+            continue;
+        }
+        seen.push(first.id.to_string());
+        if slides.len() < 5 {
+            slides.push(HeroSlide { row: i as i32, label: label.into() });
+        }
+    }
+    let ok = slides.len() as i32 > ui.get_hero_i();
+    ui.set_hero_slides(ModelRc::new(VecModel::from(slides)));
+    if !ok {
+        ui.set_hero_i(0);
+    }
 }
 
 fn merge_rows(model: &VecModel<Row>, fresh: Vec<Row>) {
@@ -2952,6 +2976,7 @@ impl Ctx {
         OFFLINE.store(false, Ordering::SeqCst);
         self.dl_resume();
         offline_sync::flush(self);
+        self.dl_smart_sync();
         ui.set_offline(false);
         ui.global::<DownloadsUi>().set_allowed(user.can_download());
         ui.set_is_admin(user.is_admin());
@@ -4068,6 +4093,15 @@ impl Ctx {
                 ui.set_pip(false);
                 ui.set_playing(false);
                 media::close();
+                // Smart downloads: the server has the new watched state a moment after playback stops.
+                {
+                    let c = ctx2.clone();
+                    ctx2.rt.spawn(async move {
+                        tokio::time::sleep(Duration::from_secs(6)).await;
+                        let c2 = c.clone();
+                        let _ = slint::invoke_from_event_loop(move || c2.dl_smart_sync());
+                    });
+                }
                 // Leave full screen with the player, otherwise the browse pages have no window controls.
                 if ui.window().is_fullscreen() {
                     ui.window().set_fullscreen(false);
@@ -5637,6 +5671,10 @@ pub fn run() -> Result<(), slint::PlatformError> {
         d.on_remove(move |id, offline| c3.dl_remove(id.to_string(), offline));
         let c4 = c.clone();
         d.on_play(move |id| c4.play(id.to_string(), true, false));
+        let cr = c.clone();
+        d.on_retry(move |id, offline| cr.dl_retry(id.to_string(), offline));
+        let cp = c.clone();
+        d.on_set_paused(move |on| cp.dl_set_paused(on));
         let c5 = c.clone();
         d.on_open_folder(move |id| c5.dl_open_folder(id.to_string()));
         d.set_folder(c.st.lock().unwrap().cfg.download_dir.clone().into());
@@ -6522,11 +6560,18 @@ Place libmpv-2.dll (or mpv-1.dll) next to foyer.exe and restart."));
     {
         let c = ctx.clone();
         let cursor_hidden = std::cell::Cell::new(false);
+        let tick = std::cell::Cell::new(0u32);
         hide_timer.start(slint::TimerMode::Repeated, Duration::from_millis(400), move || {
             let Some(ui) = c.ui.upgrade() else { return };
             // Android: follow Settings > Display > Font size (text only: the interface itself keeps its size).
             if cfg!(target_os = "android") {
                 ui.global::<Scale>().set_text_scale(platform::font_scale().clamp(1.0, 1.5));
+            }
+            // Follow the system's "reduce motion" setting (looked up now and then; it can be a process call).
+            let n = tick.get();
+            tick.set(n.wrapping_add(1));
+            if n % 75 == 0 {
+                ui.global::<Scale>().set_reduce_motion(platform::reduce_motion());
             }
             if ui.get_playing()
                 && ui.get_controls_shown()

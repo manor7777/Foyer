@@ -161,6 +161,29 @@ pub fn font_scale() -> f32 {
     1.0
 }
 
+/// The system's "reduce motion" / "no animations" setting. Gnome and most Linux desktops keep it in
+/// gsettings; Windows has "Show animations in Windows" (stored as MinAnimate).
+pub fn reduce_motion() -> bool {
+    use std::process::Command;
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let out = Command::new("reg")
+            .args(["query", r"HKCU\Control Panel\Desktop\WindowMetrics", "/v", "MinAnimate"])
+            .creation_flags(0x0800_0000)
+            .output();
+        return out.map(|o| String::from_utf8_lossy(&o.stdout).contains("REG_SZ    0")).unwrap_or(false);
+    }
+    #[cfg(not(windows))]
+    {
+        Command::new("gsettings")
+            .args(["get", "org.gnome.desktop.interface", "enable-animations"])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "false")
+            .unwrap_or(false)
+    }
+}
+
 /// Android only: lets Wi-Fi multicast through while searching for Cast devices.
 pub fn multicast_lock(_on: bool) {}
 

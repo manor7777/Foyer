@@ -13,6 +13,10 @@ Rules:
 - A committed graphify-out/graph.json is rewritten whole on every build, so a large diff to it in a pull request is expected. Do not flag it as churn or suggest skipping the graph rebuild or its hooks.
 - When you commit and push, include the graphify-out/ files (cache, hook session files, graph updates) and AGENTS.md / CLAUDE.md changes too, so they never linger as uncommitted changes.
 
+## Accessibility
+
+**Accessibility is a standing requirement, not a feature.** Every new or changed screen must: keep text and controls at WCAG AA contrast (4.5:1 text, 3:1 borders and icons); show a visible focus ring for D-pad and keyboard on every focusable control; keep touch targets at least 44 px; honour the system reduced-motion setting (no auto-advancing or sliding animation when it is on); respect the system text size; and give icon-only buttons an accessible label. Check this in the preview renders before release, and list accessibility changes in `CHANGELOG.md`.
+
 ## Platforms
 
 Foyer ships from this one codebase for **Windows** (`Foyer.exe` and the `Foyer.msi` installer), **Android**: phones, tablets and TV (`Foyer.apk`, both ARM kinds) plus Chromebooks and emulators (`Foyer-x86.apk`), and **Linux** (`.deb` and `.rpm` for x86_64 and 64-bit ARM). Every release publishes all of them. **None is a side project: each is a first-class target of `main`.**
