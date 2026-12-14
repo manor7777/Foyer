@@ -2,6 +2,14 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.0-beta.4
+
+Beta (Android; the layout changes apply on every platform).
+
+- **Library, Favourites and Search grids**: on a phone held upright, posters now sit three across, sized to fit. Other sizes keep fitting as many as the width allows. Library and Favourites get the spaced-caps title and underline tabs.
+- **Title page banner**: the episode still now fades into the page instead of ending in a hard edge above the title.
+- Windows and Linux: same grid and banner styling; the three-across rule only applies to touch screens in portrait.
+
 ## Foyer 0.36.0-beta.3
 
 **Beta (Android first; the theme is shared code)**
