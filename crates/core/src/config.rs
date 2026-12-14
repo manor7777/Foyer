@@ -315,7 +315,7 @@ fn default_accent_mode() -> usize {
 }
 
 fn default_accent_rgb() -> u32 {
-    0x60CDFF
+    0xC9A96A
 }
 
 impl Default for Config {

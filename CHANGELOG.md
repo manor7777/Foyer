@@ -2,6 +2,14 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.0-beta.1
+
+**Beta: "Maison" redesign (Android first; the theme is shared code, so Windows and Linux builds of this branch look the same)**
+- A new, quieter look: warm near-black surfaces, a brass accent, Inter type, hairline borders and matte bars in place of glass.
+- The accent colour you pick tints the surfaces, borders and text throughout, not just the highlights.
+- Installs beside the released Foyer (package `app.foyer.player.beta`, named "Foyer Beta"), with its own settings and sign-in. It never offers the released Foyer as an update.
+- Every existing feature is unchanged.
+
 ## Foyer 0.35.8
 
 **Fixed (Windows, Linux and Android)**

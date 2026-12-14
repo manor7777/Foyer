@@ -103,7 +103,16 @@ fn is_newer(candidate: &str, running: &str) -> bool {
     version_parts(candidate) > version_parts(running)
 }
 
+/// A beta build (version like `0.36.0-beta.1`) installs beside the released Foyer under its own package name,
+/// so it must never offer the released APK as an "update".
+pub fn is_beta() -> bool {
+    current_version().contains('-')
+}
+
 pub async fn check() -> Result<Checked, String> {
+    if is_beta() {
+        return Ok(Checked::Latest);
+    }
     let http = http()?;
     let resp = http.get(LATEST).header("Accept", "application/vnd.github+json").send().await.map_err(|e| e.without_url().to_string())?;
     if resp.status() == reqwest::StatusCode::NOT_FOUND {

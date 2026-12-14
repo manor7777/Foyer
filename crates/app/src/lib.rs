@@ -5289,7 +5289,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
     foyer_core::set_secret_sealer(platform::seal_secret, platform::open_secret);
     platform::register_app_identity();
     // Android: new installs follow Material You when the phone has it (Windows keeps its own default).
-    if cfg!(target_os = "android") && platform::system_accent().is_some() {
+    // The beta ships its brass accent instead, so the redesign is seen as designed; Settings can still pick "system".
+    if cfg!(target_os = "android") && platform::system_accent().is_some() && !update::is_beta() {
         foyer_core::set_default_accent_mode(0);
     }
     foyer_core::set_log(applog);

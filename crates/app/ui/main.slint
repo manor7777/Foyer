@@ -1,4 +1,7 @@
 import { ScrollView, Spinner, Palette as SysPalette } from "std-widgets.slint";
+import "fonts/Inter-Light.ttf";
+import "fonts/Inter-Regular.ttf";
+import "fonts/Inter-Medium.ttf";
 
 
 // ---------------------------------------------------------------- WinUI 3 style theme
@@ -67,42 +70,35 @@ export global Palette {
     /// 0 solid, 1 Mica, 2 Acrylic (set from Rust)
     in-out property <int> material: 0;
     /// The accent colour everything is derived from: the Windows accent or a picked colour.
-    in-out property <color> seed: #60cdff;
+    in-out property <color> seed: #C9A96A;
     property <float> hue: seed.to-hsv().hue;
     property <float> sat: seed.to-hsv().saturation;
-    property <float> asat: sat < 0.08 ? 0.0 : clamp(sat, 0.35, 0.78);
+    property <float> asat: sat < 0.08 ? 0.0 : clamp(sat, 0.35, 0.60);
     property <float> ssat: sat < 0.08 ? 0.0 : 1.0;
-    property <float> shue: mod(hue + 20, 360);
+    // "Maison": surfaces are a warm near-black (or ivory) carrying a faint tint of the accent's hue.
+    property <float> shue: hue;
     out property <bool> dark: SysPalette.color-scheme != ColorScheme.light;
     out property <bool> glassy: material > 0;
-    // surfaces take a faint tint of the accent hue (Material You style)
-    out property <color> background: dark ? Colors.hsv(shue, 0.48 * ssat, 0.16, 1) : Colors.hsv(shue, 0.05 * ssat, 0.97, 1);
-    out property <color> alternate-background: glassy ? (dark ? #0c101c99 : #ffffffb8) : (dark ? Colors.hsv(shue, 0.46 * ssat, 0.20, 1) : #ffffff);
-    out property <color> control-background: glassy ? (dark ? #ffffff14 : #ffffffb0) : (dark ? Colors.hsv(shue, 0.42 * ssat, 0.23, 1) : #ffffff);
-    out property <color> control-hover: glassy ? (dark ? #ffffff24 : #ffffffd8) : (dark ? Colors.hsv(shue, 0.38 * ssat, 0.28, 1) : Colors.hsv(shue, 0.06 * ssat, 0.94, 1));
-    out property <color> border: glassy ? (dark ? #ffffff28 : #0000001c) : (dark ? Colors.hsv(shue, 0.38 * ssat, 0.31, 1) : Colors.hsv(shue, 0.08 * ssat, 0.88, 1));
-    out property <color> foreground: dark ? #ffffff : #1b1f27;
-    out property <color> accent-background: dark ? Colors.hsv(hue, asat, 1.0, 1) : Colors.hsv(hue, sat < 0.08 ? 0.0 : clamp(sat, 0.6, 1.0), 0.78, 1);
-    out property <color> accent-foreground: dark ? Colors.hsv(hue, 0.7 * ssat, 0.14, 1) : #ffffff;
-    // Liquid-glass surfaces (the bottom bar and the sidebar). Slint has no backdrop blur, so the fill stays
-    // fairly dense (denser on phones and TVs, where the content behind is busy and the text must stay readable);
-    // the glass look comes from the sheen, the lit rim and the soft shadow.
-    out property <float> glass-alpha: Device.desktop ? 0.62 : 0.82;
-    /// Solid body of a glass surface (gradients ignore corner radii, so fills are flat colours).
-    out property <color> glass-body: dark ? Colors.hsv(shue, 0.42 * ssat, 0.19, glass-alpha) : Colors.hsv(shue, 0.05 * ssat, 0.96, glass-alpha + 0.12);
-    out property <brush> glass-rim: dark
-        ? @linear-gradient(160deg, #ffffff7a 0%, #ffffff1c 35%, #ffffff10 65%, #ffffff50 100%)
-        : @linear-gradient(160deg, #ffffff 0%, #00000012 40%, #0000000c 65%, #ffffffd0 100%);
-    /// The raised "lens" under the selected tab.
-    out property <color> lens-body: dark ? #ffffff20 : #ffffffd8;
-    out property <brush> lens-rim: dark
-        ? @linear-gradient(180deg, #ffffff80 0%, #ffffff18 100%)
-        : @linear-gradient(180deg, #ffffff 0%, #0000001a 100%);
-    out property <color> glass-shadow: dark ? #00000066 : #1b1f2733;
+    out property <color> background: dark ? Colors.hsv(shue, 0.20 * ssat, 0.065, 1) : Colors.hsv(shue, 0.05 * ssat, 0.97, 1);
+    out property <color> alternate-background: glassy ? (dark ? #0c0b0999 : #ffffffb8) : (dark ? Colors.hsv(shue, 0.16 * ssat, 0.095, 1) : #ffffff);
+    out property <color> control-background: glassy ? (dark ? #ffffff10 : #ffffffb0) : (dark ? Colors.hsv(shue, 0.12 * ssat, 0.125, 1) : #ffffff);
+    out property <color> control-hover: glassy ? (dark ? #ffffff1c : #ffffffd8) : (dark ? Colors.hsv(shue, 0.12 * ssat, 0.165, 1) : Colors.hsv(shue, 0.06 * ssat, 0.94, 1));
+    out property <color> border: glassy ? (dark ? #ffffff24 : #0000001c) : (dark ? Colors.hsv(shue, 0.20 * ssat, 0.24, 1) : Colors.hsv(shue, 0.10 * ssat, 0.86, 1));
+    out property <color> foreground: dark ? Colors.hsv(shue, 0.10 * ssat, 0.95, 1) : #1b1a17;
+    out property <color> accent-background: dark ? Colors.hsv(hue, asat, 0.84, 1) : Colors.hsv(hue, sat < 0.08 ? 0.0 : clamp(sat, 0.55, 0.95), 0.62, 1);
+    out property <color> accent-foreground: dark ? Colors.hsv(hue, 0.5 * ssat, 0.07, 1) : #ffffff;
+    // Bars are matte: a dense solid with a hairline, no gloss. (Kept under the "glass" names the pages already use.)
+    out property <float> glass-alpha: 1.0;
+    out property <color> glass-body: dark ? Colors.hsv(shue, 0.16 * ssat, 0.09, glass-alpha) : Colors.hsv(shue, 0.05 * ssat, 0.98, glass-alpha);
+    out property <brush> glass-rim: dark ? @linear-gradient(180deg, #ece0c424 0%, #ece0c424 100%) : @linear-gradient(180deg, #0000001c 0%, #0000001c 100%);
+    /// The selected tab: a quiet wash of the accent.
+    out property <color> lens-body: dark ? Colors.hsv(hue, 0.5 * ssat, 0.84, 0.14) : Colors.hsv(hue, 0.6 * ssat, 0.62, 0.12);
+    out property <brush> lens-rim: dark ? @linear-gradient(180deg, Colors.hsv(hue, 0.5 * ssat, 0.84, 0.38) 0%, Colors.hsv(hue, 0.5 * ssat, 0.84, 0.38) 100%) : @linear-gradient(180deg, #00000022 0%, #00000022 100%);
+    out property <color> glass-shadow: dark ? #00000055 : #1b1a1722;
     out property <brush> window-bg: glassy
-        ? (dark ? @linear-gradient(180deg, #0a0e1a55 0%, #0a0e1a88 100%) : @linear-gradient(180deg, #ffffff44 0%, #ffffff44 100%))
+        ? (dark ? @linear-gradient(180deg, #0a090755 0%, #0a090788 100%) : @linear-gradient(180deg, #ffffff44 0%, #ffffff44 100%))
         : (dark
-            ? @linear-gradient(160deg, Colors.hsv(shue, 0.50 * ssat, 0.13, 1) 0%, Colors.hsv(shue, 0.47 * ssat, 0.17, 1) 55%, Colors.hsv(shue, 0.46 * ssat, 0.20, 1) 100%)
+            ? @linear-gradient(170deg, Colors.hsv(shue, 0.30 * ssat, 0.055, 1) 0%, Colors.hsv(shue, 0.28 * ssat, 0.075, 1) 100%)
             : @linear-gradient(180deg, Colors.hsv(shue, 0.05 * ssat, 0.97, 1) 0%, Colors.hsv(shue, 0.05 * ssat, 0.97, 1) 100%));
 }
 
@@ -112,16 +108,13 @@ component Button inherits Rectangle {
     in property <bool> enabled: true;
     callback clicked();
     height: Device.touch ? 44px : 34px;
-    border-radius: self.height / 2;
+    border-radius: 6px;
     border-width: root.primary ? 0px : 1px;
-    border-color: Palette.lens-rim;
-    // The same raised glass as the lens in the bottom bar.
+    border-color: Palette.border;
+    // Flat: hairline outline, or solid accent for the primary action.
     background: !root.enabled ? (root.primary ? Palette.accent-background.with-alpha(0.4) : Palette.lens-body.with-alpha(0.4))
         : root.primary ? (ta.pressed ? Palette.accent-background.darker(0.2) : (ta.has-hover ? Palette.accent-background.brighter(0.1) : Palette.accent-background))
         : (ta.pressed ? Palette.lens-body.darker(0.2) : (ta.has-hover ? Palette.lens-body.brighter(0.25) : Palette.lens-body));
-    drop-shadow-blur: root.primary || !root.enabled ? 0px : 10px;
-    drop-shadow-color: Palette.glass-shadow;
-    drop-shadow-offset-y: 3px;
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 16px;
@@ -173,7 +166,7 @@ component LineEdit inherits FocusScope {
         return reject;
     }
     Rectangle {
-        border-radius: 12px;
+        border-radius: 6px;
         border-width: 1px;
         border-color: Palette.lens-rim;
         background: Palette.lens-body;
@@ -304,7 +297,7 @@ component Dropdown inherits Rectangle {
     callback selected(string);
     min-width: 140px;
     height: root.compact ? (Device.touch ? 36px : 28px) : (Device.touch ? 44px : 32px);
-    border-radius: 12px;
+    border-radius: 6px;
     border-width: 1px;
     border-color: Palette.lens-rim;
     background: ta.has-hover ? Palette.lens-body.brighter(0.25) : Palette.lens-body;
@@ -585,7 +578,7 @@ export global Prefs {
 
 component SettingCard inherits Rectangle {
     background: SettingsUi.query == "" ? Palette.glass-body : transparent;
-    border-radius: 16px;
+    border-radius: 8px;
     border-width: SettingsUi.query == "" ? 1px : 0px;
     border-color: Palette.glass-rim;
     drop-shadow-blur: SettingsUi.query == "" ? 22px : 0px;
@@ -650,17 +643,17 @@ component SettingRow inherits Rectangle {
 }
 
 component SectionLabel inherits Text {
-    color: Palette.foreground;
-    opacity: 0.65;
-    font-size: 13px * Scale.text-scale;
-    font-weight: 600;
+    color: Palette.accent-background;
+    font-size: 11px * Scale.text-scale;
+    letter-spacing: 2px;
+    font-weight: 500;
 }
 
 component SettingGroup inherits VerticalLayout {
     in property <string> label;
     spacing: 8px;
     padding-bottom: 10px;
-    if SettingsUi.query == "": SectionLabel { text: root.label; }
+    if SettingsUi.query == "": SectionLabel { text: root.label.to-uppercase(); }
     SettingCard { @children }
 }
 
@@ -669,19 +662,18 @@ component SettingsTab inherits Rectangle {
     in property <bool> selected;
     callback clicked();
     width: lbl.preferred-width + 28px;
-    height: 36px;
-    border-radius: 18px;
-    background: root.selected ? Palette.accent-background.with-alpha(0.3) : (ta.has-hover ? Palette.glass-body.brighter(0.2) : Palette.glass-body);
-    border-width: 1px;
-    border-color: root.selected ? Palette.lens-rim : Palette.glass-rim;
-    drop-shadow-blur: 10px;
-    drop-shadow-color: Palette.glass-shadow;
-    drop-shadow-offset-y: 3px;
+    height: 40px;
+    background: transparent;
+    Rectangle {
+        y: parent.height - 2px;
+        height: root.selected ? 2px : 1px;
+        background: root.selected ? Palette.accent-background : Palette.border;
+    }
     lbl := Text {
         text: root.label;
         font-size: 13px * Scale.text-scale;
-        font-weight: root.selected ? 600 : 500;
-        color: root.selected ? Palette.accent-background : Palette.foreground;
+        font-weight: root.selected ? 500 : 400;
+        color: root.selected ? Palette.foreground : Palette.foreground.with-alpha(0.62);
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -1147,7 +1139,7 @@ component Pill inherits Rectangle {
     in property <bool> compact: false;
     callback clicked();
     height: 40px;
-    border-radius: 20px;
+    border-radius: 6px;
     background: ta.pressed ? #ffffff40 : (ta.has-hover ? #ffffff26 : #ffffff14);
     HorizontalLayout {
         padding-left: root.compact ? 10px : 12px;
@@ -1538,7 +1530,7 @@ component PillButton inherits Rectangle {
     in property <bool> focus-on-show: false;
     init => { if Device.tv && root.focus-on-show { fs.focus(); } }
     height: 40px;
-    border-radius: 20px;
+    border-radius: 6px;
     background: !root.enabled ? Palette.foreground.with-alpha(0.08)
         : root.primary ? (ta.pressed ? Palette.accent-background.darker(0.2) : (ta.has-hover ? Palette.accent-background.brighter(0.12) : Palette.accent-background))
         : (ta.pressed ? Palette.lens-body.darker(0.2) : (ta.has-hover ? Palette.lens-body.brighter(0.25) : Palette.lens-body));
@@ -1622,7 +1614,7 @@ component LetterChip inherits Rectangle {
     callback clicked();
     width: root.label == "All" ? 46px : 32px;
     height: 32px;
-    border-radius: 16px;
+    border-radius: 6px;
     background: root.selected ? Palette.accent-background : (ta.has-hover ? Palette.control-hover : Palette.control-background);
     border-width: 1px;
     border-color: root.selected ? Palette.accent-background : Palette.border;
@@ -1642,7 +1634,7 @@ component StatusChip inherits Rectangle {
     in property <int> kind;
     height: 26px;
     width: chip-text.preferred-width + 24px;
-    border-radius: 13px;
+    border-radius: 4px;
     background: Tags.color(root.kind).with-alpha(0.22);
     border-width: 1px;
     border-color: Tags.color(root.kind);
@@ -1666,7 +1658,7 @@ component QuotaChip inherits Rectangle {
     property <bool> out: root.limited && root.frac <= 0;
     property <color> tone: root.out ? #e5484d : (root.limited && root.frac <= 0.34 ? #f5a524 : Palette.accent-background);
     height: 34px;
-    border-radius: 17px;
+    border-radius: 6px;
     clip: true;
     background: Palette.control-background;
     border-width: 1px;
@@ -1730,7 +1722,7 @@ component SeerrTabs inherits Rectangle {
                     for name[i] in (root.users ? ["Discover", "Requests", "Watchlist", "Issues", "Users"] : ["Discover", "Requests", "Watchlist", "Issues"]): Rectangle {
                         width: 112px;
                         height: 34px;
-                        border-radius: 17px;
+                        border-radius: 6px;
                         background: i == root.current ? Palette.accent-background : (ta.has-hover ? Palette.control-hover : Palette.control-background);
                         border-width: 1px;
                         border-color: i == root.current ? Palette.accent-background : Palette.border;
@@ -1962,7 +1954,7 @@ component DetailMenu inherits Rectangle {
         }
         Rectangle {
             background: Palette.alternate-background;
-            border-radius: 10px;
+            border-radius: 6px;
             border-width: 1px;
             border-color: Palette.border;
             drop-shadow-blur: 16px;
@@ -2020,10 +2012,10 @@ component TileView inherits Rectangle {
     property <bool> logo: root.card.kind == "studio" || root.card.kind == "network";
     width: 200px * Scale.factor;
     height: 100px * Scale.factor;
-    border-radius: 10px;
+    border-radius: 4px;
     clip: true;
     // Dark in both themes: the logos are whitened.
-    background: ta.has-hover ? #2c3140 : #1f232d;
+    background: ta.has-hover ? #2a2620 : #1f1c18;
     if root.card.image.width > 0: Image {
         x: root.logo ? 22px : 0px;
         y: root.logo ? 18px : 0px;
@@ -2069,7 +2061,7 @@ component LinkChip inherits Rectangle {
     callback clicked();
     height: 30px;
     width: lt.preferred-width + 26px;
-    border-radius: 15px;
+    border-radius: 6px;
     background: ta.pressed ? Palette.control-hover.darker(0.1) : (ta.has-hover ? Palette.control-hover : Palette.background);
     border-width: fs.has-focus ? 2px : 1px;
     border-color: fs.has-focus ? Palette.accent-background : Palette.border;
@@ -2180,7 +2172,7 @@ component CardView inherits Rectangle {
                 y: 8px;
                 height: 20px;
                 width: badge-text.preferred-width + 18px;
-                border-radius: 10px;
+                border-radius: 4px;
                 background: Tags.color(card.badge-kind);
                 drop-shadow-blur: 6px;
                 drop-shadow-color: #00000077;
@@ -2244,7 +2236,7 @@ component CardView inherits Rectangle {
                 y: 6px;
                 width: 20px;
                 height: 20px;
-                border-radius: 10px;
+                border-radius: 4px;
                 background: Palette.accent-background;
                 Text {
                     text: "✓";
@@ -2337,7 +2329,7 @@ component CardView inherits Rectangle {
         }
         Rectangle {
             background: Palette.alternate-background;
-            border-radius: 10px;
+            border-radius: 4px;
             border-width: 1px;
             border-color: Palette.border;
             drop-shadow-blur: 16px;
@@ -2417,7 +2409,7 @@ component CardView inherits Rectangle {
         y: 225px * Scale.factor - 38px;
         width: 30px;
         height: 30px;
-        border-radius: 15px;
+        border-radius: 4px;
         background: root.card.followed ? Palette.accent-background : #000000b0;
         Image {
             source: @image-url("icons/bell.svg");
@@ -2444,7 +2436,7 @@ component CardView inherits Rectangle {
         y: 225px * Scale.factor - 40px;
         width: parent.width - 20px;
         height: 30px;
-        border-radius: 15px;
+        border-radius: 4px;
         background: root.asked ? Palette.control-hover : (bta.has-hover ? Palette.accent-background.brighter(0.15) : Palette.accent-background);
         Text {
             text: root.asked ? "Requested" : "Request";
@@ -2473,9 +2465,9 @@ component GlassSurface inherits Rectangle {
     background: Palette.glass-body;
     border-width: 1px;
     border-color: Palette.glass-rim;
-    drop-shadow-blur: 26px;
+    drop-shadow-blur: 14px;
     drop-shadow-color: Palette.glass-shadow;
-    drop-shadow-offset-y: 8px;
+    drop-shadow-offset-y: 2px;
     @children
 }
 
@@ -2540,22 +2532,24 @@ component GlassTab inherits Rectangle {
         }
     }
     Rectangle {
-        border-radius: root.height / 2;
+        border-radius: 6px;
         border-width: fs.has-focus ? 2px : 0px;
         border-color: Palette.accent-background;
     }
     TouchArea { clicked => { root.clicked(); } }
 }
 
-/// The floating bottom bar of phones and tablets. A raised glass lens sits under the selected tab. When the
-/// selection changes the lens stretches like a drop of liquid: the edge it moves towards runs ahead and the
-/// other edge follows, so it elongates in flight and then settles into the new tab.
+/// The bottom bar of phones and tablets. An accent bar marks the selected tab; when the selection changes it
+/// stretches towards the new tab (the edge it moves to runs ahead, the other follows) and settles.
 component GlassBar inherits GlassSurface {
     in property <[BarTab]> tabs;
     /// Index of the selected tab, or -1 when the page is none of them.
     in property <int> selected: -1;
     callback activate(int);
-    property <length> pad: 6px;
+    property <length> pad: 0px;
+    border-width: 0px;
+    drop-shadow-blur: 0px;
+    Rectangle { y: 0px; height: 1px; background: Palette.border; }
     property <length> slot: (root.width - 2 * root.pad) / max(1, root.tabs.length);
     /// Which way the lens last moved (set when a tab is pressed, before the selection follows).
     property <bool> right: true;
@@ -2568,18 +2562,16 @@ component GlassBar inherits GlassSurface {
     // How much longer than one tab the lens is right now (0 at rest): it also gets a little taller in flight.
     property <float> stretch: clamp(((root.x1 - root.x0) - root.slot) / max(1px, root.slot), 0.0, 1.0);
     property <length> inset: 5px - 3px * root.stretch;
-    border-radius: root.height / 2;
+    border-radius: 0px;
+    // The selected tab: a short accent bar on the bar's top edge. It stretches as it slides between tabs.
     Rectangle {
-        x: root.x0;
-        y: root.inset;
-        width: root.x1 - root.x0;
-        height: root.height - 2 * root.inset;
+        x: root.x0 + root.slot * 0.28;
+        y: 0px;
+        width: max(0px, root.x1 - root.x0 - root.slot * 0.56);
+        height: 2px;
         opacity: root.selected >= 0 ? 1.0 : 0.0;
         animate opacity { duration: 200ms; }
-        border-radius: self.height / 2;
-        background: Palette.lens-body;
-        border-width: 1px;
-        border-color: Palette.lens-rim;
+        background: Palette.accent-background;
     }
     for t[i] in root.tabs: GlassTab {
         x: root.pad + i * root.slot;
@@ -2649,7 +2641,7 @@ component NavItem inherits Rectangle {
     callback clicked();
     height: 38px;
     opacity: enabled ? 1.0 : 0.35;
-    border-radius: 12px;
+    border-radius: 6px;
     background: selected ? Palette.accent-background : (nta.has-hover && enabled ? Palette.foreground.with-alpha(0.10) : transparent);
     animate background { duration: 180ms; easing: ease-out; }
     property <color> ink: selected ? Palette.accent-foreground : Palette.foreground;
@@ -2696,7 +2688,7 @@ component NavItem inherits Rectangle {
         }
     }
     Rectangle {
-        border-radius: 12px;
+        border-radius: 6px;
         border-width: fs.has-focus ? 2px : 0px;
         border-color: root.selected ? Palette.foreground : Palette.accent-background;
     }
@@ -2706,11 +2698,13 @@ component NavItem inherits Rectangle {
 component Heading inherits Text {
     color: Palette.foreground;
     font-size: 20px * Scale.text-scale;
-    font-weight: 600;
+    font-weight: 400;
+    letter-spacing: -0.2px;
 }
 
 export component AppWindow inherits Window {
     title: "Foyer";
+    default-font-family: "Inter";
     icon: @image-url("icons/app.png");
     // Phones and TVs have a fixed window, so no desktop minimum there.
     min-width: (Device.touch || Device.tv) ? 0px : (root.pip ? 240px : 600px);
@@ -2814,6 +2808,8 @@ export component AppWindow inherits Window {
     in-out property <string> server-text;
     in property <string> grid-title;
     in property <[Row]> rows;
+    /// The first card of the first row: shown large at the top of Home on phones, tablets and TV.
+    property <Card> hero-card: root.rows.length > 0 && root.rows[0].cards.length > 0 ? root.rows[0].cards[0] : { title: "" };
     in property <[Card]> libraries;
     in property <string> toast;
     in property <[Card]> cards;
@@ -3897,9 +3893,88 @@ export component AppWindow inherits Window {
                 mouse-drag-pan-enabled: true;
                 VerticalLayout {
                     alignment: start;
-                    padding: 24px;
+                    padding: 22px;
+                    padding-top: Device.desktop ? 24px : 0px;
                     spacing: 20px;
                     padding-bottom: 24px + root.under-bar;
+                    if !Device.desktop: HorizontalLayout {
+                        padding-top: 24px;
+                        Text {
+                            text: "FOYER";
+                            font-size: 26px * Scale.text-scale;
+                            font-weight: 300;
+                            letter-spacing: 3.6px;
+                            color: Palette.foreground;
+                            vertical-alignment: center;
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        Rectangle {
+                            width: 44px;
+                            height: 44px;
+                            border-radius: 22px;
+                            border-width: 1px;
+                            border-color: Palette.border;
+                            Image {
+                                source: @image-url("icons/search.svg");
+                                colorize: Palette.foreground;
+                                width: 18px;
+                                height: 18px;
+                            }
+                            TouchArea { clicked => { root.open-search(); } }
+                        }
+                    }
+                    if !Device.desktop && root.hero-card.title != "": Rectangle {
+                        height: Device.tv ? 380px : 290px;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: Palette.border;
+                        clip: true;
+                        background: @linear-gradient(165deg, Palette.accent-background.with-alpha(0.26) 0%, Palette.background 100%);
+                        Image {
+                            width: parent.width;
+                            height: parent.height;
+                            source: root.hero-card.image;
+                            image-fit: cover;
+                        }
+                        Rectangle { background: @linear-gradient(180deg, #00000000 30%, #000000dd 100%); }
+                        VerticalLayout {
+                            alignment: end;
+                            padding: 20px;
+                            spacing: 6px;
+                            Text {
+                                text: root.rows[0].title.to-uppercase();
+                                font-size: 11px * Scale.text-scale;
+                                letter-spacing: 2px;
+                                color: Palette.accent-background;
+                            }
+                            Text {
+                                text: root.hero-card.title;
+                                font-size: 34px * Scale.text-scale;
+                                font-weight: 300;
+                                letter-spacing: -0.6px;
+                                color: Palette.foreground;
+                                wrap: word-wrap;
+                                overflow: elide;
+                                max-height: 84px;
+                            }
+                            Text {
+                                text: root.hero-card.subtitle;
+                                font-size: 13px * Scale.text-scale;
+                                color: Palette.foreground.with-alpha(0.7);
+                                overflow: elide;
+                            }
+                            if root.hero-card.progress > 0: Rectangle {
+                                height: 2px;
+                                background: Palette.foreground.with-alpha(0.2);
+                                Rectangle {
+                                    x: 0px;
+                                    width: parent.width * clamp(root.hero-card.progress, 0.0, 1.0);
+                                    background: Palette.accent-background;
+                                }
+                            }
+                        }
+                        TouchArea { clicked => { root.open-item(root.hero-card.id, root.hero-card.kind); } }
+                    }
                     for row in rows: VerticalLayout {
                         spacing: 8px;
                         Heading { text: row.title; }
@@ -3939,7 +4014,7 @@ export component AppWindow inherits Window {
                     }
                     for d in DownloadsUi.rows: Rectangle {
                         height: 76px;
-                        border-radius: 10px;
+                        border-radius: 6px;
                         background: Palette.control-background;
                         border-width: 1px;
                         border-color: Palette.border;
@@ -4070,7 +4145,7 @@ export component AppWindow inherits Window {
                         property <length> ox: n.image.width > 0 ? 58px : 0px;
                         property <length> tw: self.width - 46px - self.ox - (n.read ? 44px : 84px);
                         height: max(24px + nt.preferred-height + (n.body != "" ? 3px + nb.preferred-height : 0px) + 3px + nw.preferred-height, n.image.width > 0 ? 90px : 0px);
-                        border-radius: 10px;
+                        border-radius: 6px;
                         // Read cards stay as solid as unread ones (a see-through fill let the bright backdrop wash out
                         // the white text); they are told apart by the accent border, the dot and the bolder title.
                         background: Palette.glass-body;
@@ -4791,9 +4866,10 @@ export component AppWindow inherits Window {
                     alignment: start;
                     padding-bottom: (Device.touch ? 14px : 28px) + root.under-bar;
                     Text {
-                        text: "Settings";
-                        font-size: 28px * Scale.text-scale;
-                        font-weight: 600;
+                        text: "SETTINGS";
+                        font-size: 26px * Scale.text-scale;
+                        letter-spacing: 3.6px;
+                        font-weight: 300;
                         color: Palette.foreground;
                     }
                     LineEdit {
@@ -5596,7 +5672,7 @@ export component AppWindow inherits Window {
                         width: min(480px, root.width - root.pane-width - 48px);
                         height: sc-col.preferred-height;
                         background: Palette.control-background;
-                        border-radius: 18px;
+                        border-radius: 6px;
                         border-width: 1px;
                         border-color: Palette.border;
                         sc-col := VerticalLayout {
@@ -5909,7 +5985,7 @@ export component AppWindow inherits Window {
                         Heading { text: "Details"; }
                         Rectangle {
                             background: Palette.control-background;
-                            border-radius: 10px;
+                            border-radius: 6px;
                             border-width: 1px;
                             border-color: Palette.border;
                             VerticalLayout {
@@ -6064,7 +6140,7 @@ export component AppWindow inherits Window {
                         y: 0px;
                         width: parent.width;
                         height: 112px;
-                        border-radius: 12px;
+                        border-radius: 6px;
                         background: Palette.control-background;
                         border-width: 1px;
                         border-color: Palette.border;
@@ -6389,7 +6465,7 @@ export component AppWindow inherits Window {
                     }
                     for it in root.sr-issues: Rectangle {
                         height: 96px;
-                        border-radius: 12px;
+                        border-radius: 6px;
                         background: Palette.control-background;
                         border-width: 1px;
                         border-color: Palette.border;
@@ -6525,7 +6601,7 @@ export component AppWindow inherits Window {
                     }
                     for cm in root.sr-comments: Rectangle {
                         background: Palette.control-background;
-                        border-radius: 10px;
+                        border-radius: 6px;
                         border-width: 1px;
                         border-color: Palette.border;
                         VerticalLayout {
@@ -6615,7 +6691,7 @@ export component AppWindow inherits Window {
                     }
                     for u in root.sr-users: Rectangle {
                         height: 76px;
-                        border-radius: 12px;
+                        border-radius: 6px;
                         background: Palette.control-background;
                         border-width: 1px;
                         border-color: Palette.border;
@@ -7306,7 +7382,7 @@ export component AppWindow inherits Window {
                         Heading { text: "Media info"; }
                         Rectangle {
                             background: Palette.control-background;
-                            border-radius: 10px;
+                            border-radius: 6px;
                             border-width: 1px;
                             border-color: Palette.border;
                             VerticalLayout {
@@ -7662,37 +7738,36 @@ export component AppWindow inherits Window {
 
         // Phones and tablets: a floating liquid-glass bar along the bottom (not wider than is comfortable),
         // with the "More" drawer as a round glass button beside it.
+        // Phones and tablets: a flat bar docked along the bottom (hairline on top, accent bar over the selected tab),
+        // with "More" (the drawer) as its last tab. The strip below it, behind the system gesture area, matches.
         if root.bottom-nav && root.kb < 1px: Rectangle {
-            width: min(parent.width - 24px, 640px);
-            x: (parent.width - self.width) / 2;
-            height: 68px;
-            y: parent.height - self.height - 18px - root.inset-bottom;
-            HorizontalLayout {
-                spacing: 10px;
-                GlassBar {
-                    horizontal-stretch: 1;
-                    tabs: [
-                        { label: "Home", icon: @image-url("icons/home.svg"), badge: 0 },
-                        { label: "Search", icon: @image-url("icons/search.svg"), badge: 0 },
-                        { label: "Favourites", icon: @image-url("icons/heart.svg"), badge: 0 },
-                        { label: "Alerts", icon: @image-url("icons/bell.svg"), badge: root.unread-count },
-                    ];
-                    selected: root.page == "home" ? 0 : root.page == "search" ? 1
-                        : (root.page == "grid" && root.fav-tabs.length > 0) ? 2 : (root.page == "notifications" || root.page == "manage-alerts") ? 3 : -1;
-                    activate(i) => {
-                        root.nav-open = false;
-                        if i == 0 { root.go-home(); }
-                        else if i == 1 { root.open-search(); }
-                        else if i == 2 { root.open-favorites(); }
-                        else { root.open-notifications(); }
-                    }
-                }
-                GlassRound {
-                    width: 68px;
-                    icon: @image-url("icons/menu.svg");
-                    selected: root.nav-open;
-                    clicked => { root.nav-open = !root.nav-open; }
-                }
+            x: 0px;
+            width: parent.width;
+            y: parent.height - root.inset-bottom;
+            height: root.inset-bottom;
+            background: Palette.glass-body;
+        }
+        if root.bottom-nav && root.kb < 1px: GlassBar {
+            width: parent.width;
+            x: 0px;
+            height: 64px;
+            y: parent.height - self.height - root.inset-bottom;
+            tabs: [
+                { label: "Home", icon: @image-url("icons/home.svg"), badge: 0 },
+                { label: "Search", icon: @image-url("icons/search.svg"), badge: 0 },
+                { label: "Favourites", icon: @image-url("icons/heart.svg"), badge: 0 },
+                { label: "Alerts", icon: @image-url("icons/bell.svg"), badge: root.unread-count },
+                { label: "More", icon: @image-url("icons/menu.svg"), badge: 0 },
+            ];
+            selected: root.nav-open ? 4 : root.page == "home" ? 0 : root.page == "search" ? 1
+                : (root.page == "grid" && root.fav-tabs.length > 0) ? 2 : (root.page == "notifications" || root.page == "manage-alerts") ? 3 : -1;
+            activate(i) => {
+                if i == 4 { root.nav-open = !root.nav-open; return; }
+                root.nav-open = false;
+                if i == 0 { root.go-home(); }
+                else if i == 1 { root.open-search(); }
+                else if i == 2 { root.open-favorites(); }
+                else { root.open-notifications(); }
             }
         }
     }
@@ -7751,14 +7826,12 @@ export component AppWindow inherits Window {
 
         // Touch: a big play/pause button in the middle while the controls are showing.
         if Device.touch && root.controls-op > 0 && root.player-started: Rectangle {
-            width: 76px;
-            height: 76px;
+            width: 80px;
+            height: 80px;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            border-radius: 38px;
-            background: #000000a8;
-            border-width: 1px;
-            border-color: #ffffff45;
+            border-radius: 40px;
+            background: Palette.accent-background;
             // Drawn from plain shapes rather than the icon images: on some phones the big SVG icon drew as a
             // solid square.
             if !root.player-paused: Rectangle {
@@ -7767,7 +7840,7 @@ export component AppWindow inherits Window {
                 width: 8px;
                 height: 28px;
                 border-radius: 2px;
-                background: white;
+                background: Palette.accent-foreground;
             }
             if !root.player-paused: Rectangle {
                 x: parent.width / 2 + 5px;
@@ -7775,7 +7848,7 @@ export component AppWindow inherits Window {
                 width: 8px;
                 height: 28px;
                 border-radius: 2px;
-                background: white;
+                background: Palette.accent-foreground;
             }
             if root.player-paused: Path {
                 x: parent.width / 2 - 9px;
@@ -7785,11 +7858,67 @@ export component AppWindow inherits Window {
                 viewbox-width: 28;
                 viewbox-height: 30;
                 commands: "M 0 0 L 28 15 L 0 30 Z";
-                fill: white;
+                fill: Palette.accent-foreground;
             }
             TouchArea {
                 clicked => {
                     root.player-key("pause");
+                    root.poke-controls();
+                }
+            }
+        }
+
+        // Touch: -10 beside the big play button.
+        if Device.touch && root.controls-op > 0 && root.player-started: Rectangle {
+            width: 54px;
+            height: 54px;
+            x: parent.width / 2 + (-128px);
+            y: (parent.height - self.height) / 2;
+            border-radius: 27px;
+            border-width: 1px;
+            border-color: #ece0c438;
+            background: #0000008c;
+            Text {
+                text: "-10";
+                color: white;
+                font-size: 13px * Scale.text-scale;
+                font-weight: 500;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                width: parent.width;
+                height: parent.height;
+            }
+            TouchArea {
+                clicked => {
+                    root.player-key("back10");
+                    root.poke-controls();
+                }
+            }
+        }
+
+        // Touch: +30 beside the big play button.
+        if Device.touch && root.controls-op > 0 && root.player-started: Rectangle {
+            width: 54px;
+            height: 54px;
+            x: parent.width / 2 + (74px);
+            y: (parent.height - self.height) / 2;
+            border-radius: 27px;
+            border-width: 1px;
+            border-color: #ece0c438;
+            background: #0000008c;
+            Text {
+                text: "+30";
+                color: white;
+                font-size: 13px * Scale.text-scale;
+                font-weight: 500;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                width: parent.width;
+                height: parent.height;
+            }
+            TouchArea {
+                clicked => {
+                    root.player-key("fwd30");
                     root.poke-controls();
                 }
             }
@@ -7918,8 +8047,8 @@ export component AppWindow inherits Window {
                 Text {
                     text: root.player-title;
                     color: white;
-                    font-size: 18px * Scale.text-scale;
-                    font-weight: 600;
+                    font-size: 17px * Scale.text-scale;
+                    font-weight: 500;
                     vertical-alignment: center;
                     height: 40px;
                     overflow: elide;
@@ -7961,10 +8090,7 @@ export component AppWindow inherits Window {
               y: parent.height - self.height - 14px;
               width: parent.width - 32px;
               height: 98px + root.bar-extra;
-              border-radius: 20px;
-              background: #10141fb8;
-              border-width: 1px;
-              border-color: #ffffff30;
+              background: transparent;
               VerticalLayout {
                 padding: 10px;
                 padding-left: 16px;
@@ -8012,7 +8138,7 @@ export component AppWindow inherits Window {
                         width: self.pictured ? min(240px, parent.width) : 80px;
                         height: self.pictured ? self.width * root.preview-image.height / max(1, root.preview-image.width) + 24px : 24px;
                         border-radius: 8px;
-                        background: #10141ff0;
+                        background: #0e0d0bf0;
                         border-width: 1px;
                         border-color: #ffffff40;
                         if preview.pictured: Image {
@@ -8104,7 +8230,7 @@ export component AppWindow inherits Window {
                             width: 40px;
                             height: 120px;
                             border-radius: 20px;
-                            background: #10141fe6;
+                            background: #0e0d0be6;
                             border-width: 1px;
                             border-color: #ffffff30;
                             Rectangle {
@@ -8858,7 +8984,7 @@ export component AppWindow inherits Window {
                     width: min(420px, root.width - 32px);
                     height: min(root.height - 48px, 440px);
                     background: Palette.alternate-background;
-                    border-radius: 16px;
+                    border-radius: 6px;
                     border-width: 1px;
                     border-color: Palette.border;
                     VerticalLayout {
@@ -8921,7 +9047,7 @@ export component AppWindow inherits Window {
                     width: min(400px, root.width - 32px);
                     height: pw-col.preferred-height;
                     background: Palette.alternate-background;
-                    border-radius: 16px;
+                    border-radius: 6px;
                     border-width: 1px;
                     border-color: Palette.border;
                     pw-col := VerticalLayout {
@@ -8989,7 +9115,7 @@ export component AppWindow inherits Window {
                     width: min(360px, root.width - 32px);
                     height: pin-col.preferred-height;
                     background: Palette.alternate-background;
-                    border-radius: 16px;
+                    border-radius: 6px;
                     border-width: 1px;
                     border-color: Palette.border;
                     pin-col := VerticalLayout {
@@ -9039,7 +9165,7 @@ export component AppWindow inherits Window {
                 width: min(520px, parent.width - 32px);
                 height: min(parent.height - 48px, rq-col.preferred-height);
                 background: Palette.alternate-background;
-                border-radius: 16px;
+                border-radius: 6px;
                 border-width: 1px;
                 border-color: Palette.border;
                 rq-col := VerticalLayout {
@@ -9135,7 +9261,7 @@ export component AppWindow inherits Window {
                 width: min(520px, root.width - 32px);
                 height: rp-col.preferred-height;
                 background: Palette.alternate-background;
-                border-radius: 16px;
+                border-radius: 6px;
                 border-width: 1px;
                 border-color: Palette.border;
                 rp-col := VerticalLayout {
@@ -9213,8 +9339,8 @@ export component AppWindow inherits Window {
         y: 16px;
         width: min(390px, parent.width - 32px);
         height: nb-col.preferred-height + 4px;
-        border-radius: 16px;
-        background: #10162aec;
+        border-radius: 6px;
+        background: #0e0d0bec;
         border-width: 1px;
         border-color: #ffffff3c;
         drop-shadow-blur: 30px;
@@ -9294,7 +9420,7 @@ export component AppWindow inherits Window {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             background: Palette.alternate-background;
-            border-radius: 16px;
+            border-radius: 6px;
             border-width: 1px;
             border-color: Palette.border;
             TouchArea { }
