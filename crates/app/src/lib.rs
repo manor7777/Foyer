@@ -573,6 +573,13 @@ fn cards_model(cards: &[CardData]) -> ModelRc<Card> {
 }
 
 /// Updates the Home rows in place, so the scroll position, the focused card and loaded pictures survive.
+/// Points Home's large top card at the first of Continue Watching / Next Up in the user's own row order.
+fn set_hero_row(ui: &AppWindow) {
+    let rows = ui.get_rows();
+    let at = (0..rows.row_count()).find(|i| rows.row_data(*i).is_some_and(|r| (r.title == "Continue Watching" || r.title == "Next Up") && r.cards.row_count() > 0));
+    ui.set_hero_row(at.map_or(-1, |i| i as i32));
+}
+
 fn merge_rows(model: &VecModel<Row>, fresh: Vec<Row>) {
     for i in (0..model.row_count()).rev() {
         if model.row_data(i).is_some_and(|old| !fresh.iter().any(|r| r.title == old.title)) {
@@ -1529,6 +1536,7 @@ impl Ctx {
                     if let Some(m) = ui.get_rows().as_any().downcast_ref::<VecModel<Row>>() {
                         m.push(row);
                     }
+                    set_hero_row(ui);
                 });
                 ctx.spawn_images(&client, my, jobs);
                 idx += 1;
@@ -1622,6 +1630,7 @@ impl Ctx {
                     let model = ui.get_rows();
                     let Some(m) = model.as_any().downcast_ref::<VecModel<Row>>() else { return };
                     merge_rows(m, rows);
+                    set_hero_row(ui);
                     // Only cards still without a picture: the ones already on screen kept theirs in the merge.
                     let mut jobs = Vec::new();
                     for (r, row_urls) in urls.into_iter().enumerate() {
