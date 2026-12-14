@@ -26,6 +26,7 @@ jobs:
     outputs:
       version: ${{ steps.plan.outputs.version }}
       tag: ${{ steps.plan.outputs.tag }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,8 +62,21 @@ jobs:
               exit 1
             fi
           fi
+          # A version with a suffix (0.36.0-beta.10) is a pre-release: it is published as a GitHub pre-release and
+          # never marked "latest", so installed copies (which read /releases/latest) do not offer it. The MSI needs
+          # a numeric version: 0.36.0-beta.N becomes 0.35.(900+N), which sorts below the real 0.36.0.
+          prerelease=false
+          msi_version="$version"
+          if [[ "$version" == *-* ]]; then
+            prerelease=true
+            base="${version%%-*}"
+            n="$(echo "${version#*-}" | grep -oE '[0-9]+$' || echo 0)"
+            msi_version="$(echo "$base" | awk -F. -v n="$n" '{printf "%d.%d.%d", $1, $2-1, 900+n}')"
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          echo "msi_version=$msi_version" >> "$GITHUB_OUTPUT"
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -100,7 +114,7 @@ jobs:
         run: |
           dotnet tool install --global wix --version 5.0.2
           wix extension add -g WixToolset.UI.wixext/5.0.2 WixToolset.Util.wixext/5.0.2
-          wix build installer/Foyer.wxs -arch x64 -d "Version=${{ steps.plan.outputs.version }}" -d Exe=Foyer.exe -d Icon=crates/app/assets/app.ico `
+          wix build installer/Foyer.wxs -arch x64 -d "Version=${{ steps.plan.outputs.msi_version }}" -d Exe=Foyer.exe -d Icon=crates/app/assets/app.ico `
             -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -o Foyer.msi
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
@@ -163,6 +177,8 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          # Pre-releases are never "latest": installed copies read /releases/latest for updates.
+          FLAGS: ${{ needs.windows.outputs.prerelease == 'true' && '--prerelease --latest=false' || '--latest' }}
         run: |
           gh release create "${{ needs.windows.outputs.tag }}" \
             Foyer.exe Foyer.exe.sha256 Foyer.exe.sha256.sig \
@@ -175,4 +191,4 @@ jobs:
             Foyer-arm64.rpm Foyer-arm64.rpm.sha256 Foyer-arm64.rpm.sha256.sig \
             --repo "${{ github.repository }}" \
             --title "Foyer ${{ needs.windows.outputs.version }}" \
-            --notes-file notes.md --target "$GITHUB_SHA" --latest
+            --notes-file notes.md --target "$GITHUB_SHA" $FLAGS
