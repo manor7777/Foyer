@@ -2,6 +2,13 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.0-beta.16
+
+Beta, all platforms.
+
+- **Pull to refresh**: the panel now opens at the very top of the page, above the Back button, and the Back button rides down with the page.
+- **Bottom bar**: a tab you tap is shown as selected (accent bar, label) straight away, and the page follows on the next frame, instead of the bar waiting for the page to load. Previously a slow page change made it look as if the tap had been missed.
+
 ## Foyer 0.36.0-beta.15
 
 Beta, all platforms.

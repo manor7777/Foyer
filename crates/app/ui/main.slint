@@ -2739,9 +2739,9 @@ component Heading inherits Text {
 /// reads PULL TO REFRESH, RELEASE, REFRESHING and then the result.
 component PullReveal inherits Rectangle {
     in property <bool> active: true;
-    in property <length> hold;
+    /// How far the page has been moved down (pull plus the rest while refreshing).
+    in property <length> off;
     property <length> pulled: max(0px, PageScroll.y);
-    property <length> off: root.pulled + root.hold;
     property <float> t: min(1.0, root.off / 72px);
     property <bool> past: root.pulled >= 72px;
     changed past => { if root.past && !Pull.refreshing { Haptic.fire(0); } }
@@ -2753,18 +2753,12 @@ component PullReveal inherits Rectangle {
     }
     visible: root.active && root.off > 0.5px;
     clip: true;
-    Rectangle {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.off;
-        background: Palette.glass-body;
-    }
+    background: Palette.glass-body;
     // Anchored to the bottom edge of what has been uncovered, so it slides in from above and the page's own
     // header (which moves down with the pull) never overlaps it.
     VerticalLayout {
         x: 0px;
-        y: root.off - 88px;
+        y: root.height - 88px;
         width: root.width;
         height: 88px;
         alignment: center;
@@ -2861,6 +2855,9 @@ export component AppWindow inherits Window {
     changed nav-open => { root.sync-pull(); }
     // How far a page rests down while it refreshes (animated here: a global cannot animate).
     property <length> pull-hold: Pull.refreshing ? 96px : 0px;
+    property <bool> pull-page: root.page == "home" || root.page == "grid" || root.page == "notifications" || root.page == "sr-discover";
+    /// How far everything under the top edge is moved down by a pull (the Back button rides with it).
+    property <length> pull-off: root.pull-page ? max(0px, PageScroll.y) + root.pull-hold : 0px;
     animate pull-hold { duration: Scale.reduce-motion ? 0ms : 380ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1); }
     in property <bool> busy: false;
     /// A saved sign-in is being checked: show nothing rather than flash the login page.
@@ -3517,6 +3514,21 @@ export component AppWindow inherits Window {
     }
 
     // quick fade between pages: drop the opacity on change, a one-shot timer then fades it back up
+    /// The bottom-bar tab just tapped, shown as selected before its page has loaded (-1: none).
+    property <int> tab-pending: -1;
+    tab-go := Timer {
+        interval: 50ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.nav-open = false;
+            if root.tab-pending == 0 { root.go-home(); }
+            else if root.tab-pending == 1 { root.open-search(); }
+            else if root.tab-pending == 2 { root.open-favorites(); }
+            else if root.tab-pending == 3 { root.open-notifications(); }
+            root.tab-pending = -1;
+        }
+    }
     property <float> page-op: 1.0;
     animate page-op { duration: Scale.reduce-motion ? 0ms : 150ms; easing: ease-out; }
     changed page => {
@@ -3987,15 +3999,26 @@ export component AppWindow inherits Window {
             opacity: root.page-op;
 
           VerticalLayout {
-            Rectangle { height: root.inset-top; }
+            Rectangle {
+                height: root.inset-top;
+                // The pull panel opens at the very top of the page column, above the Back button.
+                PullReveal {
+                    x: 0px;
+                    y: parent.height;
+                    width: parent.width;
+                    height: self.off;
+                    off: root.pull-off;
+                    active: root.pull-page;
+                }
+            }
             // Back appears only where there is somewhere to go back to
             Rectangle {
                 height: root.can-go-back && root.page != "home" && !(root.page == "detail" && root.narrow) ? 54px : 0px;
-                clip: true;
+                clip: root.pull-off < 0.5px;
                 animate height { duration: Scale.reduce-motion ? 0ms : 150ms; easing: ease-out; }
                 RoundIcon {
                     x: 20px;
-                    y: 10px; // level with the top of the sidebar
+                    y: 10px + root.pull-off; // level with the top of the sidebar
                     icon: @image-url("icons/back.svg");
                     clicked => { root.go-back(); }
                 }
@@ -4003,7 +4026,6 @@ export component AppWindow inherits Window {
             Rectangle {
               vertical-stretch: 1;
 
-            PullReveal { active: root.page != "grid"; hold: root.pull-hold; }
             if busy: Spinner {
                 indeterminate: true;
                 width: 40px;
@@ -4628,7 +4650,6 @@ export component AppWindow inherits Window {
 
             // ---- library / search grid ----
             if page == "grid": Rectangle {
-              PullReveal { hold: root.pull-hold; }
               VerticalLayout {
               // title and filters stay put; only the posters scroll
               Rectangle {
@@ -8158,16 +8179,16 @@ export component AppWindow inherits Window {
                 { label: "Alerts", icon: @image-url("icons/bell.svg"), badge: root.unread-count },
                 { label: "More", icon: @image-url("icons/menu.svg"), badge: 0 },
             ];
-            selected: root.nav-open ? 4 : root.page == "home" ? 0 : root.page == "search" ? 1
+            selected: root.tab-pending >= 0 ? root.tab-pending : root.nav-open ? 4 : root.page == "home" ? 0 : root.page == "search" ? 1
                 : (root.page == "grid" && root.fav-tabs.length > 0) ? 2 : (root.page == "notifications" || root.page == "manage-alerts") ? 3 : -1;
             activate(i) => {
                 Haptic.fire(0);
                 if i == 4 { root.nav-open = !root.nav-open; return; }
-                root.nav-open = false;
-                if i == 0 { root.go-home(); }
-                else if i == 1 { root.open-search(); }
-                else if i == 2 { root.open-favorites(); }
-                else { root.open-notifications(); }
+                // Show the tab as chosen straight away; the page itself (which can take a moment to build, or
+                // wait on the server) follows on the next frame, so a tap never looks as if it was missed.
+                root.tab-pending = i;
+                tab-go.running = false;
+                tab-go.running = true;
             }
         }
     }
