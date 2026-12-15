@@ -7,6 +7,7 @@ Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publis
 Beta, all platforms.
 
 - **Favourites** (phones): the bottom bar's Favourites tab shows as selected, with its accent bar, the moment you tap it (the TV and Movies sub-tabs now appear straight away too), not after your favourites have loaded.
+- **Fix, More menu (phones)**: tapping or swiping on an empty part of the menu (the space under the Libraries list, the gaps between rows) closed the menu. That close-on-outside-tap only makes sense for the tablet and desktop rail; the phone menu is a whole page, so it no longer has it and absorbs touches on its own background.
 - Housekeeping: removed unused theme values and four unused icons. No behaviour change.
 
 ## Foyer 0.36.0-beta.19
