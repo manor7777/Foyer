@@ -124,6 +124,9 @@ export global Palette {
     /// text and white-on-accent buttons reach 4.5:1 (checked for every preset; greys stay at 0.62).
     property <float> light-v: hue < 15 ? 0.62 - 0.02 * (hue / 15) : hue < 45 ? 0.60 - 0.11 * ((hue - 15) / 30) : hue < 60 ? 0.49 - 0.04 * ((hue - 45) / 15) : hue < 180 ? 0.45 : hue < 225 ? 0.47 + 0.15 * ((hue - 180) / 45) : 0.62;
     out property <color> accent-background: dark ? Colors.hsv(hue, asat, 0.84, 1) : Colors.hsv(hue, sat < 0.08 ? 0.0 : clamp(sat, 0.55, 0.95), sat < 0.08 ? 0.62 : light-v, 1);
+    /// Text and accents drawn over a picture with a dark fade (the Home hero): fixed light, in either theme.
+    out property <color> on-image: #f6f2ea;
+    out property <color> accent-on-image: Colors.hsv(hue, asat, 0.84, 1);
     out property <color> accent-foreground: dark ? Colors.hsv(hue, 0.5 * ssat, 0.07, 1) : #ffffff;
     // Bars are matte: a dense solid with a hairline, no gloss. (Kept under the "glass" names the pages already use.)
     out property <float> glass-alpha: 1.0;
@@ -4103,14 +4106,14 @@ export component AppWindow inherits Window {
                                 text: root.hero-slides[root.hero-at].label.to-uppercase();
                                 font-size: 11px * Scale.text-scale;
                                 letter-spacing: 2px;
-                                color: Palette.accent-background;
+                                color: Palette.accent-on-image;
                             }
                             Text {
                                 text: root.hero-card.title;
                                 font-size: 34px * Scale.text-scale;
                                 font-weight: 300;
                                 letter-spacing: -0.6px;
-                                color: Palette.foreground;
+                                color: Palette.on-image;
                                 wrap: word-wrap;
                                 overflow: elide;
                                 max-height: 84px;
@@ -4118,16 +4121,16 @@ export component AppWindow inherits Window {
                             Text {
                                 text: root.hero-card.subtitle;
                                 font-size: 13px * Scale.text-scale;
-                                color: Palette.foreground.with-alpha(0.7);
+                                color: Palette.on-image.with-alpha(0.7);
                                 overflow: elide;
                             }
                             if root.hero-card.progress > 0: Rectangle {
                                 height: 2px;
-                                background: Palette.foreground.with-alpha(0.2);
+                                background: Palette.on-image.with-alpha(0.2);
                                 Rectangle {
                                     x: 0px;
                                     width: parent.width * clamp(root.hero-card.progress, 0.0, 1.0);
-                                    background: Palette.accent-background;
+                                    background: Palette.accent-on-image;
                                 }
                             }
                         }
@@ -4169,7 +4172,7 @@ export component AppWindow inherits Window {
                                 Rectangle {
                                     width: i == root.hero-at ? 22px : 10px;
                                     height: 4px;
-                                    background: i == root.hero-at ? Palette.accent-background : Palette.foreground.with-alpha(0.6);
+                                    background: i == root.hero-at ? Palette.accent-on-image : Palette.on-image.with-alpha(0.6);
                                     animate width { duration: Scale.reduce-motion ? 0ms : 150ms; }
                                 }
                                 TouchArea { clicked => { root.hero-i = i; } }
