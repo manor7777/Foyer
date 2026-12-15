@@ -87,6 +87,10 @@ export global Scale {
     in-out property <bool> auto: false;
     /// Android: the system font size setting (1.0 = normal). Every text size is multiplied by it.
     in-out property <float> text-scale: 1.0;
+    /// Buttons, chips and tab labels follow the system text size up to 1.25 times, so a row of them still fits a phone.
+    out property <float> ctl: min(self.text-scale, 1.25);
+    /// The bottom bar's labels stop at 1.15 (five tabs share one line).
+    out property <float> bar: min(self.text-scale, 1.15);
     /// The system asks for no animation (Android "Remove animations", Windows "Show animations" off, GNOME enable-animations off).
     in-out property <bool> reduce-motion: false;
     in-out property <length> window-w: 1400px;
@@ -116,7 +120,10 @@ export global Palette {
     /// Outlines of buttons, fields and drop-downs: at least 3:1 against the surface (WCAG non-text contrast).
     out property <color> control-border: glassy ? (dark ? #ffffff70 : #00000090) : (dark ? Colors.hsv(shue, 0.10 * ssat, 0.48, 1) : Colors.hsv(shue, 0.10 * ssat, 0.48, 1));
     out property <color> foreground: dark ? Colors.hsv(shue, 0.10 * ssat, 0.95, 1) : #1b1a17;
-    out property <color> accent-background: dark ? Colors.hsv(hue, asat, 0.84, 1) : Colors.hsv(hue, sat < 0.08 ? 0.0 : clamp(sat, 0.55, 0.95), 0.62, 1);
+    /// Light theme: yellows, greens and cyans look brighter at the same value, so they are darkened until the accent
+    /// text and white-on-accent buttons reach 4.5:1 (checked for every preset; greys stay at 0.62).
+    property <float> light-v: hue < 15 ? 0.62 - 0.02 * (hue / 15) : hue < 45 ? 0.60 - 0.11 * ((hue - 15) / 30) : hue < 60 ? 0.49 - 0.04 * ((hue - 45) / 15) : hue < 180 ? 0.45 : hue < 225 ? 0.47 + 0.15 * ((hue - 180) / 45) : 0.62;
+    out property <color> accent-background: dark ? Colors.hsv(hue, asat, 0.84, 1) : Colors.hsv(hue, sat < 0.08 ? 0.0 : clamp(sat, 0.55, 0.95), sat < 0.08 ? 0.62 : light-v, 1);
     out property <color> accent-foreground: dark ? Colors.hsv(hue, 0.5 * ssat, 0.07, 1) : #ffffff;
     // Bars are matte: a dense solid with a hairline, no gloss. (Kept under the "glass" names the pages already use.)
     out property <float> glass-alpha: 1.0;
@@ -156,7 +163,7 @@ component Button inherits Rectangle {
             text: root.text;
             color: root.primary ? Palette.accent-foreground : Palette.foreground;
             opacity: root.enabled ? 1 : 0.5;
-            font-size: 13px * Scale.text-scale;
+            font-size: 13px * Scale.ctl;
             font-weight: root.primary ? 600 : 500;
             vertical-alignment: center;
         }
@@ -1613,7 +1620,7 @@ component PillButton inherits Rectangle {
             text: root.text;
             color: root.primary && root.enabled ? Palette.accent-foreground : Palette.foreground;
             opacity: root.enabled ? 1 : 0.55;
-            font-size: 14px * Scale.text-scale;
+            font-size: 14px * Scale.ctl;
             font-weight: 600;
             vertical-alignment: center;
         }
@@ -2564,7 +2571,7 @@ component GlassTab inherits Rectangle {
         }
         Text {
             text: root.label;
-            font-size: 11px * Scale.text-scale;
+            font-size: 11px * Scale.bar;
             font-weight: root.selected ? 600 : 500;
             color: root.tint;
             horizontal-alignment: center;
@@ -4021,6 +4028,7 @@ export component AppWindow inherits Window {
                 animate height { duration: Scale.reduce-motion ? 0ms : 150ms; easing: ease-out; }
                 RoundIcon {
                     x: 20px;
+                    visible: root.can-go-back && root.page != "home" && !(root.page == "detail" && root.narrow);
                     y: 10px + root.pull-off; // level with the top of the sidebar
                     icon: @image-url("icons/back.svg");
                     clicked => { root.go-back(); }
@@ -5534,12 +5542,7 @@ export component AppWindow inherits Window {
                                     height: acc.sw-h;
                                     spacing: 8px;
                                     alignment: start;
-                                    Text {
-                                        text: "PRESETS";
-                                        font-size: 11px * Scale.text-scale;
-                                        letter-spacing: 2px;
-                                        color: Palette.accent-background;
-                                    }
+                                    Heading { text: "PRESETS"; }
                                     GridLayout {
                                         spacing: 10px;
                                         for c[i] in root.swatches: Rectangle {
@@ -5564,12 +5567,7 @@ export component AppWindow inherits Window {
                                     height: 244px;
                                     spacing: 10px;
                                     alignment: start;
-                                    Text {
-                                        text: "CUSTOM";
-                                        font-size: 11px * Scale.text-scale;
-                                        letter-spacing: 2px;
-                                        color: Palette.accent-background;
-                                    }
+                                    Heading { text: "CUSTOM"; }
                                     Rectangle {
                                         width: 240px;
                                         height: 150px;
@@ -7538,7 +7536,7 @@ export component AppWindow inherits Window {
                                         height: parent.height;
                                         text: g;
                                         color: Palette.foreground;
-                                        font-size: 12px * Scale.text-scale;
+                                        font-size: 12px * Scale.ctl;
                                         vertical-alignment: center;
                                     }
                                     gta := Tap {

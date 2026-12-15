@@ -42,6 +42,9 @@ fn main() {
     device.set_touch(kind == "touch");
     device.set_tv(kind == "tv");
     device.set_linux(kind == "linux");
+    if let Ok(t) = std::env::var("PREVIEW_TEXT") {
+        ui.global::<foyer::Scale>().set_text_scale(t.parse().unwrap_or(1.0));
+    }
     if std::env::var("PREVIEW_MENU").is_ok() {
         let lib = |t: &str, k: &str| foyer::Card { id: t.into(), kind: "CollectionFolder".into(), title: t.into(), subtitle: k.into(), ..Default::default() };
         ui.set_libraries(slint::ModelRc::new(slint::VecModel::from(vec![lib("TV shows", ""), lib("Movies", ""), lib("Collections", ""), lib("Live TV", "livetv"), lib("Playlists", "")])));

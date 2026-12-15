@@ -2,6 +2,15 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.0-beta.18
+
+Beta, all platforms.
+
+- **Fix**: pulling to refresh on Home no longer shows a stray Back button over the header.
+- **Accessibility, light theme**: the accent is darkened for yellow, green and cyan hues so accent text and white-on-accent buttons reach 4.5:1 for all ten presets and any custom colour (they were 2.6:1 to 3.8:1 for gold, teal, green and olive). The dark theme already passed for every preset (6.6:1 or better).
+- **Accessibility, text size**: buttons, chips and drop-down labels follow the system text size up to 125%, and the bottom bar's labels up to 115%, so rows of them still fit a phone at the largest settings (before, "Favourites" was cut off and the Clear all button left the screen at 150%). Body text still follows the full system size.
+- The PRESETS and CUSTOM labels in the accent picker match the other section headings.
+
 ## Foyer 0.36.0-beta.17
 
 Beta, all platforms (haptics are Android only).
