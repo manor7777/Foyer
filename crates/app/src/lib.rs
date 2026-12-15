@@ -2011,6 +2011,10 @@ impl Ctx {
             ui.set_grid_title(title.clone().into());
             ui.set_lib_controls(false);
             ui.set_lib_can_more(false);
+            // The sub-tabs (and with them the bottom bar's selected Favourites tab) show straight away, not once the
+            // list has loaded; "Other" joins them if there is anything for it.
+            ui.set_fav_tabs(ModelRc::new(VecModel::from(vec![SharedString::from("TV"), SharedString::from("Movies")])));
+            ui.set_fav_tab(if keep { self.st.lock().unwrap().fav_sub.min(1) as i32 } else { 0 });
             ui.set_page("grid".into());
         }
         let ctx = self.clone();
