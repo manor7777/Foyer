@@ -4935,9 +4935,31 @@ export component AppWindow inherits Window {
                             text: "A restart is pending.";
                             color: Palette.accent-background;
                         }
-                        HorizontalLayout {
+                        // Side by side when there is room; stacked on a phone, where three buttons are wider than the card.
+                        if !root.narrow: HorizontalLayout {
                             spacing: 8px;
                             alignment: start;
+                            Button {
+                                text: "Scan all libraries";
+                                clicked => { root.library-scan(); }
+                            }
+                            if !root.is-plex: Button {
+                                text: "Restart server";
+                                clicked => {
+                                    root.confirm-kind = "Restart";
+                                    root.confirm-open = true;
+                                }
+                            }
+                            if !root.is-plex: Button {
+                                text: "Shut down";
+                                clicked => {
+                                    root.confirm-kind = "Shutdown";
+                                    root.confirm-open = true;
+                                }
+                            }
+                        }
+                        if root.narrow: VerticalLayout {
+                            spacing: 8px;
                             Button {
                                 text: "Scan all libraries";
                                 clicked => { root.library-scan(); }

@@ -159,6 +159,16 @@ jobs:
           python3 "$GITHUB_WORKSPACE/.github/scripts/patch-cargo-apk.py" ndk-build-0.10.0 cargo-apk-0.10.0
           cargo install --path cargo-apk-0.10.0 --force
 
+      # A version with a suffix (0.36.0-beta.N) is a beta: it installs beside the release as "Foyer Beta".
+      - name: Beta package name
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)"
+          case "$version" in
+            *-*)
+              sed -i 's/^package = "app.foyer.player"$/package = "app.foyer.player.beta"/; s/^label = "Foyer"$/label = "Foyer Beta"/' crates/app/Cargo.toml
+              grep -n '^package = \|^label = ' crates/app/Cargo.toml ;;
+          esac
+
       - name: Build the media-session helper (dex)
         run: .github/scripts/build-mediacb.sh
 
