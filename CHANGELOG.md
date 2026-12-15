@@ -2,6 +2,14 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.0-beta.17
+
+Beta, all platforms (haptics are Android only).
+
+- **Pull to refresh** works again on Alerts, Requests (Discover) and short Library pages: they are now always a little taller than the screen, so there is something to pull.
+- **Haptics**: a tick on the Back button, letter chips, Favourites tabs, drop-down choices, swiping the Home carousel and double-tap skipping in the player (never on the carousel's own auto-advance).
+- **Consistency**: every page title uses the same style and margins (Settings now matches the rest); section labels in Manage alerts and Requests are the same spaced accent capitals as headings everywhere; the sidebar's LIBRARIES label matches the phone menu; the round scroll arrows no longer show on touch screens, where you swipe.
+
 ## Foyer 0.36.0-beta.16
 
 Beta, all platforms.
