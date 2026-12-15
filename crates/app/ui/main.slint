@@ -7929,7 +7929,9 @@ export component AppWindow inherits Window {
       }
 
         // Floating glass navigation: an icon rail that expands over the content.
-        if root.nav-open && !root.wide-nav: TouchArea {
+        // (Not on phones: there the menu is a whole page with no "outside", and a tap or swipe on an empty part of it
+        // used to fall through to here and close it.)
+        if root.nav-open && !root.wide-nav && !root.bottom-nav: TouchArea {
             clicked => { root.nav-open = false; }
         }
         GlassSurface {
@@ -7940,6 +7942,8 @@ export component AppWindow inherits Window {
             width: root.bottom-nav ? parent.width : 56px + 168px * root.nav-t;
             height: root.bottom-nav ? parent.height - root.inset-bottom - 64px : parent.height - root.inset-bottom;
             border-radius: 0px;
+            // Absorbs touches on the menu's own background so nothing behind it reacts.
+            TouchArea { }
             VerticalLayout {
                 padding: root.bottom-nav ? 22px : 8px;
                 padding-top: root.bottom-nav ? 26px : 8px;
