@@ -427,6 +427,7 @@ component Dropdown inherits Rectangle {
                         }
                         ra := TouchArea {
                             clicked => {
+                                Haptic.fire(0);
                                 root.current-index = i;
                                 root.selected(t);
                             }
@@ -680,9 +681,10 @@ component SettingRow inherits Rectangle {
 }
 
 component SectionLabel inherits Text {
+    // Same look as Heading (spaced accent capitals); give it the text in capitals.
     color: Palette.accent-background;
-    font-size: 11px * Scale.text-scale;
-    letter-spacing: 2px;
+    font-size: 12px * Scale.text-scale;
+    letter-spacing: 2.4px;
     font-weight: 500;
 }
 
@@ -1663,7 +1665,7 @@ component RoundIcon inherits Rectangle {
         border-width: fs.has-focus ? 3px : 0px;
         border-color: Palette.accent-background;
     }
-    ta := TouchArea { clicked => { root.clicked(); } }
+    ta := TouchArea { clicked => { Haptic.fire(0); root.clicked(); } }
 }
 
 component LetterChip inherits Rectangle {
@@ -1889,13 +1891,13 @@ component HScroll inherits Rectangle {
         @children
     }
     // TV: the remote scrolls rows by moving the focus, so no arrow buttons to land on.
-    if !Device.tv && sv.content-x < -4px: GlassArrow {
+    if !Device.tv && !Device.touch && sv.content-x < -4px: GlassArrow {
         x: 6px;
         y: (parent.height - self.height) / 2 - 20px;
         turn: 90deg;
         clicked => { root.glide-to(min(0px, sv.content-x + root.step)); }
     }
-    if !Device.tv && sv.content-x > -root.max-x + 4px && root.max-x > 4px: GlassArrow {
+    if !Device.tv && !Device.touch && sv.content-x > -root.max-x + 4px && root.max-x > 4px: GlassArrow {
         x: parent.width - self.width - 6px;
         y: (parent.height - self.height) / 2 - 20px;
         turn: -90deg;
@@ -1914,7 +1916,7 @@ component LetterBar inherits HScroll {
         for l in ["All", "#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"]: LetterChip {
             label: l;
             selected: l == "All" ? root.current == "" : root.current == l;
-            clicked => { root.picked(l); }
+            clicked => { Haptic.fire(0); root.picked(l); }
         }
     }
 }
@@ -3468,6 +3470,7 @@ export component AppWindow inherits Window {
     function video-tap(x: length, w: length) {
         if tap-timer.running {
             tap-timer.running = false;
+            Haptic.fire(0);
             if x < w / 2 {
                 root.player-key("back10");
                 root.skip-flash = -1;
@@ -4139,8 +4142,8 @@ export component AppWindow inherits Window {
                             pointer-event(e) => {
                                 if e.kind == PointerEventKind.down { self.down-x = self.mouse-x; }
                                 if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
-                                    if self.mouse-x - self.down-x > 40px { root.hero-step(-1); }
-                                    else if self.mouse-x - self.down-x < -40px { root.hero-step(1); }
+                                    if self.mouse-x - self.down-x > 40px { Haptic.fire(0); root.hero-step(-1); }
+                                    else if self.mouse-x - self.down-x < -40px { Haptic.fire(0); root.hero-step(1); }
                                 }
                             }
                             clicked => { if abs(self.mouse-x - self.down-x) <= 40px { root.open-item(root.hero-card.id, root.hero-card.kind); } }
@@ -4321,13 +4324,15 @@ export component AppWindow inherits Window {
                 }
             }
 
-            if page == "notifications": ScrollView {
+            if page == "notifications": alerts-sv := ScrollView {
                 content-y <=> PageScroll.y;
                 changed content-height => { PageScroll.range = self.content-height - self.height; }
                 content-width: self.visible-width;
                 mouse-drag-pan-enabled: true;
                 VerticalLayout {
                     alignment: start;
+                    // Always a little taller than the screen, so a short page can still be pulled down to refresh.
+                    min-height: alerts-sv.visible-height + 1px;
                     padding: 24px;
                     padding-top: 24px + root.pull-hold;
                     spacing: 10px;
@@ -4524,7 +4529,7 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
-                    SectionLabel { text: "Titles"; }
+                    SectionLabel { text: "TITLES"; }
                     LineEdit {
                         placeholder-text: "Search for a series or movie";
                         text <=> AlertsUi.query;
@@ -4600,7 +4605,7 @@ export component AppWindow inherits Window {
                         color: Palette.foreground;
                         opacity: 0.6;
                     }
-                    SectionLabel { text: "Other alerts"; }
+                    SectionLabel { text: "OTHER ALERTS"; }
                     SettingCard {
                         if root.seerr-on: SettingRow {
                             title: "Issues reported";
@@ -4690,7 +4695,7 @@ export component AppWindow inherits Window {
                                 horizontal-alignment: center;
                                 vertical-alignment: center;
                             }
-                            fv-ta := Tap { clicked => { root.fav-tab-picked(i); } }
+                            fv-ta := Tap { clicked => { Haptic.fire(0); root.fav-tab-picked(i); } }
                         }
                     }
                     if root.fav-tabs.length > 0: LineEdit {
@@ -4738,12 +4743,13 @@ export component AppWindow inherits Window {
               }
               Rectangle {
               vertical-stretch: 1;
-              ScrollView {
+              grid-sv := ScrollView {
                 content-y <=> PageScroll.y;
                 changed content-height => { PageScroll.range = self.content-height - self.height; }
                 mouse-drag-pan-enabled: true;
                 VerticalLayout {
                     alignment: start;
+                    min-height: grid-sv.visible-height + 1px;
                     padding: 24px;
                     padding-top: 4px + root.pull-hold;
                     spacing: 12px;
@@ -5147,18 +5153,12 @@ export component AppWindow inherits Window {
                 // never wider than the screen: rows wrap instead of pushing the page off the edge
                 content-width: self.visible-width;
                 VerticalLayout {
-                    padding: Device.touch ? 14px : 28px;
-                    padding-top: 20px;
+                    padding: Device.touch ? 24px : 28px;
+                    padding-top: 24px;
                     spacing: 8px;
                     alignment: start;
-                    padding-bottom: (Device.touch ? 14px : 28px) + root.under-bar;
-                    Text {
-                        text: "SETTINGS";
-                        font-size: 26px * Scale.text-scale;
-                        letter-spacing: 3.6px;
-                        font-weight: 300;
-                        color: Palette.foreground;
-                    }
+                    padding-bottom: (Device.touch ? 24px : 28px) + root.under-bar;
+                    PageTitle { text: "SETTINGS"; }
                     LineEdit {
                         placeholder-text: "Search settings";
                         text <=> SettingsUi.query;
@@ -6071,13 +6071,14 @@ export component AppWindow inherits Window {
             }
 
             // ---- requests: discover ----
-            if page == "sr-discover": ScrollView {
+            if page == "sr-discover": disc-sv := ScrollView {
                 content-y <=> PageScroll.y;
                 changed content-height => { PageScroll.range = self.content-height - self.height; }
                 content-width: self.visible-width;
                 mouse-drag-pan-enabled: true;
                 VerticalLayout {
                     alignment: start;
+                    min-height: disc-sv.visible-height + 1px;
                     padding-top: 24px + root.pull-hold;
                     padding: 24px;
                     spacing: 14px;
@@ -7121,7 +7122,7 @@ export component AppWindow inherits Window {
                         }
                     }
                     Rectangle { height: 8px; }
-                    SectionLabel { text: "Request usage"; }
+                    SectionLabel { text: "REQUEST USAGE"; }
                     SettingCard {
                         SettingRow {
                             title: "Used so far";
@@ -7130,7 +7131,7 @@ export component AppWindow inherits Window {
                         }
                     }
                     Rectangle { height: 6px; }
-                    SectionLabel { text: "Request limits"; }
+                    SectionLabel { text: "REQUEST LIMITS"; }
                     SettingCard {
                         SettingRow {
                             title: "Movies";
@@ -7187,7 +7188,7 @@ export component AppWindow inherits Window {
                         }
                     }
                     Rectangle { height: 6px; }
-                    SectionLabel { text: "Permissions"; }
+                    SectionLabel { text: "PERMISSIONS"; }
                     SettingCard {
                         if root.sr-p-admin: SettingRow {
                             title: "Administrator";
@@ -8019,12 +8020,12 @@ export component AppWindow inherits Window {
                 if root.nav-expanded: Text {
                     text: "LIBRARIES";
                     font-size: 11px * Scale.text-scale;
-                    letter-spacing: root.bottom-nav ? 2px : 0px;
-                    color: root.bottom-nav ? Palette.accent-background : Palette.foreground;
-                    opacity: root.bottom-nav ? 1.0 : 0.5;
-                    horizontal-alignment: root.bottom-nav ? left : center;
-                    height: root.bottom-nav ? 30px : self.preferred-height;
-                    vertical-alignment: root.bottom-nav ? bottom : top;
+                    letter-spacing: 2px;
+                    color: Palette.accent-background;
+                    font-weight: 500;
+                    horizontal-alignment: left;
+                    height: root.bottom-nav ? 30px : 26px;
+                    vertical-alignment: bottom;
                 }
                 Rectangle {
                     vertical-stretch: 1;
@@ -8052,7 +8053,7 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
-                    if !Device.tv && nav-sv.content-y < -2px: GlassArrow {
+                    if !Device.tv && !Device.touch && nav-sv.content-y < -2px: GlassArrow {
                         x: (parent.width - self.width) / 2;
                         y: 0px;
                         width: 30px;
@@ -8060,7 +8061,7 @@ export component AppWindow inherits Window {
                         turn: 180deg;
                         clicked => { nav-sv.content-y = min(0px, nav-sv.content-y + 120px); }
                     }
-                    if !Device.tv && nav-sv.content-height > nav-sv.visible-height + 2px && nav-sv.content-y > -(nav-sv.content-height - nav-sv.visible-height) + 2px: GlassArrow {
+                    if !Device.tv && !Device.touch && nav-sv.content-height > nav-sv.visible-height + 2px && nav-sv.content-y > -(nav-sv.content-height - nav-sv.visible-height) + 2px: GlassArrow {
                         x: (parent.width - self.width) / 2;
                         y: parent.height - self.height;
                         width: 30px;
