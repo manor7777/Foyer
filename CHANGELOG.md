@@ -2,6 +2,13 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.0-beta.20
+
+Beta, all platforms.
+
+- **Favourites** (phones): the bottom bar's Favourites tab shows as selected, with its accent bar, the moment you tap it (the TV and Movies sub-tabs now appear straight away too), not after your favourites have loaded.
+- Housekeeping: removed unused theme values and four unused icons. No behaviour change.
+
 ## Foyer 0.36.0-beta.19
 
 Beta, all platforms.

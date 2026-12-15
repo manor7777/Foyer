@@ -135,8 +135,6 @@ export global Palette {
     /// Text fields, drop-downs and secondary buttons: a neutral panel, not the accent.
     out property <color> field-body: dark ? Colors.hsv(shue, 0.06 * ssat, 0.13, 1) : #ffffffe0;
     /// The selected tab: a quiet wash of the accent.
-    out property <color> lens-body: dark ? Colors.hsv(hue, 0.5 * ssat, 0.84, 0.14) : Colors.hsv(hue, 0.6 * ssat, 0.62, 0.12);
-    out property <brush> lens-rim: dark ? @linear-gradient(180deg, Colors.hsv(hue, 0.5 * ssat, 0.84, 0.38) 0%, Colors.hsv(hue, 0.5 * ssat, 0.84, 0.38) 100%) : @linear-gradient(180deg, #00000022 0%, #00000022 100%);
     out property <color> glass-shadow: dark ? #00000055 : #1b1a1722;
     out property <brush> window-bg: glassy
         ? (dark ? @linear-gradient(180deg, #0a090755 0%, #0a090788 100%) : @linear-gradient(180deg, #ffffff44 0%, #ffffff44 100%))
@@ -2635,7 +2633,6 @@ component GlassBar inherits GlassSurface {
     animate x1 { duration: Scale.reduce-motion ? 0ms : (root.right ? 200ms : 380ms); easing: cubic-bezier(0.3, 0.8, 0.25, 1); }
     // How much longer than one tab the lens is right now (0 at rest): it also gets a little taller in flight.
     property <float> stretch: clamp(((root.x1 - root.x0) - root.slot) / max(1px, root.slot), 0.0, 1.0);
-    property <length> inset: 5px - 3px * root.stretch;
     border-radius: 0px;
     // The selected tab: a short accent bar on the bar's top edge. It stretches as it slides between tabs.
     Rectangle {
