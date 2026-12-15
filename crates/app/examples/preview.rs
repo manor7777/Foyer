@@ -61,6 +61,10 @@ fn main() {
             row("Recently Added", vec![card("Nosferatu", "1922", 0.0), card("The General", "1926", 0.0), card("Sunrise", "1927", 0.0), card("The Kid", "1921", 0.0)]),
         ])));
     }
+    if page == "server" {
+        ui.set_server_info(foyer::ServerInfo { name: "Media server".into(), detail: "Version 4.9 · running".into(), update: false, restart_pending: false });
+        ui.set_can_go_back(true);
+    }
     if page == "grid" {
         let card = |t: &str, s: &str| foyer::Card { id: t.into(), kind: "Movie".into(), title: t.into(), subtitle: s.into(), ..Default::default() };
         ui.set_grid_title("Movies".into());

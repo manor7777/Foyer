@@ -2,6 +2,39 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.0
+
+A redesign, shared by every platform, plus pull to refresh, haptics and several fixes.
+
+**New look (Windows, Android, Linux)**
+- A quieter, more upmarket "Maison" design: warm near-black (or ivory) surfaces carrying a faint tint of your accent, Inter type, hairline borders, flat matte bars, square corners and spaced-capital page titles and section headings in the accent colour. The accent you pick now tints surfaces, borders and text throughout, not only the highlights. The accent picker has ten curated colours plus a custom picker. Sign-in, Settings, the title pages, the player and every list page share the new styling.
+- **Home** opens with a carousel of up to five slides (Continue Watching, Next Up, then newly added titles, in the order of your rows) that you can swipe, step with the dots or arrows (Windows, Linux, TV), or leave to advance by itself.
+- **Phones**: a flat docked bottom bar with a Home, Search, Favourites, Alerts and More tab; More opens a full-page menu. A tapped tab is shown as selected straight away. Posters sit three across in portrait. Title pages have a full-width banner with a floating Back button. The player has a brass play button with -10 and +30 skips.
+- **Windows and Linux**: a flat docked sidebar with the FOYER wordmark; Home gets the same carousel.
+
+**Pull to refresh (touch screens: Android, and touch screens on Windows and Linux)**
+- Pull any of Home, Library, Favourites, Alerts or Requests down and the whole page moves with you, uncovering the FOYER wordmark and PULL TO REFRESH, RELEASE, REFRESHING and the result (N NEW, UP TO DATE). On Home, an "N NEW" pill offers new titles found by a background refresh.
+- **Windows and Linux with a keyboard**: F5 or Ctrl+R does the same refresh (and on Android with a keyboard).
+
+**Android**
+- **Beta channel**: pre-release builds install beside Foyer as "Foyer Beta" and never offer the release as an update.
+- **Haptics**: ticks on tabs, switches, the Back button, chips, drop-downs, carousel swipes, double-tap skips and long-presses; a firmer tap when a pull completes. Settings > Appearance > Haptic feedback turns it off. No new permission. Windows and Linux have no haptics.
+- **Display cutouts (notches)**: the app draws around a camera cut-out instead of leaving a black strip.
+- **Touch scrolling** was reworked: quick flicks glide, slightly diagonal swipes scroll the page, and sideways rows no longer get hijacked by the page.
+- Crash reports are written into the logs (Settings > Advanced > Export logs).
+
+**Accessibility**
+- Contrast meets WCAG AA in both themes for every accent preset and custom colour (the light theme darkens yellow, green and cyan accents; outlines are at least 3:1), icon-only buttons have screen-reader labels, touch targets are at least 44 px, focus rings show for keyboard and D-pad, buttons and chips follow the system text size up to 125% (the bottom bar up to 115%; other text follows it fully), and all of Foyer's own animation (carousel auto-advance, slides, fades, the pull panel) follows the system's reduce-motion setting.
+
+**Features**
+- **Downloads**: smart downloads keep the next 1, 3 or 5 unwatched episodes of series you keep offline; optional deletion of watched downloads; an offline storage limit; pause and resume; retry for failed downloads.
+- **Casting**: DLNA / UPnP TVs and speakers appear beside Chromecasts and apps signed in to your server (choose Original quality for TVs that cannot transcode).
+- **Search**: a clear button, and your recent searches narrow into suggestions as you type.
+- **Next Up** now looks at up to 60 shows (it showed only 16), so a series you have finished no longer goes missing when a new episode arrives.
+
+**Fixes**
+- Favourites, the Library and every other page open with their header straight away; the Server page's buttons stack on a phone instead of running off the card; the More menu no longer closes when you tap empty space on a phone; light-theme text over the Home carousel is readable.
+
 ## Foyer 0.36.0-beta.20
 
 Beta, all platforms.
