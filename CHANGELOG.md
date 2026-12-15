@@ -2,6 +2,13 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.0-beta.19
+
+Beta, all platforms.
+
+- **Fix, light theme**: the Home carousel's title, label, progress bar and dots were dark on its dark picture fade and unreadable; they are now always light (and the accent is its bright version) over the picture, in either theme.
+- **Fix, pull to refresh**: touching the page while it was springing back from a pull froze it part-way down, so the panel kept saying PULL TO REFRESH; the page now carries on springing back. Changing page in the middle of a pull also can no longer leave the pull stuck.
+
 ## Foyer 0.36.0-beta.18
 
 Beta, all platforms.

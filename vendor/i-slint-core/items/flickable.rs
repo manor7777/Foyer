@@ -60,6 +60,8 @@ static PULL: PullState = PullState {
 /// Turns the overscroll on or off (the app turns it on only for pages that can be pulled).
 pub fn set_pull_enabled(on: bool) {
     PULL.enabled.store(on, core::sync::atomic::Ordering::Relaxed);
+    // A page change in the middle of a pull must not leave the "pulling" flag stuck on.
+    PULL.active.store(false, core::sync::atomic::Ordering::Relaxed);
 }
 /// Called with the pulled distance (logical px) when a pull is let go.
 pub fn set_pull_hook(f: impl Fn(f32) + 'static) {
@@ -763,6 +765,19 @@ impl FlickableData {
                 content_x.remove_binding(); // Stop animation by removing the binding
                 let content_y = (Flickable::FIELD_OFFSETS.content_y()).apply_pin(flick);
                 content_y.remove_binding(); // Stop animation by removing the binding
+                // FOYER PATCH: touching the page while it is springing back from a pull would freeze it past the top
+                // (the page then looked as if it were still being pulled). Carry on springing back.
+                if inner.pull_raw <= 0.0 && content_y.get().get() > 0.5 {
+                    PULL.active.store(false, core::sync::atomic::Ordering::Relaxed);
+                    content_y.set_animated_value(
+                        LogicalLength::zero(),
+                        super::PropertyAnimation {
+                            duration: 220,
+                            easing: crate::animations::EasingCurve::CubicBezier([0.2, 0.9, 0.25, 1.0]),
+                            ..Default::default()
+                        },
+                    );
+                }
 
                 if inner.capture_events.is_some() {
                     InputEventFilterResult::Intercept
