@@ -1,7 +1,7 @@
 # Graph Report - Foyer  (2026-12-16)
 
 ## Corpus Check
-- 185 files · ~378,263 words
+- 185 files · ~378,277 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 16 file(s) not represented in the graph (top: (none) 4, .ttf 3, .xml 2)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `eeaf6168`
+- Built from commit: `dfb0de37`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -321,11 +321,11 @@
   vendor/i-slint-core/graphics/image.rs → crates/app/src/tvnav.rs
 - `set()` --calls--> `f()`  [INFERRED]
   vendor/i-slint-core/properties.rs → crates/emby-api/src/plex.rs
+- `with()` --calls--> `f()`  [INFERRED]
+  vendor/i-slint-core/properties.rs → crates/emby-api/src/plex.rs
 - `with_timer()` --calls--> `f()`  [INFERRED]
   vendor/i-slint-core/timers.rs → crates/emby-api/src/plex.rs
 - `with_text_input_layout_impl()` --calls--> `f()`  [INFERRED]
-  vendor/i-slint-core/textlayout/sharedparley.rs → crates/emby-api/src/plex.rs
-- `with_text_layout()` --calls--> `f()`  [INFERRED]
   vendor/i-slint-core/textlayout/sharedparley.rs → crates/emby-api/src/plex.rs
 
 ## Import Cycles
@@ -336,8 +336,8 @@
 - 1-file cycle: `vendor/i-slint-core/input.rs -> vendor/i-slint-core/input.rs`
 - 1-file cycle: `vendor/i-slint-core/properties.rs -> vendor/i-slint-core/properties.rs`
 - 1-file cycle: `vendor/i-slint-core/layout.rs -> vendor/i-slint-core/layout.rs`
-- 1-file cycle: `vendor/i-slint-core/animations/simulations.rs -> vendor/i-slint-core/animations/simulations.rs`
 - 1-file cycle: `vendor/i-slint-core/translations.rs -> vendor/i-slint-core/translations.rs`
+- 1-file cycle: `vendor/i-slint-core/animations/simulations.rs -> vendor/i-slint-core/animations/simulations.rs`
 - 2-file cycle: `crates/app/src/lib.rs -> crates/app/src/notes.rs -> crates/app/src/lib.rs`
 - 2-file cycle: `crates/app/src/lib.rs -> crates/app/src/seerr.rs -> crates/app/src/lib.rs`
 - 2-file cycle: `crates/core/src/config.rs -> crates/core/src/lib.rs -> crates/core/src/config.rs`
@@ -1364,14 +1364,14 @@ Nodes (15): F, GraphicsAPI, NativeOpenGL, WebGL, WGPU29, WGPU30, RenderingNotifi
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `()` connect `Community 41` to `ModelNotify`, `app/src/lib.rs`, `adapters.rs`, `EventLoopError`, `Property`, `Repeater<C>`, `SharedString`, `Model`, `SharedVector`, `sharedvector.rs`, `flickable.rs`, `PhysicalLength`, `LogicalLength`, `solve_flexbox_layout_with_measure`?**
-  _High betweenness centrality (0.079) - this node is a cross-community bridge._
+  _High betweenness centrality (0.074) - this node is a cross-community bridge._
 - **Are the 46 inferred relationships involving `ItemRc` (e.g. with `.font_request()` and `item_children_bounding_rect()`) actually correct?**
   _`ItemRc` has 46 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `Home`, `Backdrop`, `Poster` to the rest of the system?**
   _484 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Alert` be split into smaller, more focused modules?**
   _Cohesion score 0.0927536231884058 - nodes in this community are weakly interconnected._
-- **Why does `SharedString` connect `SharedString` to `system_tray.rs`, `graphics.rs`, `StyledTextItem`, `MenuFromItemTree`, `.new_root`, `LogicalPosition`, `AccessibleStringProperty`, `PlatformError`, `window.rs`, `SharedVector`, `PlatformError`, `.visual_representation`, `KeyboardModifiers`, `TextInput`, `WindowInner`, `InternalKeyEvent`, `Community 41`, `date_time.rs`, `ItemTreeVTable`, `graphics/path.rs`, `Rgba8Pixel`, `GraphicsAPI`, `ParsedSVG`, `.key_event`, `sharedparley.rs`, `DataTransfer`, `ImageInner`, `input.rs`, `platform.rs`, `PlainOrStyledText`, `TestItemTree`, `Property`, `translations.rs`, `.raw_element_infos`, `items.rs`, `text.rs`, `androidwindowadapter.rs`, `WindowProperties`, `benches/string.rs`, `LogicalRect`, `graphics/image.rs`, `ItemTreeVTable`?**
+- **Why does `ItemRc` connect `MouseEvent` to `system_tray.rs`, `StyledTextItem`, `MenuFromItemTree`, `.new_root`, `.find_sibling`, `AccessibleStringProperty`, `sharedparley.rs`, `PlatformError`, `window.rs`, `Renderer`, `MouseInputState`, `RendererSealed`, `Length`, `Layout`, `InternalKeyEvent`, `TextInput`, `WindowInner`, `InternalKeyEvent`, `MenuVTable`, `PartialRendererCache`, `ItemTreeVTable`, `PartialRenderer<'_, T>`, `flickable.rs`, `Coord`, `.key_event`, `sharedparley.rs`, `items/image.rs`, `ItemCache<T>`, `drag_n_drop.rs`, `input.rs`, `TestItemTree`, `Property`, `TextCursorAffinity`, `items/path.rs`, `.raw_element_infos`, `items.rs`, `text.rs`, `RenderText`, `ItemRc`, `LogicalRect`, `.apply_dirty_region`, `ItemTreeVTable`, `tvnav.rs`, `.init`?**
   _High betweenness centrality (0.067) - this node is a cross-community bridge._
 - **Are the 4 inferred relationships involving `SharedString` (e.g. with `.set_xdg_app_id()` and `.xdg_app_id()`) actually correct?**
   _`SharedString` has 4 INFERRED edges - model-reasoned connections that need verification._
