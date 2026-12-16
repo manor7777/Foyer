@@ -317,6 +317,8 @@ fn main() {
     if std::env::var("PREVIEW_NAV_FOCUS").is_ok() {
         ui.global::<foyer::DpadNav>().set_in_nav(true);
     }
+    // The app turns pull to refresh on per page through this; without it the patched touch path is never exercised.
+    ui.global::<foyer::Pull>().on_enable(i_slint_core::items::set_pull_enabled);
     ui.set_page(page.into());
     ui.show().unwrap();
     slint::platform::update_timers_and_animations();
