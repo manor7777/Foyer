@@ -25,7 +25,7 @@ Foyer ships from this one codebase for **Windows** (`Foyer.exe` and the `Foyer.m
 
 - **Every feature and fix must work on Windows, Android and Linux, in the same change.** Do not add something for one platform and leave the others for later. If it genuinely cannot work on a platform (for example a tray icon), give that platform a sensible equivalent or a quiet no-op, hide any setting that would do nothing there (`Device.desktop` / `Device.windows` / `Device.linux` in the UI), and say so in `CHANGELOG.md`. A platform added later joins this rule.
 - Release notes say what changes on each platform, including any a feature does not reach.
-- **Work goes to `main`.** The `android` branch is only a scratch branch we occasionally use while building Android-specific changes. Never leave work stranded on it: merge it into `main` (fast-forward when possible) so `main` always contains everything, and always release from `main`. Do not keep platform code that exists only on a branch.
+- **Work goes to `main`, and `main` is the only long-lived branch.** There are no standing `android` or `beta` branches (they were deleted once everything was merged). For a short-lived scratch branch (for example to hand someone a test build), merge it into `main` (fast-forward when possible) and delete it as soon as it is done, so `main` always contains everything. Always release from `main`. Do not keep platform code that exists only on a branch.
 - Releases come from `main` and publish every artifact together; if any platform's build fails, nothing is published.
 
 ## Linux
