@@ -2,12 +2,13 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
-## Foyer 0.36.1
+## Foyer 0.36.2
 
-A fix for swiping on phones.
+A fix for scrolling on phones.
 
-- **Android (phones)**: on Favourites and library pages the title, tabs, search box, sort and letter bar no longer sit fixed above the posters, so a swipe starting there now scrolls the page. The header scrolls away with the posters. Windows, Linux, tablets and TV keep the fixed header.
-- Windows and Linux: no change.
+- **Android (phones)**: Favourites, library pages, Requests and Alerts could be pulled down to refresh but not scrolled down with a finger. The cause was a height setting that let a short page be pulled; it made every page only one pixel taller than the screen. It is replaced by one that follows the page's real height. This was in 0.36.0 and the betas from 17 on.
+- **Android (phones)**: on Favourites and library pages the title, tabs, search box, sort and letter bar scroll with the posters, so a swipe starting there scrolls the page too. Windows, Linux, tablets and TV keep the fixed header.
+- Windows and Linux: the same page-height fix applies; nothing else changes.
 
 ## Foyer 0.36.0
 

@@ -4337,10 +4337,10 @@ export component AppWindow inherits Window {
                 changed content-height => { PageScroll.range = self.content-height - self.height; }
                 content-width: self.visible-width;
                 mouse-drag-pan-enabled: true;
-                VerticalLayout {
+                // Never shorter than the screen (plus a pixel), so a short page can still be pulled down to refresh.
+                content-height: max(alertscol.preferred-height, alerts-sv.visible-height + 1px);
+                alertscol := VerticalLayout {
                     alignment: start;
-                    // Always a little taller than the screen, so a short page can still be pulled down to refresh.
-                    min-height: alerts-sv.visible-height + 1px;
                     padding: 24px;
                     padding-top: 24px + root.pull-hold;
                     spacing: 10px;
@@ -4756,9 +4756,10 @@ export component AppWindow inherits Window {
                 content-y <=> PageScroll.y;
                 changed content-height => { PageScroll.range = self.content-height - self.height; }
                 mouse-drag-pan-enabled: true;
-                VerticalLayout {
+                // Never shorter than the screen (plus a pixel), so a short page can still be pulled down to refresh.
+                content-height: max(gridcol.preferred-height, grid-sv.visible-height + 1px);
+                gridcol := VerticalLayout {
                     alignment: start;
-                    min-height: grid-sv.visible-height + 1px;
                     padding: 24px;
                     padding-top: 4px + root.pull-hold;
                     spacing: 12px;
@@ -6174,9 +6175,10 @@ export component AppWindow inherits Window {
                 changed content-height => { PageScroll.range = self.content-height - self.height; }
                 content-width: self.visible-width;
                 mouse-drag-pan-enabled: true;
-                VerticalLayout {
+                // Never shorter than the screen (plus a pixel), so a short page can still be pulled down to refresh.
+                content-height: max(disccol.preferred-height, disc-sv.visible-height + 1px);
+                disccol := VerticalLayout {
                     alignment: start;
-                    min-height: disc-sv.visible-height + 1px;
                     padding-top: 24px + root.pull-hold;
                     padding: 24px;
                     spacing: 14px;
