@@ -2,6 +2,13 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.1
+
+A fix for swiping on phones.
+
+- **Android (phones)**: on Favourites and library pages the title, tabs, search box, sort and letter bar no longer sit fixed above the posters, so a swipe starting there now scrolls the page. The header scrolls away with the posters. Windows, Linux, tablets and TV keep the fixed header.
+- Windows and Linux: no change.
+
 ## Foyer 0.36.0
 
 A redesign, shared by every platform, plus pull to refresh, haptics and several fixes.

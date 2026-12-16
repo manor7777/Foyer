@@ -4665,7 +4665,7 @@ export component AppWindow inherits Window {
             if page == "grid": Rectangle {
               VerticalLayout {
               // title and filters stay put; only the posters scroll
-              Rectangle {
+              if !root.narrow: Rectangle {
                 vertical-stretch: 0;
                 height: grid-head.preferred-height;
                 // The header rides down with the pull exactly as far as the posters do, so the panel opens above everything.
@@ -4752,6 +4752,7 @@ export component AppWindow inherits Window {
               Rectangle {
               vertical-stretch: 1;
               grid-sv := ScrollView {
+                content-width: self.visible-width;
                 content-y <=> PageScroll.y;
                 changed content-height => { PageScroll.range = self.content-height - self.height; }
                 mouse-drag-pan-enabled: true;
@@ -4762,6 +4763,83 @@ export component AppWindow inherits Window {
                     padding-top: 4px + root.pull-hold;
                     spacing: 12px;
                     padding-bottom: 24px + root.under-bar;
+                    if root.narrow: VerticalLayout {
+                        spacing: 12px;
+                        padding-top: 20px;
+                        padding-bottom: 8px;
+                        Text {
+                            text: root.grid-title.to-uppercase();
+                            font-size: 26px * Scale.text-scale;
+                            letter-spacing: 3.6px;
+                            font-weight: 300;
+                            color: Palette.foreground;
+                            overflow: elide;
+                        }
+                        if root.fav-tabs.length > 0: HorizontalLayout {
+                            spacing: 6px;
+                            alignment: start;
+                            for name[i] in root.fav-tabs: Rectangle {
+                                width: 84px;
+                                height: 36px;
+                                background: transparent;
+                                Rectangle {
+                                    y: parent.height - 2px;
+                                    height: i == root.fav-tab ? 2px : 1px;
+                                    background: i == root.fav-tab ? Palette.accent-background : Palette.border;
+                                }
+                                Text {
+                                    text: name;
+                                    color: i == root.fav-tab ? Palette.foreground : Palette.foreground.with-alpha(0.62);
+                                    font-weight: i == root.fav-tab ? 500 : 400;
+                                    font-size: 13px * Scale.text-scale;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                fv-tb := Tap { clicked => { Haptic.fire(0); root.fav-tab-picked(i); } }
+                            }
+                        }
+                        if root.fav-tabs.length > 0: LineEdit {
+                            placeholder-text: "Search your favourites";
+                            text <=> root.fav-query;
+                            edited => { root.fav-search(root.fav-query); }
+                        }
+                        if root.lib-controls: LineEdit {
+                            placeholder-text: "Search this library";
+                            text <=> root.lib-query;
+                            accepted => { root.lib-search(self.text); }
+                            edited => { root.lib-search(self.text); }
+                        }
+                        if root.lib-controls: HorizontalLayout {
+                            spacing: 10px;
+                            Dropdown {
+                                width: root.narrow ? 150px : 200px;
+                                model: ["Name A–Z", "Name Z–A", "Recently added", "Newest release", "Oldest release", "Highest rated"];
+                                current-index <=> root.lib-sort-index;
+                                selected => { root.lib-sort-changed(self.current-index); }
+                            }
+                            Dropdown {
+                                width: root.narrow ? 130px : 200px;
+                                model: root.lib-genres;
+                                current-index <=> root.lib-genre-index;
+                                selected => { root.lib-genre-changed(self.current-index); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            Text {
+                                text: root.lib-total + " titles";
+                                color: Palette.foreground;
+                                opacity: 0.6;
+                                vertical-alignment: center;
+                            }
+                        }
+                        if root.lib-controls: LetterBar {
+                            current: root.lib-letter;
+                            picked(l) => { root.lib-letter-picked(l); }
+                        }
+                        if root.fav-tabs.length > 0: LetterBar {
+                            current: root.fav-letter;
+                            picked(l) => { root.fav-letter-picked(l); }
+                        }
+                    }
                     if cards.length == 0 && !busy: Text {
                         text: "Nothing here.";
                         color: Palette.foreground;

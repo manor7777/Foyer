@@ -339,6 +339,31 @@ fn main() {
             });
         }
     }
+    // PREVIEW_DRAG=x,y,dx,dy (logical px): swipe from (x,y) by (dx,dy); prints how many pixels changed.
+    if let Some(v) = std::env::var("PREVIEW_DRAG").ok().map(|v| v.split(',').filter_map(|n| n.parse::<f32>().ok()).collect::<Vec<_>>()).filter(|v| v.len() == 4) {
+        let before: Vec<u32> = buf.iter().map(|p| u32::from_le_bytes([p.red, p.green, p.blue, p.alpha])).collect();
+        let pos = |t: f32| slint::LogicalPosition::new(v[0] + v[2] * t, v[1] + v[3] * t);
+        let frame = |buf: &mut Vec<PremultipliedRgbaColor>| {
+            slint::platform::update_timers_and_animations();
+            window.request_redraw();
+            window.draw_if_needed(|r| {
+                r.render(buf, w as usize);
+            });
+        };
+        ui.window().dispatch_event(WindowEvent::PointerPressed { position: pos(0.0), button: slint::platform::PointerEventButton::Left });
+        for i in 1..=12 {
+            ui.window().dispatch_event(WindowEvent::PointerMoved { position: pos(i as f32 / 12.0) });
+            std::thread::sleep(std::time::Duration::from_millis(16));
+            frame(&mut buf);
+        }
+        ui.window().dispatch_event(WindowEvent::PointerReleased { position: pos(1.0), button: slint::platform::PointerEventButton::Left });
+        for _ in 0..4 {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            frame(&mut buf);
+        }
+        let changed = buf.iter().zip(&before).filter(|(p, b)| u32::from_le_bytes([p.red, p.green, p.blue, p.alpha]) != **b).count();
+        println!("drag changed {changed} pixels");
+    }
     let mut img = image::RgbaImage::new(w, h);
     for (i, p) in buf.iter().enumerate() {
         img.put_pixel((i as u32) % w, (i as u32) / w, image::Rgba([p.red, p.green, p.blue, 255]));
