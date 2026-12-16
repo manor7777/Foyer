@@ -450,9 +450,9 @@
     "semantic_hash": ""
   },
   "crates/app/examples/preview.rs": {
-    "mtime": 1797414556.4109719,
-    "seen": 1797414730.553278,
-    "ast_hash": "c28c2b5110231e29df285ef21d1eece9",
+    "mtime": 1797416253.8244364,
+    "seen": 1797416277.7358906,
+    "ast_hash": "0c79ac9466286aadbe9927436e432a7d",
     "semantic_hash": ""
   },
   "crates/app/src/cardmenu.rs": {

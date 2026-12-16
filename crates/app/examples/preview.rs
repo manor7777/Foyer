@@ -71,7 +71,11 @@ fn main() {
         ui.set_lib_controls(true);
         ui.set_lib_total(8);
         ui.set_lib_genres(slint::ModelRc::new(slint::VecModel::from(vec![slint::SharedString::from("All genres"), slint::SharedString::from("Comedy")])));
-        ui.set_cards(slint::ModelRc::new(slint::VecModel::from(vec![card("Metropolis", "1927"), card("Nosferatu", "1922"), card("The General", "1926"), card("Safety Last!", "1923"), card("Sunrise", "1927"), card("The Kid", "1921")])));
+        let mut cards = vec![card("Metropolis", "1927"), card("Nosferatu", "1922"), card("The General", "1926"), card("Safety Last!", "1923"), card("Sunrise", "1927"), card("The Kid", "1921")];
+        if std::env::var("PREVIEW_MANY").is_ok() {
+            cards = (0..60).map(|i| card(&format!("Film {i}"), "1930")).collect();
+        }
+        ui.set_cards(slint::ModelRc::new(slint::VecModel::from(cards)));
     }
     if page == "detail" {
         ui.set_detail(foyer::Detail {
