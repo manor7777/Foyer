@@ -2707,6 +2707,12 @@ impl Ctx {
             if !item.genres.is_empty() {
                 meta.push(item.genres.join(", "));
             }
+            // Pressing Play soon after should not have to fetch the same things again first.
+            *OPEN_ITEM.lock().unwrap() = Some((item.id.clone(), Instant::now(), item.clone()));
+            if let (true, Some(series)) = (matches!(item.kind.as_str(), "Episode" | "Season"), item.series_id.clone()) {
+                let (c, u) = (client.clone(), uid.clone());
+                tokio::spawn(async move { cached_series(&c, &u, &series).await });
+            }
             let resume_ticks = client.saved_position(&uid, &item).await;
             let resume_secs = resume_ticks / TICKS_PER_SEC;
             let played = item.user_data.as_ref().is_some_and(|u| u.played);
@@ -2840,7 +2846,7 @@ impl Ctx {
             // Series Play button: the episode in progress, else the first unwatched, else the first.
             let mut series_play: (String, bool, String) = Default::default();
             if item.kind == "Series" {
-                if let Ok(all) = client.series_episodes(&uid, &item.id).await {
+                if let Some(all) = fresh_series(&client, &uid, &item.id).await {
                     let main: Vec<&Item> = all.iter().filter(|e| e.parent_index_number != Some(0)).collect();
                     let pool = if main.is_empty() { all.iter().collect() } else { main };
                     let pick = pool
@@ -4229,6 +4235,12 @@ impl Ctx {
             let last_id = source.id().to_string();
             // Closed instead of moving on: let go of what was fetched for the next episode.
             drop(take_preload("", ""));
+            // The page shown next reads the position and watched mark from the server: give the last report a moment.
+            let last = LAST_REPORTS.lock().unwrap().take();
+            if let Some(h) = last {
+                let _ = ctx.rt.block_on(async { tokio::time::timeout(Duration::from_secs(2), h).await });
+                applog("play: progress reporter finished");
+            }
             REMOTE_QUEUE.lock().unwrap().clear();
             let ctx2 = ctx.clone();
             applog("play: play thread finished, handing back to the UI");
@@ -4613,6 +4625,9 @@ enum Rep {
     Stop(i64),
 }
 
+/// The reports of the video that just ended, while they are still being sent.
+static LAST_REPORTS: Mutex<Option<tokio::task::JoinHandle<()>>> = Mutex::new(None);
+
 /// Reports go through one background task, in order, so the player loop never waits on the
 /// (possibly remote) server and remote-control commands stay instant.
 fn spawn_reporter(
@@ -4624,7 +4639,13 @@ fn spawn_reporter(
     method: &'static str,
 ) -> (tokio::sync::mpsc::UnboundedSender<Rep>, tokio::task::JoinHandle<()>) {
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Rep>();
+    // The episode before may still be sending its last report. The server must hear that one first, or it would take
+    // this episode for stopped.
+    let before = LAST_REPORTS.lock().unwrap().take();
     let h = rt.spawn(async move {
+        if let Some(b) = before {
+            let _ = b.await;
+        }
         while let Some(m) = rx.recv().await {
             // Where it stopped is kept with a downloaded copy, and sent later if the server can't take it now.
             let stopped = match m {
@@ -4937,9 +4958,23 @@ async fn cached_series(c: &Client, uid: &str, series: &str) -> Option<Vec<Item>>
             return Some(eps.clone());
         }
     }
+    fresh_series(c, uid, series).await
+}
+
+/// Fetches the series' episodes anew and keeps them for when one is played.
+async fn fresh_series(c: &Client, uid: &str, series: &str) -> Option<Vec<Item>> {
     let eps = c.series_episodes(uid, series).await.ok()?;
     *SERIES_CACHE.lock().unwrap() = Some((series.to_string(), Instant::now(), eps.clone()));
     Some(eps)
+}
+
+/// The title whose page was opened last, and when.
+static OPEN_ITEM: Mutex<Option<(String, Instant, Item)>> = Mutex::new(None);
+
+/// The details from the title's own page, if that was loaded in the last two minutes. Used once: anything may have
+/// changed after playing.
+fn opened_item(id: &str) -> Option<Item> {
+    OPEN_ITEM.lock().unwrap().take().filter(|(i, at, _)| i == id && at.elapsed() < Duration::from_secs(120)).map(|(_, _, item)| item)
 }
 
 fn prefetched_item(id: &str) -> Option<Item> {
@@ -4981,6 +5016,10 @@ fn preload_next(rt: &Handle, client: &Client, uid: &str, id: String, quality: Qu
                 Err(_) => return,
             },
         };
+        // The list of episodes is only kept for ten minutes: have it ready again, as playing waits for it.
+        if let Some(series) = item.series_id.as_deref() {
+            cached_series(&client, &uid, series).await;
+        }
         let Some(source) = chosen_source(&item) else { return };
         if decide(quality, source.bitrate, measured).0.is_some() || !source.media_streams.iter().any(|m| m.kind == "Video") {
             return;
@@ -5011,7 +5050,7 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
             };
             let mut item = match local_item {
                 Some(i) => i,
-                None => match prefetched_item(id).map(Ok).unwrap_or_else(|| rt.block_on(client.item(uid, id))) {
+                None => match prefetched_item(id).or_else(|| opened_item(id).filter(|_| from.is_none())).map(Ok).unwrap_or_else(|| rt.block_on(client.item(uid, id))) {
                     Ok(i) => i,
                     Err(e) => return PlayResult::Failed(format!("Couldn't load the item: {e}")),
                 },
@@ -5397,8 +5436,8 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
         }
     }
     drop(rtx);
-    let _ = rt.block_on(async { tokio::time::timeout(Duration::from_secs(2), rh).await });
-    applog("play: progress reporter finished");
+    // Not waited for here: with a distant server that held up the next episode by up to two seconds.
+    *LAST_REPORTS.lock().unwrap() = Some(rh);
     if let Some(ls) = live_stream {
         rt.block_on(client.close_live(&ls));
     }
@@ -6369,8 +6408,25 @@ pub fn run() -> Result<(), slint::PlatformError> {
     ui.on_set_watchlist_auto(move |v| c.update_cfg(|cfg| cfg.watchlist_autoremove = v));
     let c = ctx.clone();
     ui.on_lib_search(move |t| {
-        let t = t.trim().to_string();
-        c.lib_set(|lv| lv.search = Some(t).filter(|t| !t.is_empty()));
+        thread_local! {
+            static TYPING: slint::Timer = slint::Timer::default();
+        }
+        let want = Some(t.trim().to_string()).filter(|t| !t.is_empty());
+        let page = c.st.lock().unwrap().lib.parent.clone();
+        let c = c.clone();
+        // One request once the typing pauses, not one for every letter.
+        TYPING.with(|t| {
+            t.start(slint::TimerMode::SingleShot, Duration::from_millis(250), move || {
+                let wanted = {
+                    let s = c.st.lock().unwrap();
+                    // Not if the page was left meanwhile, or this is what it shows already.
+                    matches!(s.nav.last(), Some(Page::Library { id, .. }) if *id == page) && s.lib.search != want
+                };
+                if wanted {
+                    c.lib_set(|lv| lv.search = want.clone());
+                }
+            })
+        });
     });
     let c = ctx.clone();
     ui.on_genre_click(move |g| {

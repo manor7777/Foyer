@@ -199,7 +199,7 @@ component LineEdit inherits FocusScope {
     callback edited(string);
     forward-focus: ti;
     focus-on-tab-navigation: false;
-    height: 32px;
+    height: Device.touch ? 44px : 32px;
     /// Hides the on-screen keyboard, which also commits any text the keyboard is still composing.
     public function dismiss() { ti.clear-focus(); }
     capture-key-pressed(e) => {
@@ -487,7 +487,7 @@ component MultiSelect inherits Rectangle {
     }
     fs := FocusScope {
         key-pressed(e) => {
-            if (e.text == Key.Return || e.text == " ") { pop.show(); return accept; }
+            if (e.text == Key.Return || e.text == " ") { pop.show(); DpadNav.menu-opened(0); return accept; }
             return reject;
         }
     }
@@ -1599,7 +1599,7 @@ component PillButton inherits Rectangle {
     out property <bool> focused: fs.has-focus;
     /// TV: the remote starts on this button when it appears (the detail page's Play).
     in property <bool> focus-on-show: false;
-    init => { if Device.tv && root.focus-on-show { fs.focus(); } }
+    init => { if (Device.tv || DpadNav.pad) && root.focus-on-show { fs.focus(); } }
     height: 40px;
     border-radius: 2px;
     background: !root.enabled ? Palette.foreground.with-alpha(0.08)
@@ -1683,8 +1683,8 @@ component LetterChip inherits Rectangle {
     in property <string> label;
     in property <bool> selected: false;
     callback clicked();
-    width: root.label == "All" ? 46px : 32px;
-    height: 32px;
+    width: root.label == "All" ? 46px : (Device.touch ? 44px : 32px);
+    height: Device.touch ? 44px : 32px;
     border-radius: 2px;
     background: root.selected ? Palette.accent-background : (ta.has-hover ? Palette.control-hover : Palette.control-background);
     border-width: 1px;
@@ -1861,6 +1861,8 @@ component GlassArrow inherits Rectangle {
 component HScroll inherits Rectangle {
     in property <length> step: 560px;
     in property <length> start-offset: 0px;
+    /// How far above the middle the arrows sit: on the picture of a poster, not between it and its title.
+    in property <length> arrow-lift: 20px;
     property <length> max-x: max(0px, sv.content-width - sv.visible-width);
     property <bool> applied: false;
     // Animate only the arrow buttons: animating every change made a dragged row lag behind the finger.
@@ -1895,13 +1897,13 @@ component HScroll inherits Rectangle {
     // TV: the remote scrolls rows by moving the focus, so no arrow buttons to land on.
     if !Device.tv && !Device.touch && sv.content-x < -4px: GlassArrow {
         x: 6px;
-        y: (parent.height - self.height) / 2 - 20px;
+        y: (parent.height - self.height) / 2 - root.arrow-lift;
         turn: 90deg;
         clicked => { root.glide-to(min(0px, sv.content-x + root.step)); }
     }
     if !Device.tv && !Device.touch && sv.content-x > -root.max-x + 4px && root.max-x > 4px: GlassArrow {
         x: parent.width - self.width - 6px;
-        y: (parent.height - self.height) / 2 - 20px;
+        y: (parent.height - self.height) / 2 - root.arrow-lift;
         turn: -90deg;
         clicked => { root.glide-to(max(-root.max-x, sv.content-x - root.step)); }
     }
@@ -1912,7 +1914,8 @@ component HScroll inherits Rectangle {
 component LetterBar inherits HScroll {
     in property <string> current;
     callback picked(string);
-    height: 38px;
+    arrow-lift: 0px;
+    height: Device.touch ? 48px : 38px;
     HorizontalLayout {
         spacing: 4px;
         for l in ["All", "#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"]: LetterChip {
@@ -1995,10 +1998,11 @@ component DetailMenu inherits Rectangle {
     btn := PillButton {
         text: "Options";
         icon: @image-url("icons/chevron-down.svg");
-        clicked => { pop.show(); }
+        clicked => { pop.show(); if btn.focused { DpadNav.menu-opened(0); } }
     }
     pop := PopupWindow {
-        close-policy: close-on-click;
+        // Rows close it themselves: a remote's Select is no click, and left the menu open.
+        close-policy: close-on-click-outside;
         x: 0px;
         y: root.height + 4px;
         width: 300px;
@@ -2029,37 +2033,37 @@ component DetailMenu inherits Rectangle {
                     label: root.following ? "Stop notifying me" : "Notify me of new episodes";
                     icon: @image-url("icons/bell.svg");
                     on: root.following;
-                    clicked => { root.follow(); }
+                    clicked => { pop.close(); root.follow(); }
                 }
                 if root.can-hide: CardMenuRow {
                     label: "Hide";
                     icon: @image-url("icons/close.svg");
-                    clicked => { root.hide(); }
+                    clicked => { pop.close(); root.hide(); }
                 }
                 if root.can-cw: CardMenuRow {
                     label: root.cw-label;
                     icon: @image-url("icons/close.svg");
-                    clicked => { root.cw(false); }
+                    clicked => { pop.close(); root.cw(false); }
                 }
                 if root.can-cw-season: CardMenuRow {
                     label: "Remove season from Continue Watching";
                     icon: @image-url("icons/close.svg");
-                    clicked => { root.cw(true); }
+                    clicked => { pop.close(); root.cw(true); }
                 }
                 if root.can-download: CardMenuRow {
                     label: "Download for offline play";
                     icon: @image-url("icons/download.svg");
-                    clicked => { DownloadsUi.start(root.item-id, true); }
+                    clicked => { pop.close(); DownloadsUi.start(root.item-id, true); }
                 }
                 if root.can-download: CardMenuRow {
                     label: "Download as file";
                     icon: @image-url("icons/download.svg");
-                    clicked => { DownloadsUi.start(root.item-id, false); }
+                    clicked => { pop.close(); DownloadsUi.start(root.item-id, false); }
                 }
                 if root.can-report: CardMenuRow {
                     label: "Report a problem";
                     icon: @image-url("icons/warning.svg");
-                    clicked => { root.report(); }
+                    clicked => { pop.close(); root.report(); }
                 }
             }
         }
@@ -2210,6 +2214,7 @@ component CardView inherits Rectangle {
             }
             if (e.text == Key.Menu) {
                 root.open-menu(root.width / 2, root.height / 2);
+                DpadNav.menu-opened(0);
                 return accept;
             }
             return reject;
@@ -2378,6 +2383,8 @@ component CardView inherits Rectangle {
     }
 
     menu := PopupWindow {
+        // Rows close it themselves: a remote's Select is no click, and left the menu open.
+        close-policy: close-on-click-outside;
         x: root.menu-x;
         y: root.menu-y;
         width: root.menu-w;
@@ -2407,17 +2414,17 @@ component CardView inherits Rectangle {
                 if root.can-play: CardMenuRow {
                     label: root.in-cw ? "Resume" : "Play";
                     icon: @image-url("icons/play.svg");
-                    clicked => { CardMenu.play(root.card.id, root.in-cw); }
+                    clicked => { menu.close(); CardMenu.play(root.card.id, root.in-cw); }
                 }
                 CardMenuRow {
                     label: "Open details";
                     icon: @image-url("icons/info.svg");
-                    clicked => { root.clicked(); }
+                    clicked => { menu.close(); root.clicked(); }
                 }
                 if root.can-request: CardMenuRow {
                     label: "Request";
                     icon: @image-url("icons/requests.svg");
-                    clicked => { root.asked = true; root.request(); }
+                    clicked => { menu.close(); root.asked = true; root.request(); }
                 }
                 if root.requested: CardMenuRow {
                     label: "Already requested";
@@ -2428,42 +2435,42 @@ component CardView inherits Rectangle {
                     label: CardMenu.played ? "Mark unwatched" : "Mark watched";
                     icon: @image-url("icons/check.svg");
                     on: CardMenu.played;
-                    clicked => { CardMenu.flag(root.card.id, false, !CardMenu.played); }
+                    clicked => { menu.close(); CardMenu.flag(root.card.id, false, !CardMenu.played); }
                 }
                 if !root.sr: CardMenuRow {
                     label: CardMenu.favorite ? "Remove from favourites" : "Add to favourites";
                     icon: CardMenu.favorite ? @image-url("icons/heart-filled.svg") : @image-url("icons/heart.svg");
                     on: CardMenu.favorite;
-                    clicked => { CardMenu.flag(root.card.id, true, !CardMenu.favorite); }
+                    clicked => { menu.close(); CardMenu.flag(root.card.id, true, !CardMenu.favorite); }
                 }
                 if root.can-dl: CardMenuRow {
                     label: CardMenu.downloaded ? "Downloaded (remove)" : "Download for offline play";
                     icon: @image-url("icons/download.svg");
                     on: CardMenu.downloaded;
-                    clicked => {
+                    clicked => { menu.close();
                         if (CardMenu.downloaded) { DownloadsUi.remove(root.card.id, true); } else { DownloadsUi.start(root.card.id, true); }
                     }
                 }
                 if !root.sr && Prefs.can-playlist: CardMenuRow {
                     label: "Add to playlist…";
                     icon: @image-url("icons/check.svg");
-                    clicked => { Prefs.playlist-open(root.card.id); }
+                    clicked => { menu.close(); Prefs.playlist-open(root.card.id); }
                 }
                 if root.can-dl: CardMenuRow {
                     label: "Download as file";
                     icon: @image-url("icons/download.svg");
-                    clicked => { DownloadsUi.start(root.card.id, false); }
+                    clicked => { menu.close(); DownloadsUi.start(root.card.id, false); }
                 }
                 if root.can-follow: CardMenuRow {
                     label: root.card.followed ? "Stop following" : "Follow for new episodes";
                     icon: @image-url("icons/bell.svg");
                     on: root.card.followed;
-                    clicked => { root.follow(); }
+                    clicked => { menu.close(); root.follow(); }
                 }
                 if root.in-cw: CardMenuRow {
                     label: "Remove from Continue Watching";
                     icon: @image-url("icons/close.svg");
-                    clicked => { CardMenu.cw-hide(root.card.id, root.card.title); }
+                    clicked => { menu.close(); CardMenu.cw-hide(root.card.id, root.card.title); }
                 }
             }
         }
@@ -4682,7 +4689,7 @@ export component AppWindow inherits Window {
                         alignment: start;
                         for name[i] in root.fav-tabs: Rectangle {
                             width: 84px;
-                            height: 36px;
+                            height: Device.touch ? 44px : 36px;
                             background: transparent;
                             Rectangle {
                                 y: parent.height - 2px;
@@ -4714,20 +4721,20 @@ export component AppWindow inherits Window {
                     if root.lib-controls: HorizontalLayout {
                         spacing: 10px;
                         Dropdown {
-                            width: root.narrow ? 150px : 200px;
+                            width: 200px;
                             model: ["Name A–Z", "Name Z–A", "Recently added", "Newest release", "Oldest release", "Highest rated"];
                             current-index <=> root.lib-sort-index;
                             selected => { root.lib-sort-changed(self.current-index); }
                         }
                         Dropdown {
-                            width: root.narrow ? 130px : 200px;
+                            width: 200px;
                             model: root.lib-genres;
                             current-index <=> root.lib-genre-index;
                             selected => { root.lib-genre-changed(self.current-index); }
                         }
                         Rectangle { horizontal-stretch: 1; }
-                        Text {
-                            text: root.lib-total + " titles";
+                        if root.lib-total > 0: Text {
+                            text: root.lib-total + (root.lib-total == 1 ? " title" : " titles");
                             color: Palette.foreground;
                             opacity: 0.6;
                             vertical-alignment: center;
@@ -4753,6 +4760,7 @@ export component AppWindow inherits Window {
                 // Never shorter than the screen (plus a pixel), so a short page can still be pulled down to refresh.
                 content-height: max(gridcol.preferred-height, grid-sv.visible-height + 1px);
                 gridcol := VerticalLayout {
+                    property <length> inner: grid-sv.visible-width - 48px;
                     alignment: start;
                     padding: 24px;
                     padding-top: 4px + root.pull-hold;
@@ -4762,20 +4770,32 @@ export component AppWindow inherits Window {
                         spacing: 12px;
                         padding-top: 20px;
                         padding-bottom: 8px;
-                        Text {
-                            text: root.grid-title.to-uppercase();
-                            font-size: 26px * Scale.text-scale;
-                            letter-spacing: 3.6px;
-                            font-weight: 300;
-                            color: Palette.foreground;
-                            overflow: elide;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Text {
+                                text: root.grid-title.to-uppercase();
+                                font-size: 26px * Scale.text-scale;
+                                letter-spacing: 3.6px;
+                                font-weight: 300;
+                                color: Palette.foreground;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                            }
+                            // Up here because the two drop-downs fill their row on a phone.
+                            if root.lib-controls && root.lib-total > 0: Text {
+                                text: root.lib-total + (root.lib-total == 1 ? " title" : " titles");
+                                color: Palette.foreground;
+                                opacity: 0.7;
+                                font-size: 13px * Scale.text-scale;
+                                vertical-alignment: center;
+                            }
                         }
                         if root.fav-tabs.length > 0: HorizontalLayout {
                             spacing: 6px;
                             alignment: start;
                             for name[i] in root.fav-tabs: Rectangle {
                                 width: 84px;
-                                height: 36px;
+                                height: Device.touch ? 44px : 36px;
                                 background: transparent;
                                 Rectangle {
                                     y: parent.height - 2px;
@@ -4807,23 +4827,16 @@ export component AppWindow inherits Window {
                         if root.lib-controls: HorizontalLayout {
                             spacing: 10px;
                             Dropdown {
-                                width: root.narrow ? 150px : 200px;
+                                width: (gridcol.inner - 10px) / 2;
                                 model: ["Name A–Z", "Name Z–A", "Recently added", "Newest release", "Oldest release", "Highest rated"];
                                 current-index <=> root.lib-sort-index;
                                 selected => { root.lib-sort-changed(self.current-index); }
                             }
                             Dropdown {
-                                width: root.narrow ? 130px : 200px;
+                                width: (gridcol.inner - 10px) / 2;
                                 model: root.lib-genres;
                                 current-index <=> root.lib-genre-index;
                                 selected => { root.lib-genre-changed(self.current-index); }
-                            }
-                            Rectangle { horizontal-stretch: 1; }
-                            Text {
-                                text: root.lib-total + " titles";
-                                color: Palette.foreground;
-                                opacity: 0.6;
-                                vertical-alignment: center;
                             }
                         }
                         if root.lib-controls: LetterBar {
@@ -8835,10 +8848,10 @@ export component AppWindow inherits Window {
                         picture-changed: root.picture-changed;
                         on-top: root.on-top;
                         full-screen <=> root.full-screen;
-                        open-quality(x) => { root.quality-menu-x = x; root.menu-hold = true; quality-menu.show(); if Device.tv { DpadNav.step(2); } }
-                        open-audio(x) => { root.audio-menu-x = x; root.menu-hold = true; audio-menu.show(); if Device.tv { DpadNav.step(2); } }
-                        open-sub(x) => { root.sub-menu-x = x; root.menu-hold = true; sub-menu.show(); if Device.tv { DpadNav.step(2); } }
-                        open-picture(x) => { root.picture-menu-x = x; root.menu-hold = true; picture-menu.show(); if Device.tv { DpadNav.step(2); } }
+                        open-quality(x) => { root.quality-menu-x = x; root.menu-hold = true; quality-menu.show(); if Device.tv || DpadNav.pad { DpadNav.step(2); } }
+                        open-audio(x) => { root.audio-menu-x = x; root.menu-hold = true; audio-menu.show(); if Device.tv || DpadNav.pad { DpadNav.step(2); } }
+                        open-sub(x) => { root.sub-menu-x = x; root.menu-hold = true; sub-menu.show(); if Device.tv || DpadNav.pad { DpadNav.step(2); } }
+                        open-picture(x) => { root.picture-menu-x = x; root.menu-hold = true; picture-menu.show(); if Device.tv || DpadNav.pad { DpadNav.step(2); } }
                         screenshot => { root.player-key("screenshot"); }
                         toggle-on-top => { root.on-top = !root.on-top; root.set-on-top(root.on-top); }
                     }
@@ -8854,10 +8867,10 @@ export component AppWindow inherits Window {
                         picture-changed: root.picture-changed;
                         on-top: root.on-top;
                         full-screen <=> root.full-screen;
-                        open-quality(x) => { root.quality-menu-x = x; root.menu-hold = true; quality-menu.show(); if Device.tv { DpadNav.step(2); } }
-                        open-audio(x) => { root.audio-menu-x = x; root.menu-hold = true; audio-menu.show(); if Device.tv { DpadNav.step(2); } }
-                        open-sub(x) => { root.sub-menu-x = x; root.menu-hold = true; sub-menu.show(); if Device.tv { DpadNav.step(2); } }
-                        open-picture(x) => { root.picture-menu-x = x; root.menu-hold = true; picture-menu.show(); if Device.tv { DpadNav.step(2); } }
+                        open-quality(x) => { root.quality-menu-x = x; root.menu-hold = true; quality-menu.show(); if Device.tv || DpadNav.pad { DpadNav.step(2); } }
+                        open-audio(x) => { root.audio-menu-x = x; root.menu-hold = true; audio-menu.show(); if Device.tv || DpadNav.pad { DpadNav.step(2); } }
+                        open-sub(x) => { root.sub-menu-x = x; root.menu-hold = true; sub-menu.show(); if Device.tv || DpadNav.pad { DpadNav.step(2); } }
+                        open-picture(x) => { root.picture-menu-x = x; root.menu-hold = true; picture-menu.show(); if Device.tv || DpadNav.pad { DpadNav.step(2); } }
                         screenshot => { root.player-key("screenshot"); }
                         toggle-on-top => { root.on-top = !root.on-top; root.set-on-top(root.on-top); }
                     }

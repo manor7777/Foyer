@@ -249,3 +249,25 @@ fn going_back_returns_to_the_same_film() {
     assert!((rig.scroll() - at).abs() < 2.0, "{} is not {at}", rig.scroll());
     assert_eq!(rig.film(), film);
 }
+
+#[test]
+fn a_posters_menu_closes_when_a_row_is_chosen() {
+    let rig = Rig::new(1280, 720, false, 12);
+    let flagged = Rc::new(Cell::new(0));
+    let f = flagged.clone();
+    rig.ui.global::<CardMenu>().on_flag(move |_, _, _| f.set(f.get() + 1));
+    // The first poster's menu: Play, Open details, Mark watched...
+    rig.focus_at((268.0, 210.0));
+    let page = tvnav::reachable(rig.ui.window()).len();
+    let menu: SharedString = slint::platform::Key::Menu.into();
+    rig.ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: menu });
+    rig.wait(80);
+    let open = tvnav::reachable(rig.ui.window());
+    assert!(open.len() < page && open[0].4, "the menu is open with its first row focused");
+    rig.press(Action::Down);
+    rig.press(Action::Down);
+    rig.press(Action::Select);
+    rig.wait(40);
+    assert_eq!(flagged.get(), 1);
+    assert_eq!(tvnav::reachable(rig.ui.window()).len(), page, "and closed again");
+}

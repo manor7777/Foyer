@@ -4,18 +4,32 @@ Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publis
 
 ## Foyer 0.36.3
 
-Fixes for library pages with a controller or remote, and a faster start for the next episode.
+Faster playback, above all from one episode to the next, and library pages that work properly with a controller or remote. Everything here applies to Windows, Linux and Android (phones, tablets and TV) unless it says otherwise.
 
-**Windows, Linux and Android (phones, tablets and TV)**
-- **Next episode starts sooner**: shortly before the "Play next" prompt appears, Foyer fetches the start of the next episode (about 20 seconds of it, 8 to 64 MB; at most 24 MB on Android) and keeps it in memory, so it opens without waiting for a distant server. It is dropped if you stop watching. It applies when the episode plays in original quality; a converted (lower quality) stream is made by the server as it plays, so it can't be fetched early.
-- **Load more**: with a controller or remote, the focus moves on to the first new title. Pressing Down used to jump back to the top of the list.
-- **Going back to a library or genre page** returns to where you were, even after Load more (it used to reload only the first 120 titles), and puts a controller's or remote's focus back on the title you opened.
-- **Searching inside a library** (Emby and Jellyfin) now asks the server to search everything in it; the search text could be ignored before.
+**Faster playback**
+- **The next episode is ready before you ask for it.** Shortly before the "Play next" prompt, Foyer fetches the start of the next episode into memory (about 20 seconds of it: 8 to 64 MB, at most 24 MB on Android), so it opens without waiting for a distant server. It is dropped if you stop watching. This needs original quality: a converted stream is made by the server as it plays and can't be fetched early.
+- **No pause between episodes for progress reports.** Foyer used to wait up to two seconds for the server to confirm where the last episode ended. That now happens in the background, still in the right order.
+- **The episode list is ready in advance**, when you open an episode or series and again before the next one starts, instead of being fetched while you wait.
+- **Play on a title's page starts sooner**: details the page has just loaded are not fetched a second time.
+
+**Library pages**
+- **Going back returns to where you were**, even after Load more. Only the first 120 titles used to be reloaded, which lost your place. Genre pages do the same.
+- **Search inside a library** (Emby and Jellyfin) now asks the server to look through the whole library; before, the search text could be ignored. It also waits for a pause in your typing instead of sending a request for every letter.
 - A new sort, genre, letter or search starts at the top of the list.
+- **Phones**: the number of titles was cut off at the edge of the screen. It now sits beside the page title, and the sort and genre lists share the full width.
+- **Windows and Linux**: the arrows of the A-Z bar sit on the bar instead of half above it.
+
+**Controllers and TV remotes**
+- **Load more** moves on to the first new title. Pressing Down used to jump back to the top of the list.
+- **A-Z letters always respond.** The focus could land on a scroll arrow lying over a letter, so Select only scrolled the bar (Windows and Linux).
+- **Sort, genre and every other drop-down list** open on the current choice; the arrows move, Select picks and Back closes. On TV, Select used to step blindly to the next choice.
+- **Going back** puts the focus on the title you had opened.
+- A poster's menu and the Options menu close once you choose something, and start on their first row.
+- With a controller, the player's menus start with a row focused and a title's page starts on Play, as they already did on TV.
 
 **Accessibility**
-- Drop-down lists (such as sort and genre) can be used with a controller, a remote or the keyboard: the list opens on the current choice, the arrows move through it with a visible focus ring, Select picks and Back closes. On TV, Select used to step blindly to the next choice.
-- The scroll arrows over the A-Z bar and other rows (Windows and Linux) no longer take the focus. A controller could land on one instead of the letter under it, so pressing A only scrolled the bar.
+- Drop-down lists can be used entirely from the keyboard, a controller or a remote, with a visible focus ring.
+- Touch screens: text fields, the A-Z letters and the Favourites tabs are now 44 px high.
 
 ## Foyer 0.36.2
 

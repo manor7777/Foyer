@@ -75,6 +75,7 @@ impl Preload {
             {
                 let mut d = out.lock().unwrap();
                 d.total = total;
+                d.head.reserve_exact(head.min(total) as usize);
                 d.kind = r.headers().get(CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("application/octet-stream").to_string();
             }
             let tail = async {
