@@ -42,3 +42,10 @@ back to back, so two samples could be ~1 ms apart: the same swipe then flung abs
 The pull only applies to a flickable that scrolls vertically (`content_height > height`), so sideways rows, the letter bar and menu lists are untouched; the app also switches it off while the More menu or player is open.
 
 A press while the page is springing back from a pull carries on the spring-back (the press used to remove the animation and freeze the page past the top), and changing the enabled state clears the stuck `active` flag.
+
+## UI scale (0.36.4)
+
+`api.rs`: `init_ui_scale`, `set_ui_scale` and `ui_scale`, for Settings > Appearance > Interface size. `ScaleFactorChanged` multiplies the
+system's scale factor by the app's own scale, so every backend, and every later change of monitor or density, gets it.
+`Window::scale_factor()` includes it. The Android backend compares against it (see its `FOYER_PATCH.md`). The scale is per thread, which
+is the UI thread (and keeps tests apart).

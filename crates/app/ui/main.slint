@@ -97,6 +97,8 @@ export global Scale {
     out property <float> bar: min(self.text-scale, 1.15);
     /// The system asks for no animation (Android "Remove animations", Windows "Show animations" off, GNOME enable-animations off).
     in-out property <bool> reduce-motion: false;
+    /// Settings > Interface size. Already part of the window's scale factor, so nothing here multiplies by it.
+    in-out property <float> ui: 1.0;
     in-out property <length> window-w: 1400px;
     in-out property <length> window-h: 900px;
     // Auto size shrinks cards (down to 70%) once the window is narrower than 1400px.
@@ -195,6 +197,8 @@ component LineEdit inherits FocusScope {
     in-out property <string> text <=> ti.text;
     in property <string> placeholder-text;
     in property <InputType> input-type <=> ti.input-type;
+    /// An address, user name, code or number: the on-screen keyboard must not correct, capitalise or suggest.
+    in property <bool> exact: false;
     callback accepted(string);
     callback edited(string);
     forward-focus: ti;
@@ -228,6 +232,11 @@ component LineEdit inherits FocusScope {
                     color: Palette.foreground;
                     vertical-alignment: center;
                     single-line: true;
+                    input-method-hints: {
+                        capitalization: root.exact ? CapitalizationMode.none : CapitalizationMode.sentences,
+                        auto-correct: !root.exact,
+                        auto-complete: !root.exact,
+                    };
                     selection-background-color: Palette.accent-background;
                     selection-foreground-color: Palette.accent-foreground;
                     accepted => { root.accepted(self.text); }
@@ -659,7 +668,7 @@ component SettingRow inherits Rectangle {
         text: root.title;
         font-size: 14px * Scale.text-scale;
         color: Palette.foreground;
-        overflow: elide;
+        wrap: word-wrap;
     }
     dsc := Text {
         x: root.pad;
@@ -2813,9 +2822,10 @@ export component AppWindow inherits Window {
     title: "Foyer";
     default-font-family: "Inter";
     icon: @image-url("icons/app.png");
-    // Phones and TVs have a fixed window, so no desktop minimum there.
-    min-width: (Device.touch || Device.tv) ? 0px : (root.pip ? 240px : 600px);
-    min-height: (Device.touch || Device.tv) ? 0px : (root.pip ? 135px : 380px);
+    // Phones and TVs have a fixed window, so no desktop minimum there. The minimum stays the same on the screen
+    // whatever the interface size.
+    min-width: (Device.touch || Device.tv) ? 0px : (root.pip ? 240px : 600px) / Scale.ui;
+    min-height: (Device.touch || Device.tv) ? 0px : (root.pip ? 135px : 380px) / Scale.ui;
     preferred-width: 1180px;
     preferred-height: 720px;
     // opaque while playing so resize frames (fullscreen toggle) don't flash the backdrop through
@@ -3132,6 +3142,8 @@ export component AppWindow inherits Window {
     callback set-cec(bool);
     in-out property <int> card-scale-index: 2;
     callback set-card-scale(int);
+    in-out property <int> ui-scale-index: 2;
+    callback set-ui-scale(int);
     in-out property <bool> card-auto: false;
     callback set-card-auto(bool);
     changed width => { Scale.window-w = self.width; root.pip-resized(); }
@@ -3839,6 +3851,7 @@ export component AppWindow inherits Window {
                 if !root.plex-picking: VerticalLayout {
                 spacing: 12px;
                 if root.login-kind != 3: LineEdit {
+                    exact: true;
                     placeholder-text: root.login-kind == 2 ? "Server address (optional, you can choose after signing in)" : "Server (e.g. 192.168.1.10:8096)";
                     text <=> root.server-text;
                     edited(t) => { root.detect-server(t); }
@@ -3880,7 +3893,7 @@ export component AppWindow inherits Window {
                     }
                     dta := Tap { clicked => { root.server-text = s; root.detect-server(s); } }
                 }
-                user-edit := LineEdit { placeholder-text: root.login-kind == 2 ? "Plex email or user name" : root.login-kind == 3 ? "Emby Connect email or user name" : "User name"; }
+                user-edit := LineEdit { exact: true; placeholder-text: root.login-kind == 2 ? "Plex email or user name" : root.login-kind == 3 ? "Emby Connect email or user name" : "User name"; }
                 pass-edit := LineEdit {
                     placeholder-text: "Password";
                     input-type: password;
@@ -4083,7 +4096,8 @@ export component AppWindow inherits Window {
                         }
                     }
                     if root.hero-slides.length > 0 && root.hero-card.title != "": Rectangle {
-                        height: Device.tv ? 380px : (Device.desktop ? 340px : 290px);
+                        // never taller than the screen has room for (a TV or a small window at a large interface size)
+                        height: Device.touch ? 290px : min(Device.tv ? 380px : 340px, max(200px, root.height - 130px));
                         border-radius: 2px;
                         border-width: 1px;
                         border-color: Palette.border;
@@ -5308,7 +5322,7 @@ export component AppWindow inherits Window {
                             title: "Default quality";
                             description: "Used for every video until you change it. Original plays the file as-is; Auto switches to a lower quality only when your connection can't keep up.";
                             Dropdown {
-                                width: 230px;
+                                width: min(230px, Scale.window-w - 80px);
                                 model: ["Original (Direct)", "Auto", "40 Mbps · 1080p", "20 Mbps · 1080p", "12 Mbps · 1080p", "8 Mbps · 1080p", "4 Mbps · 720p", "3 Mbps · 720p", "2 Mbps · 480p", "1.5 Mbps · 480p", "720 kbps · 360p"];
                                 current-index <=> root.quality-index;
                                 selected => { root.set-quality-index(self.current-index); }
@@ -5376,7 +5390,7 @@ export component AppWindow inherits Window {
                             title: "Show \"Play next\"";
                             description: "How long before the end, when your server has not marked where the credits start.";
                             Dropdown {
-                                width: 230px;
+                                width: min(230px, Scale.window-w - 80px);
                                 model: ["40 seconds before", "20 seconds before", "60 seconds before", "90 seconds before", "At the very end"];
                                 current-index <=> Prefs.next-index;
                                 selected => { Prefs.changed(); }
@@ -5386,7 +5400,7 @@ export component AppWindow inherits Window {
                             title: "Downloads at the same time";
                             description: "How many files download together, also within one season or series.";
                             Dropdown {
-                                width: 230px;
+                                width: min(230px, Scale.window-w - 80px);
                                 model: ["1 at a time", "2 at a time", "3 at a time", "4 at a time"];
                                 current-index <=> Prefs.downloads-index;
                                 selected => { Prefs.changed(); }
@@ -5396,7 +5410,7 @@ export component AppWindow inherits Window {
                             title: "Smart downloads";
                             description: "For a series you already keep offline, Foyer downloads the next unwatched episodes by itself (when Foyer starts and after you watch one).";
                             Dropdown {
-                                width: 230px;
+                                width: min(230px, Scale.window-w - 80px);
                                 model: ["Off", "Next episode", "Next 3 episodes", "Next 5 episodes"];
                                 current-index <=> Prefs.smart-index;
                                 selected => { Prefs.changed(); }
@@ -5414,7 +5428,7 @@ export component AppWindow inherits Window {
                             title: "Offline storage limit";
                             description: "No new offline downloads start once the downloads kept on this device reach this size.";
                             Dropdown {
-                                width: 230px;
+                                width: min(230px, Scale.window-w - 80px);
                                 model: ["No limit", "5 GB", "10 GB", "25 GB", "50 GB", "100 GB"];
                                 current-index <=> Prefs.storage-index;
                                 selected => { Prefs.changed(); }
@@ -5432,7 +5446,7 @@ export component AppWindow inherits Window {
                             title: "Rewind button";
                             description: "How far the rewind button and the Left arrow jump back.";
                             Dropdown {
-                                width: 230px;
+                                width: min(230px, Scale.window-w - 80px);
                                 model: ["5 seconds", "10 seconds", "15 seconds", "30 seconds", "45 seconds", "60 seconds", "90 seconds"];
                                 current-index <=> root.rewind-index;
                                 selected => { root.set-rewind-index(self.current-index); }
@@ -5442,7 +5456,7 @@ export component AppWindow inherits Window {
                             title: "Skip forward button";
                             description: "How far the skip forward button and the Right arrow jump ahead.";
                             Dropdown {
-                                width: 230px;
+                                width: min(230px, Scale.window-w - 80px);
                                 model: ["5 seconds", "10 seconds", "15 seconds", "30 seconds", "45 seconds", "60 seconds", "90 seconds"];
                                 current-index <=> root.forward-index;
                                 selected => { root.set-forward-index(self.current-index); }
@@ -5452,7 +5466,7 @@ export component AppWindow inherits Window {
                             title: "Volume levelling";
                             description: "Evens out loud and quiet parts so you change the volume less (handy for dialogue that is quiet next to the music). Level follows the programme; Compress squashes the range more. Also in the player's audio menu.";
                             Dropdown {
-                                width: 230px;
+                                width: min(230px, Scale.window-w - 80px);
                                 model: ["Off", "Level", "Compress"];
                                 current-index <=> root.audio-level;
                                 selected => { root.set-audio-level(self.current-index); }
@@ -5471,7 +5485,7 @@ export component AppWindow inherits Window {
                             title: "Decoding method";
                             description: "Automatic tries the fast method first. If the picture glitches, try Copy; if video is slow or choppy, try Zero-copy.";
                             Dropdown {
-                                width: 230px;
+                                width: min(230px, Scale.window-w - 80px);
                                 model: ["Automatic", "Copy (compatible)", "Zero-copy (fastest)"];
                                 current-index: root.hw-mode == 2 ? 1 : (root.hw-mode == 4 ? 2 : 0);
                                 selected => {
@@ -5484,7 +5498,7 @@ export component AppWindow inherits Window {
                             title: "Decoding method";
                             description: "If the picture looks noisy or corrupt with hardware decoding on, try another method.";
                             Dropdown {
-                                width: 230px;
+                                width: min(230px, Scale.window-w - 80px);
                                 model: ["Automatic", "Automatic (convert)", Device.linux ? "VA-API" : "DXVA2", "NVIDIA NVDEC", "Zero-copy"];
                                 current-index <=> root.hw-mode;
                                 selected => { root.set-hw-mode(self.current-index); }
@@ -5522,7 +5536,7 @@ export component AppWindow inherits Window {
                             title: "Subtitle size";
                             description: "Applies from the next video.";
                             Dropdown {
-                                width: 230px;
+                                width: min(230px, Scale.window-w - 80px);
                                 model: ["Small", "Normal", "Large", "Extra large"];
                                 current-index <=> Prefs.sub-size;
                                 selected => { Prefs.changed(); }
@@ -5532,7 +5546,7 @@ export component AppWindow inherits Window {
                             title: "Subtitle colour";
                             description: "For text subtitles. Picture subtitles keep their own look.";
                             Dropdown {
-                                width: 230px;
+                                width: min(230px, Scale.window-w - 80px);
                                 model: ["White", "Yellow", "Grey"];
                                 current-index <=> Prefs.sub-colour;
                                 selected => { Prefs.changed(); }
@@ -5555,7 +5569,7 @@ export component AppWindow inherits Window {
                             description: "The language used first when you search your server for subtitles.";
                             divider: false;
                             Dropdown {
-                                width: 230px;
+                                width: min(230px, Scale.window-w - 80px);
                                 model: ["English", "Spanish", "French", "German", "Italian", "Portuguese", "Dutch", "Russian", "Japanese", "Chinese", "Korean", "Arabic", "Polish", "Swedish", "Turkish"];
                                 current-index <=> root.sub-lang-index;
                                 selected => { root.set-sub-lang(self.current-index); }
@@ -5609,10 +5623,20 @@ export component AppWindow inherits Window {
                             }
                         }
                         SettingRow {
-                            title: "Poster size";
-                            description: "Scales the posters on the home screen and in lists.";
+                            title: "Interface size";
+                            description: "Scales everything: text, buttons, bars, search boxes and posters.";
                             Dropdown {
-                                width: 230px;
+                                width: min(230px, Scale.window-w - 80px);
+                                model: ["Smallest (75%)", "Small (85%)", "Default (100%)", "Large (110%)", "Largest (125%)"];
+                                current-index <=> root.ui-scale-index;
+                                selected => { root.set-ui-scale(self.current-index); }
+                            }
+                        }
+                        SettingRow {
+                            title: "Poster size";
+                            description: "Scales only the posters on the home screen and in lists, on top of the interface size.";
+                            Dropdown {
+                                width: min(230px, Scale.window-w - 80px);
                                 model: root.card-auto ? ["Max: Smallest", "Max: Small", "Max: Default", "Max: Large", "Max: Largest"] : ["Smallest", "Small", "Default", "Large", "Largest"];
                                 current-index <=> root.card-scale-index;
                                 selected => { root.set-card-scale(self.current-index); }
@@ -5630,7 +5654,7 @@ export component AppWindow inherits Window {
                             title: "Accent colour";
                             description: Device.linux ? "The colour the whole app is built around. Keep Foyer's own, or pick yours." : Device.desktop ? "The colour the whole app is built around. Match your Windows accent colour, or pick your own." : "The colour the whole app is built around. Follow your phone's Material You colour (from your wallpaper), or pick your own.";
                             Dropdown {
-                                width: 230px;
+                                width: min(230px, Scale.window-w - 80px);
                                 model: [Device.linux ? "Foyer brass" : Device.desktop ? "Match Windows" : (Device.touch ? "Material You" : "Match system"), "Pick a colour"];
                                 current-index <=> root.accent-mode;
                                 selected => { root.set-accent-mode(self.current-index); }
@@ -5671,13 +5695,13 @@ export component AppWindow inherits Window {
                                 VerticalLayout {
                                     x: acc.stack ? 16px : 16px + 5 * acc.sw + 4 * 10px + 32px;
                                     y: acc.stack ? 16px + acc.sw-h + 20px : 16px;
-                                    width: 240px;
+                                    width: min(240px, Scale.window-w - 80px);
                                     height: 244px;
                                     spacing: 10px;
                                     alignment: start;
                                     Heading { text: "CUSTOM"; }
                                     Rectangle {
-                                        width: 240px;
+                                        width: min(240px, Scale.window-w - 80px);
                                         height: 150px;
                                         border-radius: 2px;
                                         clip: true;
@@ -5705,7 +5729,7 @@ export component AppWindow inherits Window {
                                         }
                                     }
                                     Rectangle {
-                                        width: 240px;
+                                        width: min(240px, Scale.window-w - 80px);
                                         height: 16px;
                                         border-radius: 2px;
                                         background: @linear-gradient(90deg, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
@@ -5740,6 +5764,7 @@ export component AppWindow inherits Window {
                                         LineEdit {
                                             width: 120px;
                                             text <=> root.accent-hex;
+                                            exact: true;
                                             placeholder-text: "#RRGGBB";
                                             accepted(t) => { root.set-accent-hex(t); }
                                         }
@@ -5760,7 +5785,7 @@ export component AppWindow inherits Window {
                             description: "Experimental. Mica and Acrylic let your Windows wallpaper and accent colour show through the window (Windows 11).";
                             divider: false;
                             Dropdown {
-                                width: 230px;
+                                width: min(230px, Scale.window-w - 80px);
                                 model: ["Solid", "Mica", "Acrylic"];
                                 current-index <=> root.material-index;
                                 selected => { root.set-material(self.current-index); }
@@ -5854,7 +5879,7 @@ export component AppWindow inherits Window {
                             title: "Check requests every";
                             description: "How often requests and issues are looked at.";
                             Dropdown {
-                                width: 260px;
+                                width: min(260px, Scale.window-w - 80px);
                                 model: ["5 minutes", "10 minutes", "30 minutes", "1 hour"];
                                 current-index <=> root.notify-interval;
                                 selected => { root.set-notify-interval(self.current-index); }
@@ -5895,7 +5920,8 @@ export component AppWindow inherits Window {
                             description: "Where \"Download as file\" puts files. Leave empty for Downloads" + (Device.linux ? "/" : "\\") + "Foyer. Offline copies always stay inside Foyer.";
                             divider: false;
                             LineEdit {
-                                preferred-width: 280px;
+                                preferred-width: min(280px, Scale.window-w - 80px);
+                                exact: true;
                                 placeholder-text: Device.linux ? "Downloads/Foyer" : "Downloads\\Foyer";
                                 text <=> DownloadsUi.folder;
                                 edited(t) => { DownloadsUi.set-folder(t); }
@@ -6134,6 +6160,7 @@ export component AppWindow inherits Window {
                                 wrap: word-wrap;
                             }
                             LineEdit {
+                                exact: true;
                                 placeholder-text: "Seerr address (e.g. 192.168.1.10:5055)";
                                 text <=> root.sr-url;
                             }
@@ -6142,6 +6169,7 @@ export component AppWindow inherits Window {
                                 current-index <=> root.sr-login-kind;
                             }
                             if !(root.is-plex && root.sr-login-kind == 0): LineEdit {
+                                exact: true;
                                 placeholder-text: root.sr-login-kind == 0 ? "Media server user name" : "Email";
                                 text <=> root.sr-login;
                             }
@@ -7245,6 +7273,7 @@ export component AppWindow inherits Window {
                             description: "How many movies this person can request per period. Leave blank to use the server default.";
                             LineEdit {
                                 width: 80px;
+                                exact: true;
                                 placeholder-text: "Limit";
                                 text <=> root.sr-q-movie-limit;
                             }
@@ -7256,6 +7285,7 @@ export component AppWindow inherits Window {
                             }
                             LineEdit {
                                 width: 80px;
+                                exact: true;
                                 placeholder-text: "Days";
                                 text <=> root.sr-q-movie-days;
                             }
@@ -7272,6 +7302,7 @@ export component AppWindow inherits Window {
                             divider: false;
                             LineEdit {
                                 width: 80px;
+                                exact: true;
                                 placeholder-text: "Limit";
                                 text <=> root.sr-q-tv-limit;
                             }
@@ -7283,6 +7314,7 @@ export component AppWindow inherits Window {
                             }
                             LineEdit {
                                 width: 80px;
+                                exact: true;
                                 placeholder-text: "Days";
                                 text <=> root.sr-q-tv-days;
                             }

@@ -2,6 +2,26 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.4
+
+A size setting for the whole app, and keyboard suggestions on Android.
+
+**Interface size** (Windows, Linux and Android, including TV)
+- **Settings > Appearance > Interface size** scales everything together: text, buttons, the navigation bar, search boxes, menus, the player's controls and posters. Choose 75%, 85%, 100%, 110% or 125%. It applies at once and is remembered.
+- It works on top of your system's display scale, and stays put when you move the window to another monitor. The window itself and the picture-in-picture window keep their size.
+- On phones, enlarging stops where the buttons would no longer fit the width of the screen, so a small phone may show little difference between the two larger sizes.
+- **Poster size** is still there, for posters alone. On a phone held upright, library pages always show three posters across, whatever the size.
+
+**Keyboard suggestions** (Android)
+- **The suggestion and autocorrect bar now appears** above the keyboard (such as SwiftKey). Foyer's text fields were telling the keyboard to hide it.
+- Search-as-you-type and buttons such as Save see the word you are still typing, before you press space.
+- Server addresses, user names, colour codes and numbers ask the keyboard not to suggest, correct or capitalise. Passwords and PINs are unchanged.
+- Windows and Linux have no on-screen keyboard bar, so nothing changes there.
+
+**Accessibility**
+- Interface size can be used with a keyboard, controller or TV remote, and adds to the system text size. At 100% and above, touch targets keep their full 44 px; the two smaller sizes make them smaller, by your choice.
+- Settings on narrow screens: long titles wrap instead of being cut off, and drop-down lists stay inside their card.
+
 ## Foyer 0.36.3
 
 Faster playback, above all from one episode to the next, and library pages that work properly with a controller or remote. Everything here applies to Windows, Linux and Android (phones, tablets and TV) unless it says otherwise.

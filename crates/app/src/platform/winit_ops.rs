@@ -167,6 +167,11 @@ pub fn font_scale() -> f32 {
     1.0
 }
 
+/// Desktop windows can be made wider, so the interface size needs no limit.
+pub fn short_side() -> Option<f32> {
+    None
+}
+
 /// The system's "reduce motion" / "no animations" setting. Gnome and most Linux desktops keep it in
 /// gsettings; Windows has "Show animations in Windows" (stored as MinAnimate).
 pub fn reduce_motion() -> bool {

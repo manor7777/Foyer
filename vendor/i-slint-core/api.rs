@@ -463,6 +463,40 @@ pub enum CloseRequestResponse {
     KeepWindowShown = 1,
 }
 
+// ---- FOYER PATCH: UI scale (see FOYER_PATCH.md) ----
+crate::thread_local! {
+    static UI_SCALE: core::cell::Cell<f32> = const { core::cell::Cell::new(1.) };
+}
+
+/// The app's own scale, on top of the system's scale factor. `Window::scale_factor` includes it.
+pub fn ui_scale() -> f32 {
+    UI_SCALE.with(|s| s.get())
+}
+
+/// Sets the scale for windows that are yet to learn the system's scale factor (at startup).
+pub fn init_ui_scale(scale: f32) {
+    UI_SCALE.with(|s| s.set(scale));
+}
+
+/// Changes the scale of a window that is already up: same window, more or less room in it.
+pub fn set_ui_scale(window: &Window, scale: f32) -> Result<(), PlatformError> {
+    let system = window.scale_factor() / ui_scale();
+    init_ui_scale(scale);
+    let physical = window.size();
+    window.dispatch_event_with_result(crate::platform::WindowEvent::ScaleFactorChanged {
+        scale_factor: system,
+    })?;
+    let scale_factor = window.scale_factor();
+    window.dispatch_event_with_result(crate::platform::WindowEvent::Resized {
+        size: physical.to_logical(scale_factor),
+    })?;
+    if let Some(internal) = window.0.window_adapter().internal(crate::InternalToken) {
+        window.0.set_window_item_safe_area(internal.safe_area_inset().to_logical(scale_factor));
+    }
+    window.request_redraw();
+    Ok(())
+}
+
 impl Window {
     /// Create a new window from a window adapter
     ///
@@ -739,7 +773,8 @@ impl Window {
                 })
                 .into(),
             crate::platform::WindowEvent::ScaleFactorChanged { scale_factor } => {
-                self.0.set_scale_factor(scale_factor);
+                // FOYER PATCH: the app's own UI scale goes on top of the system's scale factor.
+                self.0.set_scale_factor(scale_factor * ui_scale());
                 WindowEventDispatchResult::Accepted
             }
             crate::platform::WindowEvent::Resized { size } => {

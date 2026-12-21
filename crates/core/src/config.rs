@@ -218,6 +218,9 @@ pub struct Config {
     pub card_scale: usize,
     #[serde(default)]
     pub card_auto: bool,
+    /// Index into UI_SCALES; 2 = 100%.
+    #[serde(default = "default_ui_scale")]
+    pub ui_scale: usize,
     /// Last window size (physical pixels) and whether it was maximised.
     #[serde(default)]
     pub win_w: u32,
@@ -290,6 +293,21 @@ impl Config {
 }
 
 pub const CARD_SCALES: [f32; 5] = [0.6, 0.8, 1.0, 1.15, 1.3];
+
+/// The whole interface, on top of the system's display scale.
+pub const UI_SCALES: [f32; 5] = [0.75, 0.85, 1.0, 1.1, 1.25];
+
+/// The scale to use for a setting (an index into UI_SCALES) on a screen whose shorter side is `short_side` units
+/// (Android's dp; None on a desktop). Below 340 units wide, rows of buttons run off a phone's screen, so enlarging
+/// stops there; the normal size is never reduced.
+pub fn fitting_ui_scale(setting: usize, short_side: Option<f32>) -> f32 {
+    let scale = UI_SCALES[setting.min(UI_SCALES.len() - 1)];
+    short_side.map_or(scale, |w| scale.min((w / 340.0).max(1.0)))
+}
+
+fn default_ui_scale() -> usize {
+    2
+}
 
 fn default_card_scale() -> usize {
     2
@@ -391,6 +409,7 @@ impl Default for Config {
             debug_logging: false,
             close_to_tray: false,
             card_scale: default_card_scale(),
+            ui_scale: default_ui_scale(),
             card_auto: false,
             win_w: 0,
             win_h: 0,
@@ -586,6 +605,24 @@ mod tests {
         assert_eq!((c.token.as_str(), c.seerr_cookie.as_str(), c.servers[0].token.as_str()), ("t", "k", "s"));
         seal_secrets(&mut c, |_| None); // sealing failed: stays readable
         assert_eq!(c.token, "t");
+    }
+
+    #[test]
+    fn enlarging_stops_where_a_phone_runs_out_of_width() {
+        assert_eq!(fitting_ui_scale(4, None), 1.25);
+        assert_eq!(fitting_ui_scale(4, Some(540.0)), 1.25); // TV
+        assert!((fitting_ui_scale(4, Some(360.0)) - 360.0 / 340.0).abs() < 0.001);
+        assert_eq!(fitting_ui_scale(2, Some(320.0)), 1.0);
+        assert_eq!(fitting_ui_scale(0, Some(320.0)), 0.75);
+        assert_eq!(fitting_ui_scale(99, None), 1.25);
+    }
+
+    #[test]
+    fn settings_from_before_the_interface_size_keep_the_normal_one() {
+        let mut v = serde_json::to_value(Config::default()).unwrap();
+        v.as_object_mut().unwrap().remove("ui_scale");
+        let c: Config = serde_json::from_value(v).unwrap();
+        assert_eq!(UI_SCALES[c.ui_scale], 1.0);
     }
 
     #[test]

@@ -245,9 +245,9 @@ bind_java_type! {
             get = TYPE_TEXT_FLAG_AUTO_CORRECT,
         },
         #[allow(non_snake_case)]
-        static TYPE_TEXT_FLAG_AUTO_COMPLETE {
+        static TYPE_TEXT_FLAG_NO_SUGGESTIONS {
             sig = jint,
-            get = TYPE_TEXT_FLAG_AUTO_COMPLETE,
+            get = TYPE_TEXT_FLAG_NO_SUGGESTIONS,
         },
     }
 }
@@ -441,15 +441,17 @@ impl JavaHelper {
                     } else {
                         0 as jint
                     };
-                    let auto_complete_flag = if hints.auto_complete {
-                        AndroidInputType::TYPE_TEXT_FLAG_AUTO_COMPLETE(env)?
-                    } else {
+                    // FOYER PATCH: upstream sets TYPE_TEXT_FLAG_AUTO_COMPLETE when auto_complete is on, but that flag
+                    // means "the app shows its own completions" and makes keyboards hide their suggestions.
+                    let suggestions_flag = if hints.auto_complete {
                         0 as jint
+                    } else {
+                        AndroidInputType::TYPE_TEXT_FLAG_NO_SUGGESTIONS(env)?
                     };
                     AndroidInputType::TYPE_CLASS_TEXT(env)?
                         | capitalization_flag
                         | auto_correct_flag
-                        | auto_complete_flag
+                        | suggestions_flag
                 }
                 InputType::Password => {
                     AndroidInputType::TYPE_TEXT_VARIATION_PASSWORD(env)?
@@ -581,8 +583,8 @@ fn callback_update_text<'local>(
     text: JString<'local>,
     cursor_position: jint,
     anchor_position: jint,
-    preedit_start: jint,
-    preedit_end: jint,
+    _preedit_start: jint,
+    _preedit_end: jint,
 ) -> Result<(), jni::errors::Error> {
     let java_str = text.to_string();
     let decoded: std::borrow::Cow<str> = (&java_str).into();
@@ -590,48 +592,22 @@ fn callback_update_text<'local>(
 
     let cursor_position = utf16_offset_to_byte_offset_clamped(&text, cursor_position as usize);
     let anchor_position = utf16_offset_to_byte_offset_clamped(&text, anchor_position as usize);
-    let preedit_start = utf16_offset_to_byte_offset_clamped(&text, preedit_start as usize);
-    let preedit_end = utf16_offset_to_byte_offset_clamped(&text, preedit_end as usize);
 
     i_slint_core::api::invoke_from_event_loop(move || {
         if let Some(adaptor) = CURRENT_WINDOW.with_borrow(|x| x.upgrade()) {
             adaptor.show_cursor_handles.set(false);
-            let event = if preedit_start != preedit_end {
-                let adjust = |pos| {
-                    if pos <= preedit_start {
-                        pos
-                    } else if pos >= preedit_end {
-                        preedit_start + (pos - preedit_end)
-                    } else {
-                        preedit_start
-                    }
-                } as i32;
-                let mut key_event = KeyEvent::default();
-                key_event.text =
-                    i_slint_core::format!("{}{}", &text[..preedit_start], &text[preedit_end..]);
-
-                InternalKeyEvent {
-                    event_type: KeyEventType::UpdateComposition,
-                    preedit_text: text[preedit_start..preedit_end].into(),
-                    preedit_selection: Some(0..(preedit_end - preedit_start) as i32),
-                    replacement_range: Some(i32::MIN..i32::MAX),
-                    cursor_position: Some(adjust(cursor_position)),
-                    anchor_position: Some(adjust(anchor_position)),
-                    key_event,
-                    ..Default::default()
-                }
-            } else {
-                let mut key_event = KeyEvent::default();
-                key_event.text = text;
-
-                InternalKeyEvent {
-                    event_type: KeyEventType::CommitComposition,
-                    replacement_range: Some(i32::MIN..i32::MAX),
-                    cursor_position: Some(cursor_position as _),
-                    anchor_position: Some(anchor_position as _),
-                    key_event,
-                    ..Default::default()
-                }
+            // FOYER PATCH: the word the keyboard is still composing goes into the field like any other text (upstream
+            // keeps it apart as preedit text). Searching as you type and buttons that read the field then see it.
+            // The keyboard's own record of what it is composing is in the Java `SlintEditable`, and stays there.
+            let mut key_event = KeyEvent::default();
+            key_event.text = text;
+            let event = InternalKeyEvent {
+                event_type: KeyEventType::CommitComposition,
+                replacement_range: Some(i32::MIN..i32::MAX),
+                cursor_position: Some(cursor_position as _),
+                anchor_position: Some(anchor_position as _),
+                key_event,
+                ..Default::default()
             };
             adaptor.window.dispatch_event(i_slint_core::platform::WindowEvent::internal(event));
         }

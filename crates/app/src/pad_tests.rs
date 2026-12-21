@@ -271,3 +271,38 @@ fn a_posters_menu_closes_when_a_row_is_chosen() {
     assert_eq!(flagged.get(), 1);
     assert_eq!(tvnav::reachable(rig.ui.window()).len(), page, "and closed again");
 }
+
+/// Settings > Interface size: same window, more or less room in it, and it survives a change of monitor.
+#[test]
+fn interface_size_scales_everything() {
+    let rig = Rig::new(1280, 720, false, 40);
+    let w = rig.ui.window();
+    for _ in 0..12 {
+        rig.press(Action::Down);
+    }
+    let film = rig.film();
+    assert!(!film.is_empty());
+    for (scale, logical) in [(0.75, 1706.67), (1.25, 1024.0), (1.0, 1280.0)] {
+        apply_ui_scale(&rig.ui, scale);
+        rig.wait(60);
+        assert_eq!(w.size(), slint::PhysicalSize::new(1280, 720), "the window itself does not change");
+        assert!((w.scale_factor() - scale).abs() < 0.001);
+        assert!((system_scale(w) - 1.0).abs() < 0.001);
+        assert!((rig.ui.global::<Scale>().get_window_w() - logical).abs() < 1.0, "the page is laid out for the new room");
+        assert_eq!(rig.film(), film, "the focus stays on the same film");
+    }
+    apply_ui_scale(&rig.ui, 0.75);
+    w.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 2.0 });
+    assert!((w.scale_factor() - 1.5).abs() < 0.001, "a new monitor's scale keeps the interface size");
+    assert!((system_scale(w) - 2.0).abs() < 0.001);
+}
+
+/// At startup the size is known before the system's scale factor is.
+#[test]
+fn interface_size_starts_with_the_saved_one() {
+    i_slint_core::api::init_ui_scale(1.25);
+    let rig = Rig::new(1280, 720, false, 10);
+    rig.ui.window().dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 1.0 });
+    assert!((rig.ui.window().scale_factor() - 1.25).abs() < 0.001);
+    assert!((system_scale(rig.ui.window()) - 1.0).abs() < 0.001);
+}

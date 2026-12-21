@@ -308,6 +308,17 @@ pub fn font_scale() -> f32 {
     .unwrap_or(1.0)
 }
 
+/// The shorter side of the room the app has, in dp (changes when a foldable is opened, or in split screen).
+pub fn short_side() -> Option<f32> {
+    with_env(|env, act| {
+        let res = env.call_method(act, "getResources", "()Landroid/content/res/Resources;", &[])?.l()?;
+        let cfg = env.call_method(&res, "getConfiguration", "()Landroid/content/res/Configuration;", &[])?.l()?;
+        env.get_field(&cfg, "smallestScreenWidthDp", "I")?.i()
+    })
+    .filter(|w| *w > 0)
+    .map(|w| w as f32)
+}
+
 /// Settings > Accessibility > "Remove animations" (or Developer options' animator scale set to off).
 pub fn reduce_motion() -> bool {
     with_env(|env, act| {

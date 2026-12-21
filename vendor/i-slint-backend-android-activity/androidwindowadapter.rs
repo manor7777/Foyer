@@ -215,7 +215,10 @@ impl AndroidWindowAdapter {
                     let scale_factor =
                         self.app.config().density().map(|dpi| dpi as f32 / 160.0).unwrap_or(1.0);
 
-                    if (scale_factor - self.window.scale_factor()).abs() > f32::EPSILON {
+                    // FOYER PATCH: the window's factor includes the app's UI scale.
+                    if (scale_factor * i_slint_core::api::ui_scale() - self.window.scale_factor()).abs()
+                        > f32::EPSILON
+                    {
                         self.window.dispatch_event_with_result(
                             WindowEvent::ScaleFactorChanged { scale_factor },
                         )?;
@@ -254,10 +257,14 @@ impl AndroidWindowAdapter {
                 let scale_factor =
                     self.app.config().density().map(|dpi| dpi as f32 / 160.0).unwrap_or(1.0);
 
-                if (scale_factor - self.window.scale_factor()).abs() > f32::EPSILON {
+                // FOYER PATCH: the window's factor includes the app's UI scale.
+                if (scale_factor * i_slint_core::api::ui_scale() - self.window.scale_factor()).abs()
+                    > f32::EPSILON
+                {
                     self.window.dispatch_event_with_result(WindowEvent::ScaleFactorChanged {
                         scale_factor,
                     })?;
+                    let scale_factor = self.window.scale_factor();
                     self.window.dispatch_event_with_result(WindowEvent::Resized {
                         size: self.size().to_logical(scale_factor),
                     })?;

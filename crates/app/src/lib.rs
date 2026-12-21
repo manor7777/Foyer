@@ -116,7 +116,7 @@ use seerr::SeerrState;
 use foyer_core::color::{parse_hex, rgb_to_hsv};
 use foyer_core::{
     Picture, clock, data_dir, decide, duration_label, fmt_bps, fmt_size, home_order, load_config, quality_label, save_config, skip_step_index, Config, Quality, SavedServer, AUTOPLAY_STREAK_LIMIT,
-    CARD_SCALES, HOME_ROWS, PRESETS, SKIP_STEPS,
+    fitting_ui_scale, CARD_SCALES, UI_SCALES, HOME_ROWS, PRESETS, SKIP_STEPS,
 };
 
 // ---------------------------------------------------------------- config
@@ -928,6 +928,20 @@ struct Ctx {
     restart: Arc<Mutex<Option<f64>>>,
     /// No window: a background notification check in a process Android started for it.
     headless: bool,
+}
+
+/// The system's display scale alone, for sizes that Settings > Interface size leaves as they are (the
+/// picture-in-picture window).
+fn system_scale(w: &slint::Window) -> f32 {
+    w.scale_factor() / i_slint_core::api::ui_scale()
+}
+
+/// Settings > Interface size, while the window is up.
+fn apply_ui_scale(ui: &AppWindow, scale: f32) {
+    ui.global::<Scale>().set_ui(scale);
+    if let Err(e) = i_slint_core::api::set_ui_scale(ui.window(), scale) {
+        applog(&format!("interface size: {e}"));
+    }
 }
 
 impl Ctx {
@@ -2431,6 +2445,7 @@ impl Ctx {
         ui.set_hide_spoilers(s.cfg.hide_spoilers);
         ui.set_desc_icon(s.cfg.desc_icon);
         ui.set_watchlist_auto(s.cfg.watchlist_autoremove);
+        ui.set_ui_scale_index(s.cfg.ui_scale.min(UI_SCALES.len() - 1) as i32);
         ui.set_card_scale_index(s.cfg.card_scale.min(CARD_SCALES.len() - 1) as i32);
         ui.global::<Scale>().set_base(CARD_SCALES[s.cfg.card_scale.min(CARD_SCALES.len() - 1)]);
         ui.global::<Scale>().set_auto(s.cfg.card_auto);
@@ -3731,7 +3746,7 @@ impl Ctx {
             if w.is_maximized() {
                 w.set_maximized(false);
             }
-            let sf = w.scale_factor();
+            let sf = system_scale(w);
             let pw = self.st.lock().unwrap().pip_width.unwrap_or((480.0 * sf) as u32);
             let ph = (pw as f32 / ui.get_video_aspect().max(0.2)) as u32;
             platform::set_decorations(w, false);
@@ -3774,10 +3789,10 @@ impl Ctx {
         let (p0, s0) = (w.position(), w.size());
         let (w0, h0) = (s0.width as i32, s0.height as i32);
         let aspect = ui.get_video_aspect().max(0.2);
-        let min_w = (240.0 * w.scale_factor()) as i32;
+        let min_w = (240.0 * system_scale(w)) as i32;
         let max_w = platform::monitor_area(w).map_or(i32::MAX, |m| m.2 as i32).max(min_w);
         // Fixed-size video target for the whole drag (see PIP_TEX), big enough that it stays sharp.
-        let tw = w0.max((1280.0 * w.scale_factor()) as i32).min(max_w.max(w0));
+        let tw = w0.max((1280.0 * system_scale(w)) as i32).min(max_w.max(w0));
         PIP_TEX.store(((tw as u64) << 32) | (tw as f32 / aspect).round() as u64, Ordering::Relaxed);
         ui.set_pip_tex(true);
         let weak = self.ui.clone();
@@ -5829,6 +5844,10 @@ pub fn run() -> Result<(), slint::PlatformError> {
     *SUB_PREF.lock().unwrap() = cfg.sub_pref.clone();
     *PICTURES.lock().unwrap() = cfg.pictures.clone();
     *VERSIONS.lock().unwrap() = cfg.versions.clone();
+    // Before the window opens, so its first frame already has the chosen size.
+    let ui_scale = fitting_ui_scale(cfg.ui_scale, platform::short_side());
+    i_slint_core::api::init_ui_scale(ui_scale);
+    ui.global::<Scale>().set_ui(ui_scale);
     let ctx = Ctx::new(ui.as_weak(), rt.handle().clone(), surface, cfg, false);
     #[cfg(target_os = "android")]
     {
@@ -6385,6 +6404,18 @@ pub fn run() -> Result<(), slint::PlatformError> {
     ui.on_fav_letter_picked(move |l| c.fav_letter_picked(l.to_string()));
     let c = ctx.clone();
     ui.on_fav_search(move |q| c.fav_search(q.to_string()));
+    let c = ctx.clone();
+    ui.on_set_ui_scale(move |i| {
+        let i = (i.max(0) as usize).min(UI_SCALES.len() - 1);
+        c.update_cfg(|cfg| cfg.ui_scale = i);
+        let ui = c.ui.clone();
+        // Once the drop-down has closed and this event is done with: everything on screen moves.
+        slint::Timer::single_shot(Duration::ZERO, move || {
+            if let Some(ui) = ui.upgrade() {
+                apply_ui_scale(&ui, fitting_ui_scale(i, platform::short_side()));
+            }
+        });
+    });
     let c = ctx.clone();
     ui.on_set_card_scale(move |i| {
         let i = (i.max(0) as usize).min(CARD_SCALES.len() - 1);
@@ -6946,6 +6977,11 @@ Place libmpv-2.dll (or mpv-1.dll) next to foyer.exe and restart."));
             // Android: follow Settings > Display > Font size (text only: the interface itself keeps its size).
             if cfg!(target_os = "android") {
                 ui.global::<Scale>().set_text_scale(platform::font_scale().clamp(1.0, 1.5));
+                // A foldable was opened or closed, or the screen split: the interface size may fit differently.
+                let scale = fitting_ui_scale(c.st.lock().unwrap().cfg.ui_scale, platform::short_side());
+                if (scale - i_slint_core::api::ui_scale()).abs() > 0.001 && !ui.get_pip() {
+                    apply_ui_scale(&ui, scale);
+                }
             }
             // Follow the system's "reduce motion" setting (looked up now and then; it can be a process call).
             let n = tick.get();
