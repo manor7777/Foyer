@@ -25,6 +25,10 @@ export global DpadNav {
     in-out property <bool> pad: false;
     /// 0 up, 1 right, 2 down, 3 left (see tvnav.rs).
     callback step(int);
+    /// A menu was opened with the keyboard or a controller: put the focus on its n-th row.
+    callback menu-opened(int);
+    /// "Load more" was pressed while it had the focus: move on to the first new entry once it is there.
+    callback follow-more();
     /// The focused control is in the navigation rail; set from Rust. On TV the rail opens with its labels then.
     in-out property <bool> in-nav: false;
 }
@@ -367,13 +371,8 @@ component Dropdown inherits Rectangle {
     fs := FocusScope {
         key-pressed(e) => {
             if (e.text == Key.Return || e.text == " ") {
-                if (Device.tv) {
-                    // a remote can't pick from a popup list: Select steps to the next choice instead
-                    root.current-index = mod(root.current-index + 1, max(1, root.model.length));
-                    root.selected(root.model[root.current-index]);
-                } else {
-                    pop.show();
-                }
+                pop.show();
+                DpadNav.menu-opened(root.current-index);
                 return accept;
             }
             return reject;
@@ -388,6 +387,8 @@ component Dropdown inherits Rectangle {
         clicked => { pop.show(); }
     }
     pop := PopupWindow {
+        // Rows close it themselves, so a click and the remote's Select behave the same.
+        close-policy: close-on-click-outside;
         x: 0px;
         y: root.height + 2px;
         width: max(root.width, 200px);
@@ -433,11 +434,12 @@ component Dropdown inherits Rectangle {
                             vertical-alignment: center;
                             overflow: elide;
                         }
-                        ra := TouchArea {
+                        ra := Tap {
                             clicked => {
                                 Haptic.fire(0);
                                 root.current-index = i;
                                 root.selected(t);
+                                pop.close();
                             }
                         }
                     }
@@ -1594,6 +1596,7 @@ component PillButton inherits Rectangle {
     in property <bool> primary: false;
     in property <bool> enabled: true;
     callback clicked();
+    out property <bool> focused: fs.has-focus;
     /// TV: the remote starts on this button when it appears (the detail page's Play).
     in property <bool> focus-on-show: false;
     init => { if Device.tv && root.focus-on-show { fs.focus(); } }
@@ -1849,17 +1852,8 @@ component GlassArrow inherits Rectangle {
         y: (parent.height - self.height) / 2;
         transform-rotation: root.turn;
     }
-    fs := FocusScope {
-        key-pressed(e) => {
-            if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; }
-            return reject;
-        }
-    }
-    Rectangle {
-        border-radius: root.border-radius;
-        border-width: fs.has-focus ? 3px : 0px;
-        border-color: Palette.accent-background;
-    }
+    // For the mouse only: a keyboard or controller scrolls by moving the focus. When these could take the focus they
+    // sat over the A-Z chips, so Select on what looked like a letter only scrolled the bar.
     ta := TouchArea { clicked => { root.clicked(); } }
 }
 
@@ -4865,7 +4859,7 @@ export component AppWindow inherits Window {
                         PillButton {
                             text: "Load more";
                             primary: true;
-                            clicked => { root.lib-more(); }
+                            clicked => { if self.focused { DpadNav.follow-more(); } root.lib-more(); }
                         }
                     }
 }
@@ -6660,7 +6654,7 @@ export component AppWindow inherits Window {
                         PillButton {
                             text: "Load more";
                             primary: true;
-                            clicked => { root.sr-req-load-more(); }
+                            clicked => { if self.focused { DpadNav.follow-more(); } root.sr-req-load-more(); }
                         }
                     }
                 }
@@ -6719,7 +6713,7 @@ export component AppWindow inherits Window {
                         PillButton {
                             text: "Load more";
                             primary: true;
-                            clicked => { root.sr-browse-load-more(); }
+                            clicked => { if self.focused { DpadNav.follow-more(); } root.sr-browse-load-more(); }
                         }
                     }
                 }
@@ -6964,7 +6958,7 @@ export component AppWindow inherits Window {
                         PillButton {
                             text: "Load more";
                             primary: true;
-                            clicked => { root.sr-issue-load-more(); }
+                            clicked => { if self.focused { DpadNav.follow-more(); } root.sr-issue-load-more(); }
                         }
                     }
                 }

@@ -107,7 +107,9 @@ fn window_size(window: &slint::Window) -> (f32, f32) {
 fn current(window: &slint::Window) -> Option<(ItemRc, R)> {
     let win = WindowInner::from_pub(window);
     let item = win.focus_item.borrow().upgrade()?;
-    if !item.is_visible() {
+    // Scrolled out of view still counts: the next press carries on from there (and scrolls back to it) instead of
+    // starting over at the top of the page, which is what happened after "Load more" pushed its button off screen.
+    if !item.is_visible_or_clipped_by_flickable() {
         return None;
     }
     let r = rect(&item);
@@ -272,4 +274,67 @@ pub fn focus_start(window: &slint::Window, nav: bool) -> bool {
         }
         None => false,
     }
+}
+
+/// Where the focused control is on screen, to find the same one again after going back to this page.
+pub fn anchor(window: &slint::Window) -> Option<(f32, f32)> {
+    current(window).map(|(_, r)| (r.x0, r.y0))
+}
+
+/// Focuses the control at `at` (from `anchor`); with `nearest`, the closest one if none is exactly there.
+pub fn focus_at(window: &slint::Window, at: (f32, f32), nearest: bool) -> bool {
+    let off = |r: &R| (r.x0 - at.0).abs() + (r.y0 - at.1).abs();
+    let all = candidates(WindowInner::from_pub(window), window_size(window));
+    match all.iter().min_by(|a, b| off(&a.1).total_cmp(&off(&b.1))) {
+        Some((item, r)) if nearest || off(r) < 6.0 => {
+            focus(window, item);
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Focuses the `n`-th control of what is on top (the rows of a menu that just opened).
+pub fn focus_nth(window: &slint::Window, n: usize) {
+    let all = candidates(WindowInner::from_pub(window), window_size(window));
+    if let Some((item, _)) = all.get(n).or(all.first()) {
+        focus(window, item);
+    }
+}
+
+/// The "Load more" button being followed, and how many controls come before it.
+pub struct More {
+    button: ItemRc,
+    before: usize,
+}
+
+/// Call when "Load more" is pressed with the focus on it.
+pub fn more_start(window: &slint::Window) -> Option<More> {
+    let (button, _) = current(window)?;
+    let all = candidates(WindowInner::from_pub(window), window_size(window));
+    let before = all.iter().position(|(i, _)| *i == button)?;
+    Some(More { button, before })
+}
+
+/// Moves the focus to the first entry that was added where the button was. True when there is nothing left to wait for.
+pub fn more_step(window: &slint::Window, more: &More) -> bool {
+    // The person moved on by themselves: leave the focus with them.
+    if current(window).is_some_and(|(i, _)| i != more.button) {
+        return true;
+    }
+    let all = candidates(WindowInner::from_pub(window), window_size(window));
+    match all.get(more.before) {
+        Some((item, _)) if *item != more.button => {
+            focus(window, item);
+            true
+        }
+        _ => false,
+    }
+}
+
+/// What the remote can reach, for the tests: (left, top, right, bottom, focused).
+#[cfg(test)]
+pub fn reachable(window: &slint::Window) -> Vec<(f32, f32, f32, f32, bool)> {
+    let now = current(window).map(|(i, _)| i);
+    candidates(WindowInner::from_pub(window), window_size(window)).into_iter().map(|(i, r)| (r.x0, r.y0, r.x1, r.y1, now.as_ref() == Some(&i))).collect()
 }

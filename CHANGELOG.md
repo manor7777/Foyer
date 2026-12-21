@@ -2,6 +2,21 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.3
+
+Fixes for library pages with a controller or remote, and a faster start for the next episode.
+
+**Windows, Linux and Android (phones, tablets and TV)**
+- **Next episode starts sooner**: shortly before the "Play next" prompt appears, Foyer fetches the start of the next episode (about 20 seconds of it, 8 to 64 MB; at most 24 MB on Android) and keeps it in memory, so it opens without waiting for a distant server. It is dropped if you stop watching. It applies when the episode plays in original quality; a converted (lower quality) stream is made by the server as it plays, so it can't be fetched early.
+- **Load more**: with a controller or remote, the focus moves on to the first new title. Pressing Down used to jump back to the top of the list.
+- **Going back to a library or genre page** returns to where you were, even after Load more (it used to reload only the first 120 titles), and puts a controller's or remote's focus back on the title you opened.
+- **Searching inside a library** (Emby and Jellyfin) now asks the server to search everything in it; the search text could be ignored before.
+- A new sort, genre, letter or search starts at the top of the list.
+
+**Accessibility**
+- Drop-down lists (such as sort and genre) can be used with a controller, a remote or the keyboard: the list opens on the current choice, the arrows move through it with a visible focus ring, Select picks and Back closes. On TV, Select used to step blindly to the next choice.
+- The scroll arrows over the A-Z bar and other rows (Windows and Linux) no longer take the focus. A controller could land on one instead of the letter under it, so pressing A only scrolled the bar.
+
 ## Foyer 0.36.2
 
 A fix for scrolling on phones.

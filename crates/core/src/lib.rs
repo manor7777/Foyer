@@ -8,6 +8,7 @@ mod quality;
 pub mod color;
 pub mod dlna;
 pub mod gcast;
+pub mod preload;
 pub mod refresh;
 pub mod remote;
 

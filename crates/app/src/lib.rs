@@ -817,14 +817,29 @@ enum Page {
     Recordings,
 }
 
+/// How a page was left, so going back to it returns to the same place.
+#[derive(Default, Clone, Copy)]
+struct LeftAt {
+    scroll: f32,
+    /// Titles loaded on a library or genre page (0 on other pages).
+    loaded: usize,
+    /// Where the focused control was, when a remote, a controller or the keyboard was in use.
+    focus: Option<(f32, f32)>,
+}
+
+/// How many titles a library or genre page loads at a time.
+const GRID_PAGE: usize = 120;
+
 struct State {
     client: Option<Client>,
     user: Option<User>,
     cfg: Config,
     nav: Vec<Page>,
-    /// Scroll position each page in `nav` was left at, and the one to restore on the page being shown.
-    nav_scroll: Vec<f32>,
-    restore_scroll: Option<f32>,
+    /// How each page in `nav` was left, and what to restore on the page being shown.
+    nav_left: Vec<LeftAt>,
+    restore: Option<LeftAt>,
+    /// How many titles the library or genre page being reopened had loaded, so "Load more" need not be pressed again.
+    reload_count: usize,
     playing: bool,
     block_back_until: Instant,
     series_id: Option<String>,
@@ -925,8 +940,9 @@ impl Ctx {
                 user: None,
                 cfg,
                 nav: Vec::new(),
-                nav_scroll: Vec::new(),
-                restore_scroll: None,
+                nav_left: Vec::new(),
+                restore: None,
+                reload_count: 0,
                 playing: false,
                 block_back_until: Instant::now(),
                 series_id: None,
@@ -1122,7 +1138,7 @@ impl Ctx {
                     let mut s = ctx.st.lock().unwrap();
                     if s.nav.len() > 1 {
                         s.nav.pop();
-                        s.restore_scroll = s.nav_scroll.get(s.nav.len().saturating_sub(1)).copied();
+                        s.restore = s.nav_left.get(s.nav.len().saturating_sub(1)).copied();
                         s.nav.last().cloned()
                     } else {
                         None
@@ -1302,31 +1318,34 @@ impl Ctx {
         if push && matches!(page, Page::SeerrDiscover) {
             self.st.lock().unwrap().sr.search.clear();
         }
-        let target_y = {
+        let target = {
             let mut s = self.st.lock().unwrap();
-            let live = self.ui.upgrade().map_or(0.0, |ui| ui.global::<PageScroll>().get_y());
+            let (live, focus) = self.ui.upgrade().map_or((0.0, None), |ui| (ui.global::<PageScroll>().get_y(), if dpad_in_use(&ui) { tvnav::anchor(ui.window()) } else { None }));
+            s.reload_count = 0;
             let target = if push {
-                // Leaving a page: remember where it was scrolled to, and start the new one at the top.
-                let top = s.nav.len().saturating_sub(1);
-                if !s.nav.is_empty() {
-                    let n = s.nav.len();
-                    s.nav_scroll.resize(n, 0.0);
-                    s.nav_scroll[top] = live;
+                // Leaving a page: remember how it was left, and start the new one at the top.
+                if let Some(top) = s.nav.len().checked_sub(1) {
+                    let loaded = match s.nav.last() {
+                        Some(Page::Library { .. }) => s.lib.loaded,
+                        Some(Page::Genre { .. }) => s.genre_more.as_ref().map_or(0, |g| g.2),
+                        _ => 0,
+                    };
+                    s.nav_left.resize(top + 1, LeftAt::default());
+                    s.nav_left[top] = LeftAt { scroll: live, loaded, focus };
                 }
                 if matches!(s.nav.last(), Some(Page::Library { .. })) {
                     s.lib_saved = Some(s.lib.clone());
                 }
                 s.nav.push(page.clone());
-                0.0
+                Some(LeftAt::default())
             } else {
-                // Back to a page: where it was left. Reloading the same page: leave it where it is.
-                match s.restore_scroll.take() {
-                    Some(y) => y,
-                    None => f32::NAN,
-                }
+                // Back to a page: as it was left. Reloading the same page: leave it where it is.
+                let left = s.restore.take();
+                s.reload_count = left.map_or(0, |l| l.loaded);
+                left
             };
             let n = s.nav.len();
-            s.nav_scroll.truncate(n);
+            s.nav_left.truncate(n);
             if let Some(ui) = self.ui.upgrade() {
                 ui.set_can_go_back(s.nav.len() > 1);
                 ui.set_current_lib(match s.nav.last() {
@@ -1336,11 +1355,11 @@ impl Ctx {
             }
             target
         };
-        if !target_y.is_nan() {
+        if let Some(left) = target {
             if let Some(ui) = self.ui.upgrade() {
                 ui.global::<PageScroll>().set_y(0.0);
             }
-            self.restore_scroll_later(target_y);
+            self.restore_later(left);
         }
         match page {
             Page::Home => self.show_home(),
@@ -1395,7 +1414,7 @@ impl Ctx {
                 return;
             }
             s.nav.pop();
-            s.restore_scroll = s.nav_scroll.get(s.nav.len().saturating_sub(1)).copied();
+            s.restore = s.nav_left.get(s.nav.len().saturating_sub(1)).copied();
             s.nav.last().cloned()
         };
         if let Some(p) = page {
@@ -1403,35 +1422,62 @@ impl Ctx {
         }
     }
 
-    /// Scrolls the page just opened back to `y` (negative = scrolled down). Lists and pictures load
-    /// after the page appears, so it waits until the page is long enough, then jumps there. Gives up if the person scrolls first.
-    fn restore_scroll_later(&self, y: f32) {
-        thread_local! {
-            static RESTORE: std::cell::RefCell<Option<slint::Timer>> = const { std::cell::RefCell::new(None) };
-        }
-        if y > -1.0 {
-            RESTORE.with(|r| *r.borrow_mut() = None);
+    /// Puts the page just opened back as it was left: its scroll position, then the focus. Lists and pictures load
+    /// after the page appears, so it waits until the page is long enough. Gives up if the person scrolls or moves first.
+    fn restore_later(&self, left: LeftAt) {
+        let y = left.scroll;
+        if y > -1.0 && left.focus.is_none() {
+            restore_cancel();
             return;
         }
         let weak = self.ui.clone();
         let tries = std::cell::Cell::new(0u32);
+        let ticks = std::cell::Cell::new(0u32);
+        // Ticks for which the page has stayed where it was put.
+        let held = std::cell::Cell::new(0u32);
         let timer = slint::Timer::default();
         timer.start(slint::TimerMode::Repeated, Duration::from_millis(16), move || {
             let Some(ui) = weak.upgrade() else { return };
             let g = ui.global::<PageScroll>();
-            let stop = || RESTORE.with(|r| *r.borrow_mut() = None);
-            tries.set(tries.get() + 1);
-            if g.get_y() < -1.0 {
-                // The person scrolled before we got there: leave it.
-                stop();
-            } else if g.get_range() >= -y - 2.0 {
-                // The page is long enough: jump straight back (a glide felt slow).
-                g.set_y(y);
-                stop();
-            } else if tries.get() > 190 {
-                // Never got long enough (about 3 s): go as far as it does.
-                g.set_y(-g.get_range().max(0.0));
-                stop();
+            ticks.set(ticks.get() + 1);
+            // The clock (about 3 s) only runs once the server has answered; a long library takes a while (30 s at most).
+            let loading = ui.get_busy() && ticks.get() < 1900;
+            if !loading {
+                tries.set(tries.get() + 1);
+            }
+            let late = tries.get() > 190;
+            let now = g.get_y();
+            if y < -1.0 && held.get() == 0 {
+                if now < -1.0 {
+                    // The person scrolled before we got there: leave it.
+                    return restore_cancel();
+                }
+                if g.get_range() >= -y - 2.0 {
+                    // The page is long enough: jump straight back (a glide felt slow).
+                    g.set_y(y);
+                } else if late {
+                    // Never got long enough: go as far as it does.
+                    g.set_y(-g.get_range().max(0.0));
+                } else {
+                    return;
+                }
+                held.set(1);
+                return;
+            }
+            // `range` can still be the previous page's for a moment, and an emptied list snaps back to the top when its
+            // titles arrive: then go there again.
+            if y < -1.0 && now > -1.0 && !late {
+                held.set(0);
+                return;
+            }
+            held.set(held.get() + 1);
+            if loading || (held.get() < 10 && !late) {
+                return;
+            }
+            let Some(at) = left.focus else { return restore_cancel() };
+            // Looking through every control is not free, so not on every tick.
+            if (late || ticks.get() % 4 == 0) && (tvnav::focus_at(ui.window(), at, late) || late) {
+                restore_cancel();
             }
         });
         RESTORE.with(|r| *r.borrow_mut() = Some(timer));
@@ -1804,14 +1850,14 @@ impl Ctx {
 
     /// The first (or next) page of the genre on screen. A big library's genre is far too long for one request.
     fn load_genre(&self, append: bool) {
-        const PAGE: usize = 120;
         let Some((client, uid)) = self.session() else { return };
         let Some((name, kind, offset)) = self.st.lock().unwrap().genre_more.clone() else { return };
         let offset = if append { offset } else { 0 };
+        let count = self.grid_count(append);
         let my = if append { self.gen.load(Ordering::SeqCst) } else { self.begin() };
         let ctx = self.clone();
         self.rt.spawn(async move {
-            match client.genre_page(&uid, &name, &kind, offset, PAGE).await {
+            match client.genre_page(&uid, &name, &kind, offset, count).await {
                 Ok((items, total)) => {
                     let loaded = offset + items.len();
                     {
@@ -1831,6 +1877,12 @@ impl Ctx {
                 Err(e) => ctx.fail(my, e),
             }
         });
+    }
+
+    /// How many titles to ask for: one page, or everything that was loaded when a page is reopened by going back to it.
+    fn grid_count(&self, append: bool) -> usize {
+        let back = std::mem::take(&mut self.st.lock().unwrap().reload_count);
+        if append { GRID_PAGE } else { back.max(GRID_PAGE) }
     }
 
     /// "Load more" on a grid page: the library's next page, or the genre's.
@@ -2138,7 +2190,7 @@ impl Ctx {
             letter: lv.letter.clone(),
             search: lv.search.clone(),
             start: offset,
-            limit: 120,
+            limit: self.grid_count(append),
         };
         let ctx = self.clone();
         self.rt.spawn(async move {
@@ -2242,6 +2294,11 @@ impl Ctx {
             let mut st = self.st.lock().unwrap();
             f(&mut st.lib);
             st.lib.loaded = 0;
+        }
+        // A new sort, filter or search starts at the top, or a short result would be off the screen.
+        restore_cancel();
+        if let Some(ui) = self.ui.upgrade() {
+            ui.global::<PageScroll>().set_y(0.0);
         }
         self.load_library(false);
     }
@@ -4170,6 +4227,8 @@ impl Ctx {
                 }
             }
             let last_id = source.id().to_string();
+            // Closed instead of moving on: let go of what was fetched for the next episode.
+            drop(take_preload("", ""));
             REMOTE_QUEUE.lock().unwrap().clear();
             let ctx2 = ctx.clone();
             applog("play: play thread finished, handing back to the UI");
@@ -4891,6 +4950,51 @@ fn prefetched_item(id: &str) -> Option<Item> {
     }
 }
 
+/// The next episode's opening part, fetched while this one ends: (item, version, what has arrived).
+static NEXT_MEDIA: Mutex<Option<(String, String, foyer_core::preload::Preload)>> = Mutex::new(None);
+/// Bumped whenever an episode opens or closes, so a preload still being set up for an earlier one is dropped.
+static PRELOAD_GEN: AtomicU64 = AtomicU64::new(0);
+/// How long before the "Play next" prompt the preload starts.
+const PRELOAD_LEAD_SECS: f64 = 45.0;
+
+/// Drops any preload and returns it if it is for this item and version.
+fn take_preload(item: &str, source: &str) -> Option<foyer_core::preload::Preload> {
+    let mut g = NEXT_MEDIA.lock().unwrap();
+    PRELOAD_GEN.fetch_add(1, Ordering::SeqCst);
+    g.take().filter(|(i, s, _)| i == item && s == source).map(|(_, _, p)| p)
+}
+
+/// Fetches the start of the next episode into memory. Only when it will play as the original file: a converted
+/// stream is made by the server as it plays.
+fn preload_next(rt: &Handle, client: &Client, uid: &str, id: String, quality: Quality, measured: Option<f64>) {
+    let gen = PRELOAD_GEN.load(Ordering::SeqCst);
+    let (rt2, client, uid) = (rt.clone(), client.clone(), uid.to_string());
+    rt.spawn(async move {
+        if downloads::offline_path(&id).is_some() {
+            return;
+        }
+        let known = NEXT_ITEM.lock().unwrap().as_ref().filter(|(n, _)| *n == id).map(|(_, i)| i.clone());
+        let item = match known {
+            Some(i) => i,
+            None => match client.item(&uid, &id).await {
+                Ok(i) => i,
+                Err(_) => return,
+            },
+        };
+        let Some(source) = chosen_source(&item) else { return };
+        if decide(quality, source.bitrate, measured).0.is_some() || !source.media_streams.iter().any(|m| m.kind == "Video") {
+            return;
+        }
+        let Ok(url) = client.stream_url(&item.id, &source.id, &uuid::Uuid::new_v4().simple().to_string(), None, None, None) else { return };
+        let size = foyer_core::preload::head_bytes(source.bitrate, cfg!(target_os = "android"));
+        let mut slot = NEXT_MEDIA.lock().unwrap();
+        if PRELOAD_GEN.load(Ordering::SeqCst) == gen {
+            applog(&format!("preload: fetching up to {} MB of the next episode", size >> 20));
+            *slot = Some((id, source.id.clone(), foyer_core::preload::Preload::start(&rt2, url, size)));
+        }
+    });
+}
+
 fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv) -> PlayResult {
     // Resolve what to play.
     let session = uuid::Uuid::new_v4().simple().to_string();
@@ -5123,6 +5227,17 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
         }
         None => thumbs::stop(),
     }
+    // The start of this episode may already be here (fetched while the last one ended): play it through a local address
+    // that answers from memory first. A system-wide web proxy would be asked for that address too, so not then.
+    let ready = take_preload(&item_id, &source_id);
+    let proxied = ["http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"].iter().any(|v| std::env::var_os(v).is_some_and(|s| !s.is_empty()));
+    let served = ready.filter(|_| method == "DirectPlay" && url.starts_with("http") && !proxied).and_then(|p| {
+        let bytes = p.loaded();
+        let s = rt.block_on(p.serve(url.clone()));
+        applog(&format!("preload: {} KB ready, {}", bytes >> 10, if s.is_some() { "used" } else { "not used" }));
+        s
+    });
+    let mpv_url = served.as_ref().map_or(url.as_str(), |s| s.url.as_str());
     let (rtx, rh) = spawn_reporter(rt, client.clone(), item_id.clone(), source_id, session, method);
 
     // Show the title in the control strip.
@@ -5159,8 +5274,13 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
             let _ = env.tx.send(player::Control::Quit);
         }
     }
+    let play_quality = match src {
+        Source::Item { quality, .. } => *quality,
+        _ => Quality::Direct,
+    };
+    let mut preloading = false;
     let outcome = player::play(
-        &url,
+        mpv_url,
         &player::Options { title, start_secs: start, external_subs: ext_subs, decoupled, audio_pos, hw_decode: env.hw_decode, hw_mode: env.hw_mode as u8, audio_level: env.audio_level, keep_open: !env.autoplay && next_ep.is_some(), picture: (picture.mode, picture.zoom), debug_log: DEBUG.load(Ordering::Relaxed).then(|| logs_dir().join("mpv.log").to_string_lossy().into_owned()), extra: prefs::player_options(is_live) },
         &env.controls,
         &env.surface,
@@ -5203,6 +5323,14 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
                 } else {
                     0
                 };
+                // Have the next episode's opening here by the time the prompt shows.
+                if let (Some(n), false) = (&next_ep, preloading || OFFLINE.load(Ordering::SeqCst)) {
+                    if t.duration > 0.0 && (t.eof || pos >= credits_at.min(t.duration) - PRELOAD_LEAD_SECS) {
+                        preloading = true;
+                        let measured = env.bandwidth.lock().unwrap().map(|(_, v)| v);
+                        preload_next(rt, client, uid, n.clone(), play_quality, measured);
+                    }
+                }
                 if kind != k.kind {
                     k.kind = kind;
                     let next_title = if kind == 2 { k.eps.get(k.cur + 1).map(|e| e.1.clone()).unwrap_or_default() } else { String::new() };
@@ -5237,6 +5365,7 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
         k.live = false;
         while env.controls.try_recv().is_ok() {}
     }
+    drop(served);
     thumbs::stop();
     applog("play: mpv finished");
     // Keep the screen awake across the handover to the next episode (the next player turns it off at the end).
@@ -5338,6 +5467,7 @@ fn remote_action(ui: &AppWindow, action: Action) {
     let w = ui.window();
     // Nothing focused yet: the first press only shows where the focus is.
     if !playing && action != Action::Back && !tvnav::has_focus(w) {
+        restore_cancel();
         tvnav::focus_start(w, false);
         return;
     }
@@ -5368,6 +5498,45 @@ fn remote_handler(weak: Weak<AppWindow>) -> impl Fn(Action) + Send + 'static {
 
 /// Frames per second of what is playing, as f64 bits (0 when nothing is).
 static VIDEO_FPS: AtomicU64 = AtomicU64::new(0);
+
+thread_local! {
+    /// Running while a page is being put back as it was left (see `restore_later`).
+    static RESTORE: std::cell::RefCell<Option<slint::Timer>> = const { std::cell::RefCell::new(None) };
+    /// Running while "Load more" fetches the entries the focus should move on to.
+    static FOLLOW: std::cell::RefCell<Option<slint::Timer>> = const { std::cell::RefCell::new(None) };
+}
+
+fn restore_cancel() {
+    // Taken out first: dropping a timer from inside its own callback must not happen while the cell is borrowed.
+    let old = RESTORE.with(|r| r.borrow_mut().take());
+    drop(old);
+}
+
+fn follow_cancel() {
+    let old = FOLLOW.with(|r| r.borrow_mut().take());
+    drop(old);
+}
+
+/// Something other than a pointer moves the focus: a TV remote or a game controller.
+fn dpad_in_use(ui: &AppWindow) -> bool {
+    ui.global::<Device>().get_tv() || ui.global::<DpadNav>().get_pad()
+}
+
+/// "Load more" was pressed with the focus on it: once the new entries are there, move to the first of them. The button
+/// itself is pushed far down the page, or goes away.
+fn follow_more(ui: &AppWindow) {
+    let Some(more) = tvnav::more_start(ui.window()) else { return };
+    let weak = ui.as_weak();
+    let started = Instant::now();
+    let timer = slint::Timer::default();
+    timer.start(slint::TimerMode::Repeated, Duration::from_millis(50), move || {
+        let Some(ui) = weak.upgrade() else { return };
+        if tvnav::more_step(ui.window(), &more) || started.elapsed() > Duration::from_secs(30) {
+            follow_cancel();
+        }
+    });
+    FOLLOW.with(|f| *f.borrow_mut() = Some(timer));
+}
 
 impl Ctx {
     /// Matches the screen's refresh rate to the video while it plays full screen, and puts it back after.
@@ -5435,6 +5604,50 @@ pub(crate) fn background_check() {
 
 // ---------------------------------------------------------------- main
 
+/// TV remote: arrows move focus to the nearest control that way (tvnav.rs); 4 = to the navigation
+/// rail; 5 = into a dialog that just opened. Run after the current key event has finished, not from inside its handler.
+fn wire_dpad(ui: &AppWindow) {
+    let step = |weak: Weak<AppWindow>, dir: i32| {
+        // A dialog that just opened is only built on the next frame; give it a moment.
+        slint::Timer::single_shot(Duration::from_millis(if dir == 5 { 120 } else { 0 }), move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let w = ui.window();
+            if dir == 4 {
+                tvnav::focus_start(w, true);
+            } else if dir == 5 {
+                tvnav::settle(w);
+            } else {
+                tvnav::step(w, dir);
+            }
+            ui.global::<DpadNav>().set_in_nav(tvnav::focus_in_nav(w));
+        });
+    };
+    let weak = ui.as_weak();
+    ui.on_dpad(move |dir| {
+        restore_cancel();
+        step(weak.clone(), dir)
+    });
+    let weak = ui.as_weak();
+    ui.global::<DpadNav>().on_step(move |dir| step(weak.clone(), dir));
+    let weak = ui.as_weak();
+    ui.global::<DpadNav>().on_menu_opened(move |row| {
+        // The menu is only built on the next frame.
+        let weak = weak.clone();
+        slint::Timer::single_shot(Duration::from_millis(30), move || {
+            if let Some(ui) = weak.upgrade() {
+                tvnav::focus_nth(ui.window(), row.max(0) as usize);
+            }
+        });
+    });
+    let weak = ui.as_weak();
+    ui.global::<DpadNav>().on_follow_more(move || {
+        if let Some(ui) = weak.upgrade() {
+            follow_more(&ui);
+        }
+    });
+    ui.on_app_background(platform::move_to_back);
+}
+
 /// Starts the app. Shared by the desktop `main` and the Android activity entry point.
 pub fn run() -> Result<(), slint::PlatformError> {
     foyer_core::set_data_base(platform::data_base());
@@ -5473,30 +5686,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     if platform::form_factor() == platform::FormFactor::Touch {
         ui.on_playing_changed(platform::set_landscape);
     }
-    // TV remote: arrows move focus to the nearest control that way (tvnav.rs); 4 = to the navigation
-    // rail; 5 = into a dialog that just opened. Run after the current key event has finished, not from inside its handler.
-    {
-        let step = |weak: Weak<AppWindow>, dir: i32| {
-            // A dialog that just opened is only built on the next frame; give it a moment.
-            slint::Timer::single_shot(Duration::from_millis(if dir == 5 { 120 } else { 0 }), move || {
-                let Some(ui) = weak.upgrade() else { return };
-                let w = ui.window();
-                if dir == 4 {
-                    tvnav::focus_start(w, true);
-                } else if dir == 5 {
-                    tvnav::settle(w);
-                } else {
-                    tvnav::step(w, dir);
-                }
-                ui.global::<DpadNav>().set_in_nav(tvnav::focus_in_nav(w));
-            });
-        };
-        let weak = ui.as_weak();
-        ui.on_dpad(move |dir| step(weak.clone(), dir));
-        let weak = ui.as_weak();
-        ui.global::<DpadNav>().on_step(move |dir| step(weak.clone(), dir));
-        ui.on_app_background(platform::move_to_back);
-    }
+    wire_dpad(&ui);
     // TV: there is no pointer, so focus must always be somewhere or the remote does nothing. Slint drops
     // the focus when the focused control goes away (the sign-in form after signing in, a page that was
     // left); put it back: on the navigation rail at start, else where the remote was (rail or page).
@@ -5506,7 +5696,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
         let last_in_nav = std::cell::Cell::new(true);
         tv_focus.start(slint::TimerMode::Repeated, Duration::from_millis(250), move || {
             let Some(ui) = weak.upgrade() else { return };
-            if ui.get_full_player() {
+            // While a page is being put back, or more entries load, the focus is about to be set.
+            if ui.get_full_player() || RESTORE.with(|r| r.borrow().is_some()) || FOLLOW.with(|f| f.borrow().is_some()) {
                 return;
             }
             let w = ui.window();
@@ -6955,3 +7146,6 @@ mod version_tests {
         VERSIONS.lock().unwrap().remove("series-x");
     }
 }
+
+#[cfg(test)]
+mod pad_tests;

@@ -535,6 +535,9 @@ pub enum ImageKind {
 /// per-item data (media sources, people) that the item page fetches.
 const LIST_FIELDS: &str = "ProductionYear,UserData,RunTimeTicks,SeriesName,SeriesId,SeasonId,ParentIndexNumber,IndexNumber,CommunityRating,OfficialRating,ParentBackdropItemId,ParentBackdropImageTags";
 
+/// What a search inside one library may find: titles, not the seasons, episodes and songs inside them.
+const BROWSE_SEARCH_TYPES: &str = "Movie,Series,BoxSet,Video,MusicVideo,MusicArtist,MusicAlbum,Playlist,Book,AudioBook,Photo,PhotoAlbum,Trailer";
+
 const FIELDS: &str = "Overview,UserData,ProductionYear,RunTimeTicks,SeriesName,SeriesId,SeasonId,ParentIndexNumber,IndexNumber,CommunityRating,OfficialRating,Genres,MediaSources,People,ParentBackdropItemId,ParentBackdropImageTags,PremiereDate,ParentLogoItemId,ParentLogoImageTag,ProviderIds,Chapters";
 
 #[derive(Debug, Clone)]
@@ -1290,7 +1293,10 @@ impl Client {
             q.push(("Genres", g));
         }
         if let Some(t) = b.search.as_deref().filter(|t| !t.is_empty()) {
+            // Without Recursive the server lists the library's own folder and pays no attention to the search text.
             q.push(("SearchTerm", t));
+            q.push(("Recursive", "true"));
+            q.push(("IncludeItemTypes", BROWSE_SEARCH_TYPES));
         }
         match b.letter.as_deref() {
             Some("#") => q.push(("NameLessThan", "A")),
