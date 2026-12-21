@@ -315,6 +315,7 @@ pub fn short_side() -> Option<f32> {
         let cfg = env.call_method(&res, "getConfiguration", "()Landroid/content/res/Configuration;", &[])?.l()?;
         env.get_field(&cfg, "smallestScreenWidthDp", "I")?.i()
     })
+    .ok()
     .filter(|w| *w > 0)
     .map(|w| w as f32)
 }

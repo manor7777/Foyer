@@ -468,9 +468,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/platform/android.rs": {
-    "mtime": 1797895344.4751203,
-    "seen": 1797895489.3804827,
-    "ast_hash": "66603ce8bc0884986bcf0beb4b9cfa2b",
+    "mtime": 1797895579.3774283,
+    "seen": 1797895582.4913652,
+    "ast_hash": "85d4ff1ed7d4b37a2786881d324481e4",
     "semantic_hash": ""
   },
   "crates/app/src/platform/android_media.rs": {

@@ -1,17 +1,17 @@
 # Graph Report - Foyer  (2026-12-21)
 
 ## Corpus Check
-- 187 files · ~384,581 words
+- 187 files · ~384,582 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 16 file(s) not represented in the graph (top: (none) 4, .ttf 3, .xml 2)
 
 ## Summary
-- 8108 nodes · 20303 edges · 314 communities (262 shown, 52 thin omitted)
-- Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 1079 edges (avg confidence: 0.62)
+- 8108 nodes · 20302 edges · 314 communities (262 shown, 52 thin omitted)
+- Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 1078 edges (avg confidence: 0.63)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `dd467204`
+- Built from commit: `40abae55`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -343,23 +343,19 @@
   vendor/i-slint-core/textlayout/sharedparley.rs → crates/emby-api/src/plex.rs
 - `with_text_layout()` --calls--> `f()`  [INFERRED]
   vendor/i-slint-core/textlayout/sharedparley.rs → crates/emby-api/src/plex.rs
-- `with_event_loop_proxy()` --calls--> `f()`  [INFERRED]
-  vendor/i-slint-core/platform.rs → crates/emby-api/src/plex.rs
+- `with_global_context()` --calls--> `f()`  [INFERRED]
+  vendor/i-slint-core/context.rs → crates/emby-api/src/plex.rs
 
 ## Import Cycles
-- 1-file cycle: `vendor/i-slint-core/model.rs -> vendor/i-slint-core/model.rs`
 - 1-file cycle: `vendor/i-slint-core/window.rs -> vendor/i-slint-core/window.rs`
 - 1-file cycle: `vendor/i-slint-core/graphics/image.rs -> vendor/i-slint-core/graphics/image.rs`
 - 1-file cycle: `vendor/i-slint-core/layout.rs -> vendor/i-slint-core/layout.rs`
 - 1-file cycle: `vendor/i-slint-core/translations.rs -> vendor/i-slint-core/translations.rs`
 - 1-file cycle: `vendor/i-slint-core/properties.rs -> vendor/i-slint-core/properties.rs`
-- 1-file cycle: `vendor/i-slint-core/platform.rs -> vendor/i-slint-core/platform.rs`
 - 1-file cycle: `vendor/i-slint-core/input.rs -> vendor/i-slint-core/input.rs`
+- 1-file cycle: `vendor/i-slint-core/model.rs -> vendor/i-slint-core/model.rs`
 - 1-file cycle: `vendor/i-slint-core/animations/simulations.rs -> vendor/i-slint-core/animations/simulations.rs`
-- 2-file cycle: `crates/app/src/lib.rs -> crates/app/src/notes.rs -> crates/app/src/lib.rs`
-- 2-file cycle: `crates/app/src/lib.rs -> crates/app/src/seerr.rs -> crates/app/src/lib.rs`
-- 2-file cycle: `crates/emby-api/src/lib.rs -> crates/emby-api/src/plex.rs -> crates/emby-api/src/lib.rs`
-- 2-file cycle: `vendor/i-slint-core/model.rs -> vendor/i-slint-core/model/repeater.rs -> vendor/i-slint-core/model.rs`
+- 1-file cycle: `vendor/i-slint-core/platform.rs -> vendor/i-slint-core/platform.rs`
 - 2-file cycle: `crates/app/src/platform/android.rs -> crates/app/src/platform/android_media.rs -> crates/app/src/platform/android.rs`
 - 2-file cycle: `crates/app/src/platform/android.rs -> crates/app/src/platform/android_notify.rs -> crates/app/src/platform/android.rs`
 - 2-file cycle: `vendor/i-slint-backend-android-activity/androidwindowadapter.rs -> vendor/i-slint-backend-android-activity/lib.rs -> vendor/i-slint-backend-android-activity/androidwindowadapter.rs`
@@ -367,6 +363,10 @@
 - 2-file cycle: `vendor/i-slint-core/item_rendering.rs -> vendor/i-slint-core/items.rs -> vendor/i-slint-core/item_rendering.rs`
 - 2-file cycle: `vendor/i-slint-core/items/text.rs -> vendor/i-slint-core/partial_renderer.rs -> vendor/i-slint-core/items/text.rs`
 - 2-file cycle: `vendor/i-slint-core/items.rs -> vendor/i-slint-core/window.rs -> vendor/i-slint-core/items.rs`
+- 2-file cycle: `vendor/i-slint-core/items.rs -> vendor/i-slint-core/partial_renderer.rs -> vendor/i-slint-core/items.rs`
+- 2-file cycle: `vendor/i-slint-core/items.rs -> vendor/i-slint-core/menus.rs -> vendor/i-slint-core/items.rs`
+- 2-file cycle: `vendor/i-slint-core/items.rs -> vendor/i-slint-core/items/flickable.rs -> vendor/i-slint-core/items.rs`
+- 2-file cycle: `vendor/i-slint-core/items.rs -> vendor/i-slint-core/items/system_tray.rs -> vendor/i-slint-core/items.rs`
 
 ## Hyperedges (group relationships)
 - **Foyer Cargo workspace crates** — readme_crate_app, readme_crate_emby_api, readme_crate_seerr_api, readme_crate_player [EXTRACTED 0.95]
@@ -1422,7 +1422,7 @@ Cohesion: 0.40
 Nodes (3): format!, T, ToSharedString
 
 ## Knowledge Gaps
-- **484 isolated node(s):** `Home`, `Backdrop`, `Poster`, `DetailLogo`, `SRow` (+479 more)
+- **484 isolated node(s):** `CachedGraphicsData<T>`, `FakeThreadStorage<T, F>`, `ShapeBuffer<Length>`, `AlphaMap`, `Rgba` (+479 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 2108 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **52 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -1430,15 +1430,15 @@ Nodes (3): format!, T, ToSharedString
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `()` connect `Community 41` to `app/src/lib.rs`, `super`, `adapters.rs`, `SharedString`, `flickable.rs`, `ModelNotify`, `LogicalLength`, `EventLoopError`, `Property`, `SharedVector`, `ModelTracker`, `debug_log.rs`, `RepeatedItemTree`, `Repeater<C>`, `Model`?**
-  _High betweenness centrality (0.085) - this node is a cross-community bridge._
+  _High betweenness centrality (0.067) - this node is a cross-community bridge._
 - **Are the 46 inferred relationships involving `ItemRc` (e.g. with `.font_request()` and `item_children_bounding_rect()`) actually correct?**
   _`ItemRc` has 46 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `Home`, `Backdrop`, `Poster` to the rest of the system?**
+- **What connects `CachedGraphicsData<T>`, `FakeThreadStorage<T, F>`, `ShapeBuffer<Length>` to the rest of the system?**
   _484 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `preload.rs` be split into smaller, more focused modules?**
   _Cohesion score 0.09986504723346828 - nodes in this community are weakly interconnected._
 - **Why does `ItemRc` connect `ItemRc` to `LayoutWithoutLineBreaksBuilder`, `sharedparley.rs`, `SlintContext`, `window.rs`, `Renderer`, `super`, `InternalKeyEvent`, `WindowInner`, `ItemRc`, `SharedString`, `flickable.rs`, `Coord`, `PhysicalLength`, `StyledTextItem`, `items/image.rs`, `drag_n_drop.rs`, `input.rs`, `LogicalLength`, `TestItemTree`, `TextCursorAffinity`, `LogicalPosition`, `Property`, `LogicalRect`, `ItemTreeVTable`, `tvnav.rs`, `WindowAdapter`, `SharedVector`, `TextInput`, `.new_root`, `.find_sibling`, `AccessibleStringProperty`, `MouseInputState`, `Length`, `RenderString`, `items/path.rs`, `FocusEvent`, `render_layer`, `PartialRendererCache`, `AccessibilityAction`, `PartialRenderer<'_, T>`, `RendererSealed`, `PropertyTracker`, `ComponentContainer`, `.filter_item`, `TextCursorAffinity`, `AccessibleRole`?**
-  _High betweenness centrality (0.069) - this node is a cross-community bridge._
+  _High betweenness centrality (0.062) - this node is a cross-community bridge._
 - **Are the 4 inferred relationships involving `SharedString` (e.g. with `.set_xdg_app_id()` and `.xdg_app_id()`) actually correct?**
   _`SharedString` has 4 INFERRED edges - model-reasoned connections that need verification._
 - **Should `player/src/lib.rs` be split into smaller, more focused modules?**
