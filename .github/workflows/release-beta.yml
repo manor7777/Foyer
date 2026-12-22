@@ -1,0 +1,195 @@
+name: Release (beta)
+
+# Manual only, and only from the beta branch: Actions > Release (beta) > Run workflow > Use workflow from: beta.
+# The same builds as the Release workflow, published as a GitHub pre-release that is never marked "latest",
+# so installed copies (which read /releases/latest) do not offer it.
+# The version comes from Cargo.toml ([workspace.package] version) and must look like 0.37.0-beta.1; bump it
+# and add a "## Foyer <version>" section to CHANGELOG.md first. Use the next minor version (not the next
+# patch): the MSI turns 0.37.0-beta.N into 0.36.(900+N), which must sort above the released 0.36.x.
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: "Release notes (optional; defaults to the CHANGELOG.md section for this version)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Only from the beta branch
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/beta" ]; then
+            echo "::error::Run this from the beta branch (Use workflow from: beta)."
+            exit 1
+          fi
+
+      - name: Check the signing key is set
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then
+            echo "::error::Repository secret UPDATE_SIGNING_KEY is not set (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      - name: Work out the version
+        id: plan
+        env:
+          NOTES: ${{ inputs.notes }}
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)"
+          tag="v$version"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "::error::$tag already exists. Bump the version in Cargo.toml first."
+            exit 1
+          fi
+          # Notes: the workflow input if given, else the "## Foyer <version>" section of CHANGELOG.md.
+          if [ -n "$NOTES" ]; then
+            echo "$NOTES" > notes.md
+          else
+            awk -v h="## Foyer $version" '$0 == h {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+            if ! grep -q '[^[:space:]]' notes.md; then
+              echo "::error::CHANGELOG.md has no '## Foyer $version' section. Write the release notes first."
+              exit 1
+            fi
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]; then
+            echo "::error::Version '$version' is not a beta version. Use something like 0.37.0-beta.1 in Cargo.toml."
+            exit 1
+          fi
+          # The MSI needs a numeric version: 0.37.0-beta.N becomes 0.36.(900+N), which sorts below the real 0.37.0.
+          base="${version%%-*}"
+          n="${version##*.}"
+          msi_version="$(echo "$base" | awk -F. -v n="$n" '{printf "%d.%d.%d", $1, $2-1, 900+n}')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "msi_version=$msi_version" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test --locked --workspace
+
+      - name: Build (release, C runtime linked in)
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: cargo build --release --locked -p foyer
+
+      - name: Check the exe needs no extra DLLs
+        run: |
+          bad="$(grep -aoiE '(vcruntime|msvcp|concrt|ucrtbase|api-ms-win-crt)[a-z0-9_.-]*\.dll' target/release/foyer.exe | sort -u || true)"
+          if [ -n "$bad" ]; then echo "::error::exe depends on redistributable DLLs: $bad"; exit 1; fi
+
+      - name: Package
+        run: |
+          cp target/release/foyer.exe Foyer.exe
+          # The version is signed along with the hash, so an old build can't be passed off as a new release.
+          { sha256sum Foyer.exe | awk '{print $1}'; echo "version=${{ steps.plan.outputs.version }}"; } > Foyer.exe.sha256
+
+      - name: Sign the checksum (ECDSA P-256; Foyer refuses updates without a valid signature)
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          printf '%s\n' "$UPDATE_SIGNING_KEY" > "$RUNNER_TEMP/key.pem"
+          openssl dgst -sha256 -sign "$RUNNER_TEMP/key.pem" -out Foyer.exe.sha256.sig Foyer.exe.sha256
+          rm -f "$RUNNER_TEMP/key.pem"
+
+      - name: Build the installer (Foyer.msi)
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add -g WixToolset.UI.wixext/5.0.2 WixToolset.Util.wixext/5.0.2
+          wix build installer/Foyer.wxs -arch x64 -d "Version=${{ steps.plan.outputs.msi_version }}" -d Exe=Foyer.exe -d Icon=crates/app/assets/app.ico `
+            -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -o Foyer.msi
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Test the installer (fresh install, someone with settings, uninstall)
+        shell: pwsh
+        run: ./.github/scripts/test-msi.ps1 -Msi Foyer.msi -Exe Foyer.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: |
+            Foyer.msi
+            Foyer.exe
+            Foyer.exe.sha256
+            Foyer.exe.sha256.sig
+            notes.md
+          if-no-files-found: error
+
+  android:
+    uses: ./.github/workflows/android.yml
+    with:
+      release: true
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+
+  linux:
+    uses: ./.github/workflows/linux.yml
+
+  publish:
+    needs: [windows, android, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+      - uses: actions/download-artifact@v4
+        with:
+          name: Foyer-apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: Foyer-x86-apk
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: linux-*
+          merge-multiple: true
+
+      - name: Sign the package checksums (same scheme as the exe; the app's update check needs them)
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          printf '%s\n' "$UPDATE_SIGNING_KEY" > "$RUNNER_TEMP/key.pem"
+          for file in Foyer.apk Foyer-x86.apk Foyer.deb Foyer-arm64.deb Foyer.rpm Foyer-arm64.rpm; do
+            { sha256sum "$file" | awk '{print $1}'; echo "version=${{ needs.windows.outputs.version }}"; } > "$file.sha256"
+            openssl dgst -sha256 -sign "$RUNNER_TEMP/key.pem" -out "$file.sha256.sig" "$file.sha256"
+          done
+          rm -f "$RUNNER_TEMP/key.pem"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ needs.windows.outputs.tag }}" \
+            Foyer.exe Foyer.exe.sha256 Foyer.exe.sha256.sig \
+            Foyer.msi \
+            Foyer.apk Foyer.apk.sha256 Foyer.apk.sha256.sig \
+            Foyer-x86.apk Foyer-x86.apk.sha256 Foyer-x86.apk.sha256.sig \
+            Foyer.deb Foyer.deb.sha256 Foyer.deb.sha256.sig \
+            Foyer-arm64.deb Foyer-arm64.deb.sha256 Foyer-arm64.deb.sha256.sig \
+            Foyer.rpm Foyer.rpm.sha256 Foyer.rpm.sha256.sig \
+            Foyer-arm64.rpm Foyer-arm64.rpm.sha256 Foyer-arm64.rpm.sha256.sig \
+            --repo "${{ github.repository }}" \
+            --title "Foyer ${{ needs.windows.outputs.version }}" \
+            --notes-file notes.md --target "$GITHUB_SHA" --prerelease --latest=false
