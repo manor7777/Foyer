@@ -61,6 +61,14 @@ fn main() {
             row("Recently Added", vec![card("Nosferatu", "1922", 0.0), card("The General", "1926", 0.0), card("Sunrise", "1927", 0.0), card("The Kid", "1921", 0.0)]),
         ])));
     }
+    // PREVIEW_ROULETTE=<number of posters>: the roulette slide.
+    if let Some(n) = std::env::var("PREVIEW_ROULETTE").ok().and_then(|n| n.parse().ok()) {
+        let (wall, wheel) = foyer::roulette_sample(n);
+        ui.global::<foyer::Roulette>().set_wall(wall);
+        ui.global::<foyer::Roulette>().set_wheel(wheel);
+        ui.set_hero_slides(slint::ModelRc::new(slint::VecModel::from(vec![foyer::HeroSlide { row: 1, label: "Continue Watching".into() }, foyer::HeroSlide { row: 2, label: "Next Up".into() }, foyer::HeroSlide { row: 3, label: "Newly added".into() }, foyer::HeroSlide { row: -2, label: "Roulette".into() }])));
+        ui.set_hero_i(3);
+    }
     if page == "server" {
         ui.set_server_info(foyer::ServerInfo { name: "Media server".into(), detail: "Version 4.9 · running".into(), update: false, restart_pending: false });
         ui.set_can_go_back(true);

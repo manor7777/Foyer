@@ -75,6 +75,19 @@ export global Pull {
     }
 }
 
+/// The roulette card at the end of Home's banner, shown or hidden by seven taps on the wordmark.
+export global Roulette {
+    /// Both drawn on the device from what this user has watched and favourited.
+    in-out property <image> wall;
+    in-out property <image> wheel;
+    in-out property <angle> turn;
+    in-out property <bool> spinning;
+    callback tapped();
+    /// Up on a remote or controller with nothing further up: its way of tapping the wordmark.
+    callback tapped-by-remote();
+    callback spin();
+}
+
 export global Hover {
     // Two layers so one backdrop cross-fades into the next; `front-b` picks the visible one.
     in-out property <image> image;
@@ -606,6 +619,7 @@ export global Prefs {
     // Downloads at the same time, minus one (the dropdown's index).
     in-out property <int> downloads-index: 1;
     in-out property <int> next-index;
+    in-out property <int> preload-index: 3;
     in-out property <int> sub-size: 1;
     in-out property <int> sub-colour;
     in-out property <bool> sub-box;
@@ -868,7 +882,7 @@ export struct HomeRowCfg {
     shown: bool,
 }
 
-/// One slide of the Home carousel: the first card of Home row `row`, under a small label.
+/// One slide of the Home carousel: the first card of Home row `row`, under a small label. Row -2 is the roulette.
 export struct HeroSlide {
     row: int,
     label: string,
@@ -2738,6 +2752,15 @@ component NavItem inherits Rectangle {
     nta := TouchArea { enabled: root.enabled; clicked => { if (!Device.touch) { fs.focus(); } root.clicked(); } }
 }
 
+/// The Foyer wordmark.
+component Wordmark inherits Text {
+    text: "FOYER";
+    font-weight: 300;
+    color: Palette.foreground;
+    vertical-alignment: center;
+    TouchArea { clicked => { Roulette.tapped(); } }
+}
+
 /// A page's own title: the same spaced capitals as the Foyer wordmark on the home screen.
 component PageTitle inherits Text {
     color: Palette.foreground;
@@ -2950,9 +2973,13 @@ export component AppWindow inherits Window {
     property <float> grid-fit: root.grid-three ? ((root.grid-avail - 28px) / 3) / (150px * Scale.factor) : 1.0;
     property <int> hero-at: root.hero-slides.length == 0 ? 0 : clamp(root.hero-i, 0, root.hero-slides.length - 1);
     property <int> hero-row: root.hero-slides.length == 0 ? -1 : root.hero-slides[root.hero-at].row;
-    property <Card> hero-card: root.hero-row >= 0 && root.hero-row < root.rows.length && root.rows[root.hero-row].cards.length > 0 ? root.rows[root.hero-row].cards[0] : { title: "" };
+    property <bool> hero-roulette: root.hero-row == -2;
+    property <Card> hero-card: root.hero-roulette ? { title: "Lucky dip", subtitle: Roulette.spinning ? "Spinning…" : "Spin for something to watch", image: Roulette.wall } : root.hero-row >= 0 && root.hero-row < root.rows.length && root.rows[root.hero-row].cards.length > 0 ? root.rows[root.hero-row].cards[0] : { title: "" };
     function hero-step(d: int) {
-        if root.hero-slides.length > 1 { root.hero-i = mod(root.hero-at + d + root.hero-slides.length, root.hero-slides.length); }
+        if root.hero-slides.length > 1 && !Roulette.spinning { root.hero-i = mod(root.hero-at + d + root.hero-slides.length, root.hero-slides.length); }
+    }
+    function hero-open() {
+        if root.hero-roulette { Roulette.spin(); } else { root.open-item(root.hero-card.id, root.hero-card.kind); }
     }
     in property <[Card]> libraries;
     in property <string> toast;
@@ -3552,6 +3579,33 @@ export component AppWindow inherits Window {
             root.tab-pending = -1;
         }
     }
+    /// Tapping the selected navigation button: glides the page back to its top. False when it is there already (the
+    /// button then does what it always did).
+    function nav-top() -> bool {
+        if root.page == "livetv" {
+            if root.guide-y > -1px { return false; }
+            root.guide-y = 0px;
+            return true;
+        }
+        if PageScroll.y > -1px { return false; }
+        if root.page == "home" { Pull.new-count = 0; }
+        if Scale.reduce-motion { PageScroll.y = 0px; return true; }
+        root.top-from = PageScroll.y;
+        to-top.running = true;
+        return true;
+    }
+    property <length> top-from;
+    to-top := Timer {
+        interval: 16ms;
+        running: false;
+        triggered => {
+            // a finger, the wheel or another page has taken over
+            if abs(PageScroll.y - root.top-from) > 1px { self.running = false; return; }
+            root.top-from = root.top-from * 0.74;
+            if root.top-from > -2px { root.top-from = 0px; self.running = false; }
+            PageScroll.y = root.top-from;
+        }
+    }
     property <float> page-op: 1.0;
     animate page-op { duration: Scale.reduce-motion ? 0ms : 150ms; easing: ease-out; }
     changed page => {
@@ -4071,13 +4125,9 @@ export component AppWindow inherits Window {
                     padding-bottom: 24px + root.under-bar;
                     if !Device.desktop: HorizontalLayout {
                         padding-top: 24px;
-                        Text {
-                            text: "FOYER";
+                        Wordmark {
                             font-size: 26px * Scale.text-scale;
-                            font-weight: 300;
                             letter-spacing: 3.6px;
-                            color: Palette.foreground;
-                            vertical-alignment: center;
                         }
                         Rectangle { horizontal-stretch: 1; }
                         Rectangle {
@@ -4109,8 +4159,33 @@ export component AppWindow inherits Window {
                             source: root.hero-card.image;
                             image-fit: cover;
                         }
+                        if root.hero-roulette: Rectangle {
+                            // Clear of the slide dots, and on a narrow screen between them and the text.
+                            width: root.narrow ? max(80px, parent.height - hero-copy.preferred-height - 16px) : parent.height * 0.92;
+                            height: self.width;
+                            x: root.narrow ? parent.width - self.width - 20px : max(min(260px * Scale.text-scale, parent.width - self.width - 20px), parent.width - self.width - 24px - root.hero-slides.length * 44px);
+                            y: root.narrow ? 36px : (parent.height - self.height) / 2;
+                            Image {
+                                width: parent.width;
+                                height: parent.height;
+                                source: Roulette.wheel;
+                                transform-rotation: Roulette.turn;
+                                animate transform-rotation { duration: Scale.reduce-motion ? 0ms : 2600ms; easing: cubic-bezier(0.15, 0.7, 0.15, 1); }
+                            }
+                            // the pointer
+                            Path {
+                                x: (parent.width - self.width) / 2;
+                                y: 0px;
+                                width: 22px;
+                                height: 20px;
+                                fill: Palette.accent-on-image;
+                                stroke: #000000c0;
+                                stroke-width: 1px;
+                                commands: "M 0 0 L 22 0 L 11 20 Z";
+                            }
+                        }
                         Rectangle { background: @linear-gradient(180deg, #00000000 30%, #000000dd 100%); }
-                        VerticalLayout {
+                        hero-copy := VerticalLayout {
                             alignment: end;
                             padding: 20px;
                             spacing: 6px;
@@ -4152,7 +4227,7 @@ export component AppWindow inherits Window {
                             key-pressed(e) => {
                                 if e.text == Key.LeftArrow && root.hero-slides.length > 1 { root.hero-step(-1); return accept; }
                                 if e.text == Key.RightArrow && root.hero-slides.length > 1 { root.hero-step(1); return accept; }
-                                if e.text == Key.Return || e.text == " " { root.open-item(root.hero-card.id, root.hero-card.kind); return accept; }
+                                if e.text == Key.Return || e.text == " " { root.hero-open(); return accept; }
                                 return reject;
                             }
                         }
@@ -4169,7 +4244,7 @@ export component AppWindow inherits Window {
                                     else if self.mouse-x - self.down-x < -40px { Haptic.fire(0); root.hero-step(1); }
                                 }
                             }
-                            clicked => { if abs(self.mouse-x - self.down-x) <= 40px { root.open-item(root.hero-card.id, root.hero-card.kind); } }
+                            clicked => { if abs(self.mouse-x - self.down-x) <= 40px { root.hero-open(); } }
                         }
                         // Slide dots (each at least 44px to hit) and, away from touch, arrows.
                         if root.hero-slides.length > 1: HorizontalLayout {
@@ -4187,7 +4262,7 @@ export component AppWindow inherits Window {
                                     background: i == root.hero-at ? Palette.accent-on-image : Palette.on-image.with-alpha(0.6);
                                     animate width { duration: Scale.reduce-motion ? 0ms : 150ms; }
                                 }
-                                TouchArea { clicked => { root.hero-i = i; } }
+                                TouchArea { clicked => { if !Roulette.spinning { root.hero-i = i; } } }
                             }
                         }
                         if root.hero-slides.length > 1 && !Device.touch: Rectangle {
@@ -4215,7 +4290,7 @@ export component AppWindow inherits Window {
                         // Moves on by itself every 8 s, unless the system asks for less motion or the pointer is over it.
                         Timer {
                             interval: 8s;
-                            running: root.hero-slides.length > 1 && !Scale.reduce-motion && !hero-ta.has-hover && !hero-fs.has-focus && !hero-ta.pressed;
+                            running: root.hero-slides.length > 1 && !Roulette.spinning && !Scale.reduce-motion && !hero-ta.has-hover && !hero-fs.has-focus && !hero-ta.pressed;
                             triggered => { root.hero-step(1); }
                         }
                     }
@@ -5393,6 +5468,16 @@ export component AppWindow inherits Window {
                                 width: min(230px, Scale.window-w - 80px);
                                 model: ["40 seconds before", "20 seconds before", "60 seconds before", "90 seconds before", "At the very end"];
                                 current-index <=> Prefs.next-index;
+                                selected => { Prefs.changed(); }
+                            }
+                        }
+                        SettingRow {
+                            title: "Preload the next episode";
+                            description: "How long before the end Foyer starts loading the next episode, so it opens at once. It starts sooner when the credits or \"Play next\" come earlier. Original quality only.";
+                            Dropdown {
+                                width: min(230px, Scale.window-w - 80px);
+                                model: ["30 seconds before", "1 minute before", "2 minutes before", "3 minutes before", "4 minutes before"];
+                                current-index <=> Prefs.preload-index;
                                 selected => { Prefs.changed(); }
                             }
                         }
@@ -8096,14 +8181,10 @@ export component AppWindow inherits Window {
                     icon: @image-url("icons/menu.svg");
                     clicked => { root.nav-open = !root.nav-open; }
                 }
-                if root.nav-expanded: Text {
-                    text: "FOYER";
+                if root.nav-expanded: Wordmark {
                     font-size: root.bottom-nav ? 26px * Scale.text-scale : 17px * Scale.text-scale;
-                    font-weight: 300;
                     letter-spacing: root.bottom-nav ? 3.6px : 3px;
-                    color: Palette.foreground;
                     height: root.bottom-nav ? 56px : 34px;
-                    vertical-alignment: center;
                     horizontal-alignment: root.bottom-nav ? left : center;
                 }
                 if root.nav-expanded && root.multi-server && root.server-list.length > 1: Dropdown {
@@ -8120,6 +8201,7 @@ export component AppWindow inherits Window {
                     selected: root.page == "home";
                     clicked => {
                         root.nav-open = false;
+                        if self.selected && root.nav-top() { return; }
                         root.go-home();
                     }
                 }
@@ -8132,6 +8214,7 @@ export component AppWindow inherits Window {
                     selected: root.page == "search";
                     clicked => {
                         root.nav-open = false;
+                        if self.selected && root.nav-top() { return; }
                         root.open-search();
                     }
                 }
@@ -8144,6 +8227,7 @@ export component AppWindow inherits Window {
                     selected: root.page == "grid" && root.fav-tabs.length > 0;
                     clicked => {
                         root.nav-open = false;
+                        if self.selected && root.nav-top() { return; }
                         root.open-favorites();
                     }
                 }
@@ -8156,6 +8240,7 @@ export component AppWindow inherits Window {
                     selected: root.in-seerr;
                     clicked => {
                         root.nav-open = false;
+                        if self.selected && root.page != "sr-detail" && root.page != "sr-person" && root.page != "sr-issue" && root.nav-top() { return; }
                         root.open-seerr();
                     }
                 }
@@ -8187,6 +8272,7 @@ export component AppWindow inherits Window {
                                 icon: lib.subtitle == "livetv" ? @image-url("icons/live-tv.svg") : @image-url("icons/library.svg");
                                 clicked => {
                                     root.nav-open = false;
+                                    if self.selected && root.nav-top() { return; }
                                     if lib.subtitle == "livetv" {
                                         root.open-item(lib.id, "LiveTvView");
                                     } else {
@@ -8232,6 +8318,7 @@ export component AppWindow inherits Window {
                     selected: root.page == "notifications" || root.page == "manage-alerts";
                     clicked => {
                         root.nav-open = false;
+                        if self.selected && root.page == "notifications" && root.nav-top() { return; }
                         root.open-notifications();
                     }
                 }
@@ -8244,6 +8331,7 @@ export component AppWindow inherits Window {
                     selected: root.page == "downloads";
                     clicked => {
                         root.nav-open = false;
+                        if self.selected && root.nav-top() { return; }
                         root.open-downloads();
                     }
                 }
@@ -8256,6 +8344,7 @@ export component AppWindow inherits Window {
                     selected: root.page == "server";
                     clicked => {
                         root.nav-open = false;
+                        if self.selected && root.nav-top() { return; }
                         root.open-server();
                     }
                 }
@@ -8267,6 +8356,7 @@ export component AppWindow inherits Window {
                     selected: root.page == "settings";
                     clicked => {
                         root.nav-open = false;
+                        if self.selected && root.nav-top() { return; }
                         root.open-settings();
                     }
                 }
@@ -8328,6 +8418,7 @@ export component AppWindow inherits Window {
             activate(i) => {
                 Haptic.fire(0);
                 if i == 4 { root.nav-open = !root.nav-open; return; }
+                if i == self.selected && root.page != "manage-alerts" && root.nav-top() { return; }
                 // Show the tab as chosen straight away; the page itself (which can take a moment to build, or
                 // wait on the server) follows on the next frame, so a tap never looks as if it was missed.
                 root.tab-pending = i;

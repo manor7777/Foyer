@@ -464,6 +464,29 @@ impl Client {
         self.plex_each(None, "/library/sections/{}/all", &[("userRating>>", "9")], limit as usize).await
     }
 
+    /// Movies and series with something watched in them, the latest first within each library.
+    pub(crate) async fn plex_watched(&self, limit: u32) -> Result<Vec<Item>> {
+        let size = limit.to_string();
+        let mut out = Vec::new();
+        for (key, _, _) in self.plex_sections().await? {
+            let q = [("sort", "lastViewedAt:desc"), ("X-Plex-Container-Start", "0"), ("X-Plex-Container-Size", &size)];
+            if let Ok(v) = self.pget(&format!("/library/sections/{key}/all"), &q).await {
+                out.extend(metas(&v).into_iter().filter(|m| n(m, "lastViewedAt").is_some()).map(|m| self.pitem(m)));
+            }
+        }
+        Ok(out)
+    }
+
+    pub(crate) async fn plex_random_in_genre(&self, genre: &str, limit: u32) -> Result<Vec<Item>> {
+        let mut out = Vec::new();
+        for (key, _, _) in self.plex_sections().await? {
+            if let Some(g) = self.plex_genre_id(&key, genre).await {
+                out.extend(self.plist(&format!("/library/sections/{key}/all"), &[("genre", &g), ("sort", "random")], 0, limit as usize).await?.0);
+            }
+        }
+        Ok(out)
+    }
+
     pub(crate) async fn plex_random(&self, limit: u32) -> Result<Vec<Item>> {
         let mut v = self.plex_each(None, "/library/sections/{}/all", &[("sort", "random")], limit as usize).await?;
         v.retain(|i| i.image_tags.contains_key("Primary"));

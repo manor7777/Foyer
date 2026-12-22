@@ -30,6 +30,16 @@ pub fn head_bytes(bits_per_sec: Option<i64>, small_device: bool) -> u64 {
     }
 }
 
+/// Starts at least this long before the credits, when the server has marked them.
+const BEFORE_CREDITS: f64 = 45.0;
+
+/// The position (seconds) at which to start fetching the next episode: `lead` before the end, or sooner when "Play
+/// next" is offered earlier than that. A short video is at least half over first.
+pub fn start_at(duration: f64, lead: f64, credits: Option<f64>, prompt: f64) -> f64 {
+    let at = (duration - lead).max(duration / 2.0);
+    at.min(prompt).min(credits.map_or(f64::MAX, |c| c - BEFORE_CREDITS))
+}
+
 #[derive(Default)]
 struct Data {
     head: Vec<u8>,
@@ -322,6 +332,18 @@ mod tests {
         let p = Preload::start(&Handle::current(), url.clone(), 1 << 19);
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert!(p.serve(url).await.is_none());
+    }
+
+    #[test]
+    fn starts_the_chosen_time_before_the_end_and_never_after_the_prompt() {
+        let end = 2400.0;
+        assert_eq!(start_at(end, 180.0, None, end - 40.0), end - 180.0);
+        assert_eq!(start_at(end, 30.0, None, end - 40.0), end - 40.0);
+        assert_eq!(start_at(end, 30.0, None, f64::MAX), end - 30.0);
+        // long credits: ready before the prompt that comes with them
+        assert_eq!(start_at(end, 60.0, Some(end - 200.0), end - 200.0), end - 245.0);
+        // a three-minute short doesn't fetch two files from the first second
+        assert_eq!(start_at(180.0, 240.0, None, f64::MAX), 90.0);
     }
 
     #[test]

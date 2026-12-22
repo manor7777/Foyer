@@ -2,6 +2,21 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.5
+
+The next episode starts loading sooner, and the navigation buttons take you back to the top. Everything here applies to Windows, Linux and Android (phones, tablets and TV).
+
+**Next episode**
+- **Foyer starts loading the next episode earlier**: 3 minutes before the end, instead of about a minute and a half. Episodes that finish with an "on the next episode" preview are often left before the old point, so the next one wasn't ready.
+- **New setting: Settings > Playback > Preload the next episode.** Choose 30 seconds, 1, 2, 3 or 4 minutes before the end. It starts sooner by itself when the credits or the "Play next" prompt come earlier, and never in the first half of a very short video.
+- As before, this needs original quality, and it loads no more of the episode than it did.
+
+**Navigation**
+- **Pressing the button of the page you are on scrolls it back to the top**, in the bottom bar, the menu and the sidebar. When the page is at the top already, the button works as it did.
+
+**Accessibility**
+- The scroll to the top jumps straight there when the system asks for reduced motion. The new setting works with a keyboard, controller and TV remote, and follows the system text size.
+
 ## Foyer 0.36.4
 
 A size setting for the whole app, and keyboard suggestions on Android.

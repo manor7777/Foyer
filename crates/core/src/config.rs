@@ -260,6 +260,10 @@ pub struct Config {
     pub storage_limit: usize,
     /// When "Play next" appears if the server marked no credits (index into NEXT_PROMPT_SECS).
     pub next_prompt: usize,
+    /// How long before the end the next episode starts loading (index into PRELOAD_SECS).
+    pub preload_lead: usize,
+    /// The roulette card at the end of Home's banner.
+    pub roulette: bool,
     /// Plain-text subtitles: size (index into SUB_SCALES), colour (into SUB_COLOURS) and a box behind them.
     pub sub_size: usize,
     pub sub_colour: usize,
@@ -272,6 +276,8 @@ pub struct Config {
 
 /// Seconds before the end; 0 = only once the video has ended.
 pub const NEXT_PROMPT_SECS: [f64; 5] = [40.0, 20.0, 60.0, 90.0, 0.0];
+/// Seconds before the end of an episode (the settings list follows this order).
+pub const PRELOAD_SECS: [f64; 5] = [30.0, 60.0, 120.0, 180.0, 240.0];
 pub const SUB_SCALES: [f64; 4] = [0.75, 1.0, 1.3, 1.65];
 pub const SUB_COLOURS: [&str; 3] = ["#FFFFFF", "#FFE45C", "#BFBFBF"];
 pub const SPEEDS: [f64; 5] = [1.0, 1.25, 1.5, 2.0, 0.75];
@@ -428,6 +434,8 @@ impl Default for Config {
             smart_remove_watched: false,
             storage_limit: 0,
             next_prompt: 0,
+            preload_lead: 3,
+            roulette: false,
             sub_size: 1,
             sub_colour: 0,
             sub_box: false,
@@ -651,6 +659,8 @@ mod tests {
         let c: Config = serde_json::from_str(old).expect("old config must still parse");
         assert_eq!(c.token, "t");
         assert!(c.debug_logging);
+        assert_eq!(PRELOAD_SECS[c.preload_lead], 180.0);
+        assert!(!c.roulette);
         assert_eq!(c.hw_mode, 0);
         assert_eq!(c.audio_level, 0);
         assert!(c.row_order.is_empty());

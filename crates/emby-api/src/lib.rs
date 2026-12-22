@@ -1357,6 +1357,62 @@ impl Client {
             .items)
     }
 
+    /// Random movies and series of one genre.
+    pub async fn random_in_genre(&self, uid: &str, genre: &str, limit: u32) -> Result<Vec<Item>> {
+        if self.kind == Kind::Plex {
+            return self.plex_random_in_genre(genre, limit).await;
+        }
+        let limit = limit.to_string();
+        let q = [("Recursive", "true"), ("IncludeItemTypes", "Movie,Series"), ("Genres", genre), ("SortBy", "Random"), ("Limit", &limit), ("Fields", LIST_FIELDS)];
+        Ok(self.get::<ItemList>(&format!("/Users/{uid}/Items"), &q).await?.items)
+    }
+
+    /// The movies and series the user has watched (any episode of a series counts) or favourited, with their genres.
+    pub async fn watched_and_favourites(&self, uid: &str) -> Result<Vec<Item>> {
+        const EACH: usize = 40;
+        let title = |i: &Item| matches!(i.kind.as_str(), "Movie" | "Series");
+        if self.kind == Kind::Plex {
+            let (favs, watched) = tokio::join!(self.plex_favorites(EACH as u32), self.plex_watched(EACH as u32));
+            let mut out = favs?;
+            for i in watched? {
+                if !out.iter().any(|o| o.id == i.id) {
+                    out.push(i);
+                }
+            }
+            out.retain(title);
+            return Ok(out);
+        }
+        let path = format!("/Users/{uid}/Items");
+        let played = |kind: &'static str, limit: &'static str| {
+            let path = path.clone();
+            async move {
+                let q = [("Recursive", "true"), ("Filters", "IsPlayed"), ("IncludeItemTypes", kind), ("SortBy", "DatePlayed"), ("SortOrder", "Descending"), ("Limit", limit), ("Fields", "SeriesId")];
+                self.get::<ItemList>(&path, &q).await
+            }
+        };
+        // Many episodes: a few evenings of one series would otherwise be all there is.
+        let (favs, movies, episodes) = tokio::join!(self.favorites(uid, 200), played("Movie", "40"), played("Episode", "300"));
+        let mut ids: Vec<String> = Vec::new();
+        for list in [favs?, movies?.items, episodes?.items] {
+            let mut new = 0;
+            for i in list {
+                let id = if title(&i) { Some(i.id) } else { i.series_id };
+                if let Some(id) = id.filter(|id| new < EACH && !ids.contains(id)) {
+                    ids.push(id);
+                    new += 1;
+                }
+            }
+        }
+        let mut out = Vec::new();
+        for some in ids.chunks(EACH) {
+            let some = some.join(",");
+            let fields = format!("{LIST_FIELDS},Genres");
+            out.extend(self.get::<ItemList>(&path, &[("Ids", &some), ("Fields", &fields)]).await?.items);
+        }
+        out.retain(title);
+        Ok(out)
+    }
+
     /// Movies and series a person appears in.
     pub async fn person_items(&self, uid: &str, person: &str) -> Result<Vec<Item>> {
         if self.kind == Kind::Plex {

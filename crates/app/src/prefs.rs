@@ -1,7 +1,7 @@
 //! Playback speed, "Play next" timing, subtitle look and the download network choice.
 
 use super::*;
-use foyer_core::{NEXT_PROMPT_SECS, SPEEDS};
+use foyer_core::{NEXT_PROMPT_SECS, PRELOAD_SECS, SPEEDS};
 use std::sync::atomic::AtomicUsize;
 
 /// The audio menu's speed row.
@@ -9,7 +9,7 @@ pub const SPEED_ROW: i32 = -30;
 /// Index into SPEEDS. Kept while Foyer runs, so the next episode plays at the same speed.
 static SPEED: AtomicUsize = AtomicUsize::new(0);
 /// What the player thread needs from the settings, refreshed on every change.
-static CHOSEN: Mutex<(Vec<(&'static str, String)>, usize)> = Mutex::new((Vec::new(), 0));
+static CHOSEN: Mutex<(Vec<(&'static str, String)>, usize, usize)> = Mutex::new((Vec::new(), 0, 0));
 
 fn speed() -> f64 {
     SPEEDS[SPEED.load(Ordering::Relaxed) % SPEEDS.len()]
@@ -32,8 +32,13 @@ pub fn next_lead() -> f64 {
     NEXT_PROMPT_SECS[CHOSEN.lock().unwrap().1.min(NEXT_PROMPT_SECS.len() - 1)]
 }
 
+/// Seconds before the end at which the next episode starts loading.
+pub fn preload_lead() -> f64 {
+    PRELOAD_SECS[CHOSEN.lock().unwrap().2.min(PRELOAD_SECS.len() - 1)]
+}
+
 fn remember(cfg: &Config) {
-    *CHOSEN.lock().unwrap() = (cfg.subtitle_options(), cfg.next_prompt);
+    *CHOSEN.lock().unwrap() = (cfg.subtitle_options(), cfg.next_prompt, cfg.preload_lead);
 }
 
 /// A PIN is a courtesy lock for a shared screen, not protection from someone with the files.
@@ -100,6 +105,7 @@ pub fn init(ui: &AppWindow, ctx: &Ctx) {
         g.set_smart_remove(s.cfg.smart_remove_watched);
         g.set_storage_index(s.cfg.storage_limit as i32);
         g.set_next_index(s.cfg.next_prompt as i32);
+        g.set_preload_index(s.cfg.preload_lead.min(PRELOAD_SECS.len() - 1) as i32);
         g.set_sub_size(s.cfg.sub_size as i32);
         g.set_sub_colour(s.cfg.sub_colour as i32);
         g.set_sub_box(s.cfg.sub_box);
@@ -115,6 +121,7 @@ pub fn init(ui: &AppWindow, ctx: &Ctx) {
             cfg.smart_remove_watched = g.get_smart_remove();
             cfg.storage_limit = (g.get_storage_index().max(0) as usize).min(foyer_core::STORAGE_LIMITS_GB.len() - 1);
             cfg.next_prompt = g.get_next_index().max(0) as usize;
+            cfg.preload_lead = (g.get_preload_index().max(0) as usize).min(PRELOAD_SECS.len() - 1);
             cfg.sub_size = g.get_sub_size().max(0) as usize;
             cfg.sub_colour = g.get_sub_colour().max(0) as usize;
             cfg.sub_box = g.get_sub_box();

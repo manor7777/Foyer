@@ -11,6 +11,7 @@ pub mod gcast;
 pub mod preload;
 pub mod refresh;
 pub mod remote;
+pub mod roulette;
 
 pub use config::*;
 pub use format::*;

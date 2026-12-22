@@ -306,3 +306,80 @@ fn interface_size_starts_with_the_saved_one() {
     assert!((rig.ui.window().scale_factor() - 1.25).abs() < 0.001);
     assert!((system_scale(rig.ui.window()) - 1.0).abs() < 0.001);
 }
+
+fn click(rig: &Rig, x: f32, y: f32) {
+    use slint::platform::{PointerEventButton, WindowEvent};
+    let position = slint::LogicalPosition::new(x, y);
+    rig.window.dispatch_event(WindowEvent::PointerMoved { position });
+    rig.window.dispatch_event(WindowEvent::PointerPressed { position, button: PointerEventButton::Left });
+    rig.wait(20);
+    rig.window.dispatch_event(WindowEvent::PointerReleased { position, button: PointerEventButton::Left });
+}
+
+/// Home on a phone or TV: two banner slides and enough rows to scroll.
+fn home(rig: &Rig) {
+    let rows: Vec<Row> = (0..8).map(|i| Row { title: format!("Row {i}").into(), wide: false, cards: films(0, 3) }).collect();
+    rig.ui.set_rows(ModelRc::new(VecModel::from(rows)));
+    rig.ui.set_hero_slides(ModelRc::new(VecModel::from(vec![HeroSlide { row: 0, label: "Next Up".into() }, HeroSlide { row: roulette::ROW, label: "Roulette".into() }])));
+    rig.ui.set_page("home".into());
+    rig.wait(300);
+}
+
+#[test]
+fn the_selected_tab_goes_back_to_the_top_first() {
+    let rig = Rig::new(400, 800, false, 0);
+    rig.ui.global::<Device>().set_touch(true);
+    rig.ui.global::<DpadNav>().set_pad(false);
+    let homes = Rc::new(Cell::new(0));
+    let h = homes.clone();
+    rig.ui.on_go_home(move || h.set(h.get() + 1));
+    home(&rig);
+    rig.ui.global::<PageScroll>().set_y(-900.0);
+    rig.wait(60);
+    assert!(rig.scroll() < -800.0);
+    click(&rig, 40.0, 768.0);
+    rig.wait(900);
+    assert_eq!((rig.scroll(), homes.get()), (0.0, 0), "glides up without reloading");
+    click(&rig, 40.0, 768.0);
+    rig.wait(300);
+    assert_eq!(homes.get(), 1, "at the top it opens Home as before");
+}
+
+#[test]
+fn the_wordmark_counts_taps_and_the_last_slide_spins() {
+    let rig = Rig::new(400, 800, false, 0);
+    rig.ui.global::<Device>().set_touch(true);
+    rig.ui.global::<DpadNav>().set_pad(false);
+    let (taps, spins) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
+    let (t, s) = (taps.clone(), spins.clone());
+    rig.ui.global::<Roulette>().on_tapped(move || t.set(t.get() + 1));
+    rig.ui.global::<Roulette>().on_spin(move || s.set(s.get() + 1));
+    home(&rig);
+    for _ in 0..7 {
+        click(&rig, 60.0, 46.0);
+        rig.wait(40);
+    }
+    assert_eq!(taps.get(), 7);
+    rig.ui.set_hero_i(1);
+    rig.wait(60);
+    click(&rig, 100.0, 250.0);
+    rig.wait(60);
+    assert_eq!((spins.get(), rig.opened.borrow().as_str()), (1, ""));
+}
+
+#[test]
+fn up_at_the_top_of_home_taps_the_wordmark_for_a_remote() {
+    let rig = Rig::new(1280, 720, true, 0);
+    let taps = Rc::new(Cell::new(0));
+    let t = taps.clone();
+    rig.ui.global::<Roulette>().on_tapped_by_remote(move || t.set(t.get() + 1));
+    home(&rig);
+    rig.focus_at((400.0, 200.0));
+    for _ in 0..3 {
+        rig.press(Action::Up);
+    }
+    assert!(taps.get() >= 2, "{}", taps.get());
+    let before = taps.get();
+    rig.press(Action::Down);
+    assert_eq!(taps.get(), before);
+}

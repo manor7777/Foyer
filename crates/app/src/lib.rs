@@ -98,6 +98,9 @@ mod downloads;
 mod thumbs;
 mod offline_sync;
 mod prefs;
+mod roulette;
+#[doc(hidden)]
+pub use roulette::sample_art as roulette_sample;
 mod dvr;
 mod tvnav;
 mod sysmedia;
@@ -582,8 +585,8 @@ fn cards_model(cards: &[CardData]) -> ModelRc<Card> {
 
 /// Updates the Home rows in place, so the scroll position, the focused card and loaded pictures survive.
 /// Fills Home's carousel: the first card of Continue Watching, Next Up, then what was newly added
-/// (up to five slides, each from a different row, in the order of the user's own rows).
-fn set_hero_row(ui: &AppWindow) {
+/// (up to five slides, each from a different row, in the order of the user's own rows). `done`: every row is in.
+fn set_hero_row(ui: &AppWindow, done: bool) {
     let rows = ui.get_rows();
     let mut slides: Vec<HeroSlide> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
@@ -603,6 +606,18 @@ fn set_hero_row(ui: &AppWindow) {
         seen.push(first.id.to_string());
         if slides.len() < 5 {
             slides.push(HeroSlide { row: i as i32, label: label.into() });
+        }
+    }
+    let on_roulette = ui.get_hero_slides().row_data(ui.get_hero_i().max(0) as usize).is_some_and(|s| s.row == roulette::ROW);
+    if roulette::shown() {
+        // Not on its own while the other slides are still on their way.
+        if !slides.is_empty() || done {
+            slides.push(HeroSlide { row: roulette::ROW, label: "Roulette".into() });
+            if on_roulette {
+                ui.set_hero_i(slides.len() as i32 - 1);
+            }
+        } else if on_roulette {
+            return;
         }
     }
     let ok = slides.len() as i32 > ui.get_hero_i();
@@ -1662,6 +1677,7 @@ impl Ctx {
             ui.set_page("home".into());
             ui.set_rows(ModelRc::new(VecModel::<Row>::default()));
         }
+        self.roulette_art();
         let ctx = self.clone();
         self.rt.spawn(async move {
             let (resume, next, views) = tokio::join!(client.resume(&uid), client.next_up(&uid), client.views(&uid));
@@ -1703,7 +1719,7 @@ impl Ctx {
                     if let Some(m) = ui.get_rows().as_any().downcast_ref::<VecModel<Row>>() {
                         m.push(row);
                     }
-                    set_hero_row(ui);
+                    set_hero_row(ui, false);
                 });
                 ctx.spawn_images(&client, my, jobs);
                 idx += 1;
@@ -1788,7 +1804,10 @@ impl Ctx {
                 }
             }
             if !quiet {
-                ctx.post(my, |ui| ui.set_busy(false));
+                ctx.post(my, |ui| {
+                    ui.set_busy(false);
+                    set_hero_row(ui, true);
+                });
             } else if failed {
                 ctx.pull_finish("COULD NOT REFRESH");
             } else {
@@ -1811,7 +1830,7 @@ impl Ctx {
                     } else if new_n > 0 {
                         ctx2.show_new_pill(new_n as i32);
                     }
-                    set_hero_row(ui);
+                    set_hero_row(ui, true);
                     // Only cards still without a picture: the ones already on screen kept theirs in the merge.
                     let mut jobs = Vec::new();
                     for (r, row_urls) in urls.into_iter().enumerate() {
@@ -5004,8 +5023,6 @@ fn prefetched_item(id: &str) -> Option<Item> {
 static NEXT_MEDIA: Mutex<Option<(String, String, foyer_core::preload::Preload)>> = Mutex::new(None);
 /// Bumped whenever an episode opens or closes, so a preload still being set up for an earlier one is dropped.
 static PRELOAD_GEN: AtomicU64 = AtomicU64::new(0);
-/// How long before the "Play next" prompt the preload starts.
-const PRELOAD_LEAD_SECS: f64 = 45.0;
 
 /// Drops any preload and returns it if it is for this item and version.
 fn take_preload(item: &str, source: &str) -> Option<foyer_core::preload::Preload> {
@@ -5379,7 +5396,7 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
                 };
                 // Have the next episode's opening here by the time the prompt shows.
                 if let (Some(n), false) = (&next_ep, preloading || OFFLINE.load(Ordering::SeqCst)) {
-                    if t.duration > 0.0 && (t.eof || pos >= credits_at.min(t.duration) - PRELOAD_LEAD_SECS) {
+                    if t.duration > 0.0 && (t.eof || pos >= foyer_core::preload::start_at(t.duration, prefs::preload_lead(), credits_marker, credits_at)) {
                         preloading = true;
                         let measured = env.bandwidth.lock().unwrap().map(|(_, v)| v);
                         preload_next(rt, client, uid, n.clone(), play_quality, measured);
@@ -5670,8 +5687,9 @@ fn wire_dpad(ui: &AppWindow) {
                 tvnav::focus_start(w, true);
             } else if dir == 5 {
                 tvnav::settle(w);
-            } else {
-                tvnav::step(w, dir);
+            } else if !tvnav::step(w, dir) && dir == tvnav::UP && ui.get_page() == "home" {
+                // Nothing further up: the wordmark is there, which only a pointer can tap.
+                ui.global::<Roulette>().invoke_tapped_by_remote();
             }
             ui.global::<DpadNav>().set_in_nav(tvnav::focus_in_nav(w));
         });
@@ -7083,6 +7101,7 @@ Place libmpv-2.dll (or mpv-1.dll) next to foyer.exe and restart."));
     load_posters(ui.as_weak());
     downloads::load();
     prefs::init(&ui, &ctx);
+    roulette::init(&ui, &ctx);
     ctx.dl_sync_ui();
     ctx.try_saved_login();
     let result = slint::run_event_loop_until_quit();
