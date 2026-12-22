@@ -18,8 +18,8 @@
     "semantic_hash": ""
   },
   "Cargo.toml": {
-    "mtime": 1797946082.6794724,
-    "seen": 1797946416.5802975,
+    "mtime": 1797947702.5674157,
+    "seen": 1797948202.0935683,
     "ast_hash": "2f021d5ef41927733dec386029355a56",
     "semantic_hash": ""
   },
@@ -84,9 +84,9 @@
     "semantic_hash": ""
   },
   "crates/emby-api/src/lib.rs": {
-    "mtime": 1797945897.9539435,
-    "seen": 1797946416.5803883,
-    "ast_hash": "4b1e9091f7e648f4dcf559963fc1f742",
+    "mtime": 1797948195.3464484,
+    "seen": 1797948202.0936482,
+    "ast_hash": "60ae7889963fb20fbf350b7b254e7366",
     "semantic_hash": ""
   },
   "crates/emby-api/src/remote.rs": {
@@ -126,9 +126,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1797946282.1194854,
-    "seen": 1797946416.5805047,
-    "ast_hash": "c5eb2b1d9c7673dc4cc31314d37efe7f",
+    "mtime": 1797948407.57985,
+    "seen": 1797948412.9232824,
+    "ast_hash": "65b6b66c9664bb1252f7015574eda68c",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
@@ -384,8 +384,8 @@
     "semantic_hash": ""
   },
   "crates/emby-api/src/plex.rs": {
-    "mtime": 1797945897.9533188,
-    "seen": 1797946416.5803897,
+    "mtime": 1797947703.2046468,
+    "seen": 1797948202.0936496,
     "ast_hash": "9a052d269c3ed809937593abf8c9ac68",
     "semantic_hash": ""
   },
@@ -450,9 +450,9 @@
     "semantic_hash": ""
   },
   "crates/app/examples/preview.rs": {
-    "mtime": 1797946063.4796183,
-    "seen": 1797946416.580312,
-    "ast_hash": "834371e4f5b13cd419cae4bed5aa65b4",
+    "mtime": 1797948195.3527179,
+    "seen": 1797948202.0935862,
+    "ast_hash": "f86467c0da9d7d6f482e084eae4a125a",
     "semantic_hash": ""
   },
   "crates/app/src/cardmenu.rs": {
@@ -462,9 +462,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/lib.rs": {
-    "mtime": 1797945897.9955509,
-    "seen": 1797946416.5803232,
-    "ast_hash": "97422504699ddcfc2c702e3335cae31c",
+    "mtime": 1797948251.253268,
+    "seen": 1797948412.9230785,
+    "ast_hash": "4866cca488a8644e3b33e5e5b65817a0",
     "semantic_hash": ""
   },
   "crates/app/src/platform/android.rs": {
@@ -528,8 +528,8 @@
     "semantic_hash": ""
   },
   "crates/core/src/config.rs": {
-    "mtime": 1797945897.9521878,
-    "seen": 1797946416.5803504,
+    "mtime": 1797947703.2022746,
+    "seen": 1797948202.0936322,
     "ast_hash": "4d2633f64b4fe490d5a40db553ed809f",
     "semantic_hash": ""
   },
@@ -540,8 +540,8 @@
     "semantic_hash": ""
   },
   "crates/core/src/lib.rs": {
-    "mtime": 1797945897.9518023,
-    "seen": 1797946416.5803545,
+    "mtime": 1797947703.2027009,
+    "seen": 1797948202.0936377,
     "ast_hash": "a9219899ef170985886790994295acae",
     "semantic_hash": ""
   },
@@ -1428,8 +1428,8 @@
     "semantic_hash": ""
   },
   "crates/app/src/prefs.rs": {
-    "mtime": 1797945897.9527473,
-    "seen": 1797946416.580338,
+    "mtime": 1797947702.87671,
+    "seen": 1797948202.0936186,
     "ast_hash": "74eeb264d3cdea31ad1858d4b2c2e887",
     "semantic_hash": ""
   },
@@ -1476,26 +1476,26 @@
     "semantic_hash": ""
   },
   "crates/app/src/pad_tests.rs": {
-    "mtime": 1797946082.672665,
-    "seen": 1797946416.5803287,
+    "mtime": 1797947702.87671,
+    "seen": 1797948202.0936065,
     "ast_hash": "07261114a8dd0a7dc9c41a6805217e40",
     "semantic_hash": ""
   },
   "crates/core/src/preload.rs": {
-    "mtime": 1797945897.952441,
-    "seen": 1797946416.5803556,
+    "mtime": 1797947703.2029397,
+    "seen": 1797948202.093639,
     "ast_hash": "92e0588b83e4e9334de3723547626a7d",
     "semantic_hash": ""
   },
   "crates/app/src/roulette.rs": {
-    "mtime": 1797945897.9806542,
-    "seen": 1797946416.5803392,
+    "mtime": 1797947702.8817663,
+    "seen": 1797948202.0936205,
     "ast_hash": "f933665e8de8bc4c50538526cfae0970",
     "semantic_hash": ""
   },
   "crates/core/src/roulette.rs": {
-    "mtime": 1797945897.9278657,
-    "seen": 1797946416.5803597,
+    "mtime": 1797947703.2035184,
+    "seen": 1797948202.0936434,
     "ast_hash": "3289f627ba18aa9e291b46ba75a9b541",
     "semantic_hash": ""
   }

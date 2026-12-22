@@ -4,17 +4,21 @@ Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publis
 
 ## Foyer 0.36.5
 
-The next episode starts loading sooner, and the navigation buttons take you back to the top. Everything here applies to Windows, Linux and Android (phones, tablets and TV).
+The next episode starts loading sooner, the navigation buttons take you back to the top, and Home shows your Emby server's banner message. Everything here applies to Windows, Linux and Android (phones, tablets and TV).
 
 **Next episode**
 - **Foyer starts loading the next episode earlier**: 3 minutes before the end, instead of about a minute and a half. Episodes that finish with an "on the next episode" preview are often left before the old point, so the next one wasn't ready.
 - **New setting: Settings > Playback > Preload the next episode.** Choose 30 seconds, 1, 2, 3 or 4 minutes before the end. It starts sooner by itself when the credits or the "Play next" prompt come earlier, and never in the first half of a very short video.
 - As before, this needs original quality, and it loads no more of the episode than it did.
 
+**Home**
+- **The banner text an Emby administrator sets** (in the server's Settings > General, Emby 4.10 or later) now appears on Home, between the large banner and the first row. Nothing shows when it is empty. Formatting is shown as plain text. A banner that only recommends downloading Foyer is left out, as you already have it. Jellyfin and Plex have no such setting, so nothing changes there.
+
 **Navigation**
 - **Pressing the button of the page you are on scrolls it back to the top**, in the bottom bar, the menu and the sidebar. When the page is at the top already, the button works as it did.
 
 **Accessibility**
+- The server's message wraps, follows the system text size and can be read by screen readers.
 - The scroll to the top jumps straight there when the system asks for reduced motion. The new setting works with a keyboard, controller and TV remote, and follows the system text size.
 
 ## Foyer 0.36.4

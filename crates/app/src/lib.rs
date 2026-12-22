@@ -583,6 +583,14 @@ fn cards_model(cards: &[CardData]) -> ModelRc<Card> {
     ModelRc::new(VecModel::from(cards.iter().map(to_card).collect::<Vec<_>>()))
 }
 
+/// The banner an administrator can set to send people using other apps to Foyer. Pointless inside Foyer, so exactly
+/// this text (whatever its spacing) is not shown.
+const GET_FOYER: &str = "If you are on Windows, Android, Chromecast/Google TV, or Linux - We recommend downloading Foyer for a better experience: https://github.com/manor7777/Foyer/releases";
+
+fn recommends_foyer(banner: &str) -> bool {
+    banner.split_whitespace().eq(GET_FOYER.split_whitespace())
+}
+
 /// Updates the Home rows in place, so the scroll position, the focused card and loaded pictures survive.
 /// Fills Home's carousel: the first card of Continue Watching, Next Up, then what was newly added
 /// (up to five slides, each from a different row, in the order of the user's own rows). `done`: every row is in.
@@ -1669,6 +1677,29 @@ impl Ctx {
         self.load_home(false);
     }
 
+    /// The administrator's message between the carousel and the rows (Emby).
+    fn load_home_banner(&self, my: u64, client: Client) {
+        // The last message stays up while it is looked up again, so Home doesn't jump; never another server's.
+        static FROM: Mutex<String> = Mutex::new(String::new());
+        if let Some(ui) = self.ui.upgrade() {
+            let mut from = FROM.lock().unwrap();
+            if *from != client.base() {
+                *from = client.base().to_string();
+                ui.set_home_banner("".into());
+            }
+        }
+        let ctx = self.clone();
+        self.rt.spawn(async move {
+            match client.home_banner().await {
+                Ok(text) => {
+                    let text = text.filter(|t| !recommends_foyer(t)).unwrap_or_default();
+                    ctx.post(my, move |ui| ui.set_home_banner(text.into()));
+                }
+                Err(e) => dlog(&format!("home banner: {e}")),
+            }
+        });
+    }
+
     /// `quiet` updates the Home already on screen in place, with no spinner and no error page.
     fn load_home(&self, quiet: bool) {
         let Some((client, uid)) = self.session() else { return };
@@ -1678,6 +1709,7 @@ impl Ctx {
             ui.set_rows(ModelRc::new(VecModel::<Row>::default()));
         }
         self.roulette_art();
+        self.load_home_banner(my, client.clone());
         let ctx = self.clone();
         self.rt.spawn(async move {
             let (resume, next, views) = tokio::join!(client.resume(&uid), client.next_up(&uid), client.views(&uid));
@@ -7203,6 +7235,14 @@ fn android_main(app: slint::android::AndroidApp) {
 #[cfg(test)]
 mod home_tests {
     use super::*;
+
+    #[test]
+    fn only_the_get_foyer_banner_is_hidden() {
+        assert!(recommends_foyer(GET_FOYER));
+        assert!(recommends_foyer(&format!("  {}\n", GET_FOYER.replace(": https", ":\nhttps"))));
+        assert!(!recommends_foyer(&format!("{GET_FOYER} Server down on Sunday.")));
+        assert!(!recommends_foyer("Server down on Sunday."));
+    }
 
     #[test]
     fn quiet_refresh_merges_rows_in_place() {

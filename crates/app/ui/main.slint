@@ -2983,6 +2983,8 @@ export component AppWindow inherits Window {
     }
     in property <[Card]> libraries;
     in property <string> toast;
+    /// The server administrator's message, shown on Home under the carousel; empty = none.
+    in property <string> home-banner;
     in property <[Card]> cards;
     in property <Detail> detail;
     in property <[string]> seasons;
@@ -4292,6 +4294,30 @@ export component AppWindow inherits Window {
                             interval: 8s;
                             running: root.hero-slides.length > 1 && !Roulette.spinning && !Scale.reduce-motion && !hero-ta.has-hover && !hero-fs.has-focus && !hero-ta.pressed;
                             triggered => { root.hero-step(1); }
+                        }
+                    }
+                    if root.home-banner != "": Rectangle {
+                        // sized by hand: a layout can't take its height from wrapped text
+                        height: banner-text.preferred-height + 32px;
+                        border-radius: 2px;
+                        border-width: 1px;
+                        border-color: Palette.border;
+                        clip: true;
+                        background: Palette.alternate-background;
+                        Rectangle { background: @linear-gradient(90deg, Palette.accent-background.with-alpha(0.16) 0%, Palette.accent-background.with-alpha(0.03) 100%); }
+                        Rectangle {
+                            x: 0px;
+                            width: 3px;
+                            background: Palette.accent-background;
+                        }
+                        banner-text := Text {
+                            x: 20px;
+                            y: 16px;
+                            width: parent.width - 40px;
+                            text: root.home-banner;
+                            font-size: 15px * Scale.text-scale;
+                            color: Palette.foreground;
+                            wrap: word-wrap;
                         }
                     }
                     for row in rows: VerticalLayout {

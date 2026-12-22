@@ -533,6 +533,50 @@ pub enum ImageKind {
 
 /// What list views need: enough for cards and the next-episode lookups, without the heavy
 /// per-item data (media sources, people) that the item page fetches.
+/// Text that may hold simple HTML, without the tags. Line breaks stay; a lone "<" is just text.
+fn plain_text(html: &str) -> String {
+    let mut out = String::new();
+    let mut rest = html;
+    while let Some(at) = rest.find('<') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let tag = rest[1..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '/' || c == '!');
+        match rest.find('>').filter(|_| tag) {
+            Some(end) => {
+                let name = rest[1..end].trim_start_matches('/').to_ascii_lowercase();
+                let name = name.split(|c: char| !c.is_ascii_alphanumeric()).next().unwrap_or("");
+                if name == "br" || (rest.starts_with("</") && matches!(name, "p" | "div" | "li" | "h1" | "h2" | "h3")) {
+                    out.push('\n');
+                }
+                rest = &rest[end + 1..];
+            }
+            None => {
+                out.push('<');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    for (code, c) in [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&amp;", "&")] {
+        out = out.replace(code, c);
+    }
+    let lines: Vec<&str> = out.lines().map(str::trim).collect();
+    lines.join("\n").trim().to_string()
+}
+
+#[cfg(test)]
+mod banner_tests {
+    use super::plain_text;
+
+    #[test]
+    fn banners_lose_their_tags_and_keep_their_lines() {
+        assert_eq!(plain_text("  Server down 9pm\r\nBack at 10  "), "Server down 9pm\nBack at 10");
+        assert_eq!(plain_text("<p>Hi <b>all</b> &amp; welcome</p><p>Films<br/>and <a href='x'>more</a></p>"), "Hi all & welcome\nFilms\nand more");
+        assert_eq!(plain_text("I <3 films, 1 < 2 > 0"), "I <3 films, 1 < 2 > 0");
+        assert_eq!(plain_text("<br> <p></p>"), "");
+    }
+}
+
 const LIST_FIELDS: &str = "ProductionYear,UserData,RunTimeTicks,SeriesName,SeriesId,SeasonId,ParentIndexNumber,IndexNumber,CommunityRating,OfficialRating,ParentBackdropItemId,ParentBackdropImageTags";
 
 /// What a search inside one library may find: titles, not the seasons, episodes and songs inside them.
@@ -801,6 +845,21 @@ impl Client {
             return self.plex_views().await;
         }
         Ok(self.get::<ItemList>(&format!("/Users/{uid}/Views"), &[]).await?.items)
+    }
+
+    /// The message an Emby administrator set for the home screen (Settings > General, Emby 4.10 and later), as plain
+    /// text. None when it is empty, and on servers without one.
+    pub async fn home_banner(&self) -> Result<Option<String>> {
+        #[derive(Default, Deserialize)]
+        #[serde(rename_all = "PascalCase", default)]
+        struct Branding {
+            banner_text: Option<String>,
+        }
+        if self.kind != Kind::Emby {
+            return Ok(None);
+        }
+        let b: Branding = self.get("/Branding/Configuration", &[]).await?;
+        Ok(b.banner_text.map(|t| plain_text(&t)).filter(|t| !t.is_empty()))
     }
 
     pub async fn resume(&self, uid: &str) -> Result<Vec<Item>> {

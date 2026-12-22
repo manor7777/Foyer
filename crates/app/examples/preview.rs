@@ -61,6 +61,9 @@ fn main() {
             row("Recently Added", vec![card("Nosferatu", "1922", 0.0), card("The General", "1926", 0.0), card("Sunrise", "1927", 0.0), card("The Kid", "1921", 0.0)]),
         ])));
     }
+    if let Ok(t) = std::env::var("PREVIEW_BANNER") {
+        ui.set_home_banner(t.into());
+    }
     // PREVIEW_ROULETTE=<number of posters>: the roulette slide.
     if let Some(n) = std::env::var("PREVIEW_ROULETTE").ok().and_then(|n| n.parse().ok()) {
         let (wall, wheel) = foyer::roulette_sample(n);
