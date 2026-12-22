@@ -34,7 +34,8 @@ Status: planning only, nothing built yet. Branch: `beta`.
 ### Play build work
 
 - AAB packaging: `cargo-apk` only makes APKs, so this needs a Gradle or `bundletool` step.
-- Raise the target SDK (now 34) to Play's current minimum, and check native libraries for 16 KB page support.
+- Set the target SDK (now 34) to whatever Play requires at upload time, and check native libraries for 16 KB
+  page support.
 - Privacy policy, store listing, TV banner and screenshots.
 - Personal developer accounts need a closed test (12 testers, 14 days) before going public.
 
@@ -44,6 +45,14 @@ Status: planning only, nothing built yet. Branch: `beta`.
 - Needs a Play Console app, a service account key and an upload key stored as repository secrets.
 - The first upload is done by hand in Play Console.
 - Version codes must go up with every upload.
+
+## Android 14 minimum
+
+- All Android builds (Play and GitHub, phone, tablet and TV) need Android 14 or later: `min_sdk_version`
+  goes from 26 to 34.
+- Devices on Android 8 to 13 stay on the last release that supports them. Before raising the minimum, the
+  GitHub build's update check must stop offering them an APK they cannot install.
+- Release notes and `CHANGELOG.md` must say that support for older Android is ending.
 
 ## Order
 
