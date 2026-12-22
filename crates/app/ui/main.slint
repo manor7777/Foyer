@@ -48,7 +48,8 @@ export global PageScroll {
     in-out property <length> range;
 }
 
-/// A light vibration on touch phones (Android); the other platforms ignore it. 0 tick, 1 confirm, 2 heavy.
+/// A light vibration on touch phones (Android); the other platforms ignore it. 0 tick, 1 confirm, 2 heavy,
+/// 3 one of many in quick succession, 4 one step of a dial.
 export global Haptic {
     callback fire(int);
 }
@@ -86,6 +87,8 @@ export global Roulette {
     /// Up on a remote or controller with nothing further up: its way of tapping the wordmark.
     callback tapped-by-remote();
     callback spin();
+    /// A line between two segments has just passed the pointer.
+    callback peg();
 }
 
 export global Hover {
@@ -4171,8 +4174,12 @@ export component AppWindow inherits Window {
                                 width: parent.width;
                                 height: parent.height;
                                 source: Roulette.wheel;
-                                transform-rotation: Roulette.turn;
-                                animate transform-rotation { duration: Scale.reduce-motion ? 0ms : 2600ms; easing: cubic-bezier(0.15, 0.7, 0.15, 1); }
+                                transform-rotation: self.turned;
+                                property <angle> turned: Roulette.turn;
+                                // twelve segments, the first one centred on the pointer when the wheel is at 0
+                                property <int> line: floor((self.turned / 1deg + 15) / 30);
+                                changed line => { if Roulette.spinning { Roulette.peg(); } }
+                                animate turned { duration: Scale.reduce-motion ? 0ms : 2600ms; easing: cubic-bezier(0.15, 0.7, 0.15, 1); }
                             }
                             // the pointer
                             Path {

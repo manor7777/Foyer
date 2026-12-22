@@ -2,6 +2,11 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.36.6
+
+**Home** (Windows, Linux and Android, including TV)
+- **The Emby banner text now appears.** 0.36.5 looked for it in the wrong place on the server, so it never showed. It needs Emby 4.10 or later, and every user sees it, not only administrators.
+
 ## Foyer 0.36.5
 
 The next episode starts loading sooner, the navigation buttons take you back to the top, and Home shows your Emby server's banner message. Everything here applies to Windows, Linux and Android (phones, tablets and TV).

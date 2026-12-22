@@ -533,6 +533,13 @@ pub enum ImageKind {
 
 /// What list views need: enough for cards and the next-episode lookups, without the heavy
 /// per-item data (media sources, people) that the item page fetches.
+/// The administrator's banner among a user's home sections.
+fn banner_in(sections: &serde_json::Value) -> Option<String> {
+    let list = sections.as_array().or_else(|| sections["Sections"].as_array())?;
+    let banner = list.iter().find(|s| s["Id"] == "systembanner" || s["TextInfo"]["Id"] == "systembanner")?;
+    Some(plain_text(banner["TextInfo"]["Text"].as_str()?)).filter(|t| !t.is_empty())
+}
+
 /// Text that may hold simple HTML, without the tags. Line breaks stay; a lone "<" is just text.
 fn plain_text(html: &str) -> String {
     let mut out = String::new();
@@ -566,7 +573,19 @@ fn plain_text(html: &str) -> String {
 
 #[cfg(test)]
 mod banner_tests {
-    use super::plain_text;
+    use super::{banner_in, plain_text};
+    use serde_json::json;
+
+    #[test]
+    fn finds_the_banner_among_the_home_sections() {
+        let banner = json!({"Id": "systembanner", "Name": "", "ViewType": "text", "SectionType": "text", "TextInfo": {"Id": "systembanner", "Text": "hello", "Level": "Info"}});
+        let row = json!({"Id": "1", "Name": "My Media", "SectionType": "userviews"});
+        assert_eq!(banner_in(&json!([banner, row])).as_deref(), Some("hello"));
+        assert_eq!(banner_in(&json!({"Sections": [row, banner]})).as_deref(), Some("hello"));
+        // not set, and text that is something else
+        assert_eq!(banner_in(&json!([row])), None);
+        assert_eq!(banner_in(&json!([{"Id": "x", "ViewType": "text", "TextInfo": {"Text": "Premiere"}}])), None);
+    }
 
     #[test]
     fn banners_lose_their_tags_and_keep_their_lines() {
@@ -848,18 +867,13 @@ impl Client {
     }
 
     /// The message an Emby administrator set for the home screen (Settings > General, Emby 4.10 and later), as plain
-    /// text. None when it is empty, and on servers without one.
-    pub async fn home_banner(&self) -> Result<Option<String>> {
-        #[derive(Default, Deserialize)]
-        #[serde(rename_all = "PascalCase", default)]
-        struct Branding {
-            banner_text: Option<String>,
-        }
+    /// text. None when it is empty, and on servers without one. The setting itself is in the server's configuration;
+    /// everyone gets it as one of their home sections.
+    pub async fn home_banner(&self, uid: &str) -> Result<Option<String>> {
         if self.kind != Kind::Emby {
             return Ok(None);
         }
-        let b: Branding = self.get("/Branding/Configuration", &[]).await?;
-        Ok(b.banner_text.map(|t| plain_text(&t)).filter(|t| !t.is_empty()))
+        Ok(banner_in(&self.get(&format!("/Users/{uid}/HomeSections"), &[]).await?))
     }
 
     pub async fn resume(&self, uid: &str) -> Result<Vec<Item>> {

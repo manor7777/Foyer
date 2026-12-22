@@ -383,3 +383,21 @@ fn up_at_the_top_of_home_taps_the_wordmark_for_a_remote() {
     rig.press(Action::Down);
     assert_eq!(taps.get(), before);
 }
+
+#[test]
+fn the_wheel_ticks_once_for_each_segment_it_passes() {
+    let rig = Rig::new(400, 800, false, 0);
+    rig.ui.global::<Device>().set_touch(true);
+    let pegs = Rc::new(Cell::new(0));
+    let p = pegs.clone();
+    rig.ui.global::<Roulette>().on_peg(move || p.set(p.get() + 1));
+    home(&rig);
+    rig.ui.set_hero_i(1);
+    rig.wait(60);
+    assert_eq!(pegs.get(), 0, "only while it spins");
+    rig.ui.global::<Roulette>().set_spinning(true);
+    rig.ui.global::<Roulette>().set_turn(120.0);
+    rig.wait(2800);
+    // Drawing slowly can pass two lines in one frame.
+    assert!((2..=4).contains(&pegs.get()), "{}", pegs.get());
+}

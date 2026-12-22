@@ -62,6 +62,24 @@ pub fn init(ui: &AppWindow, ctx: &Ctx) {
     g.on_tapped_by_remote(move || c.roulette_tap(true));
     let c = ctx.clone();
     g.on_spin(move || c.roulette_spin());
+    let weak = ui.as_weak();
+    let last = std::cell::Cell::new(None);
+    g.on_peg(move || {
+        if let (Some(kind), Some(ui)) = (peg_tick(&last, Instant::now()), weak.upgrade()) {
+            ui.global::<Haptic>().invoke_fire(kind);
+        }
+    });
+}
+
+/// The tick for a segment passing the pointer: soft ones while the wheel is fast, no closer than a phone can keep
+/// apart, then a crisper one for each as it slows down.
+fn peg_tick(last: &std::cell::Cell<Option<Instant>>, now: Instant) -> Option<i32> {
+    let gap = last.get().map(|at| now.duration_since(at));
+    if gap.is_some_and(|g| g < Duration::from_millis(40)) {
+        return None;
+    }
+    last.set(Some(now));
+    Some(if gap.is_some_and(|g| g < Duration::from_millis(100)) { 3 } else { 4 })
 }
 
 impl Ctx {
@@ -73,7 +91,7 @@ impl Ctx {
         let on = !shown();
         SHOWN.store(on, Ordering::Relaxed);
         self.update_cfg(|c| c.roulette = on);
-        platform::haptic(2);
+        ui.global::<Haptic>().invoke_fire(2);
         set_hero_row(&ui, true);
         if on {
             self.roulette_art();
@@ -176,7 +194,7 @@ impl Ctx {
         if !calm {
             g.set_turn(g.get_turn() + 1440.0 + Rng::random().below(360) as f32);
         }
-        platform::haptic(1);
+        ui.global::<Haptic>().invoke_fire(1);
         let ctx = self.clone();
         self.rt.spawn(async move {
             let wait = if calm { Duration::from_millis(300) } else { SPIN };
@@ -194,7 +212,7 @@ impl Ctx {
                 }
                 match picked.ok().flatten() {
                     Some(item) => {
-                        platform::haptic(1);
+                        ui.global::<Haptic>().invoke_fire(1);
                         ctx.open_item(item.id, item.kind);
                     }
                     None => ctx.show_toast(&ui, "The wheel didn't land on anything. Try again.".into()),
@@ -348,6 +366,18 @@ mod tests {
         assert_eq!(run(&[200, 200, 200, 200, 5000, 200, 200, 200], false), 0, "a pause starts over");
         assert_eq!(run(&[50; 60], true), 0, "holding Up on a remote is not tapping");
         assert_eq!(run(&[200; 7], true), 1);
+    }
+
+    #[test]
+    fn ticks_run_soft_while_fast_and_crisp_when_slow() {
+        let (last, mut at) = (std::cell::Cell::new(None), Instant::now());
+        let mut tick = |ms: u64| {
+            at += Duration::from_millis(ms);
+            peg_tick(&last, at)
+        };
+        assert_eq!(tick(0), Some(4));
+        assert_eq!([tick(16), tick(16), tick(16), tick(16)], [None, None, Some(3), None], "never a solid buzz");
+        assert_eq!([tick(50), tick(200), tick(400)], [Some(3), Some(4), Some(4)]);
     }
 
     #[test]

@@ -1678,7 +1678,7 @@ impl Ctx {
     }
 
     /// The administrator's message between the carousel and the rows (Emby).
-    fn load_home_banner(&self, my: u64, client: Client) {
+    fn load_home_banner(&self, my: u64, client: Client, uid: String) {
         // The last message stays up while it is looked up again, so Home doesn't jump; never another server's.
         static FROM: Mutex<String> = Mutex::new(String::new());
         if let Some(ui) = self.ui.upgrade() {
@@ -1690,7 +1690,7 @@ impl Ctx {
         }
         let ctx = self.clone();
         self.rt.spawn(async move {
-            match client.home_banner().await {
+            match client.home_banner(&uid).await {
                 Ok(text) => {
                     let text = text.filter(|t| !recommends_foyer(t)).unwrap_or_default();
                     ctx.post(my, move |ui| ui.set_home_banner(text.into()));
@@ -1709,7 +1709,7 @@ impl Ctx {
             ui.set_rows(ModelRc::new(VecModel::<Row>::default()));
         }
         self.roulette_art();
-        self.load_home_banner(my, client.clone());
+        self.load_home_banner(my, client.clone(), uid.clone());
         let ctx = self.clone();
         self.rt.spawn(async move {
             let (resume, next, views) = tokio::join!(client.resume(&uid), client.next_up(&uid), client.views(&uid));
