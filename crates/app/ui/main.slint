@@ -2216,10 +2216,12 @@ component DetailMenu inherits Rectangle {
     btn := PillButton {
         text: "Options";
         icon: @image-url("icons/chevron-down.svg");
-        clicked => { pop.show(); if btn.focused { DpadNav.menu-opened(0); } }
+        // Asked before opening: the menu takes the focus away from the button.
+        clicked => { if btn.focused { DpadNav.menu-opened(0); } pop.show(); }
     }
     pop := PopupWindow {
-        // Rows close it themselves: a remote's Select is no click, and left the menu open.
+        // Rows close it themselves: a remote's Select is no click, and left the menu open. They act first:
+        // closing destroys the rows, and anything they read after that is blank.
         close-policy: close-on-click-outside;
         x: 0px;
         y: root.height + 4px;
@@ -2251,37 +2253,37 @@ component DetailMenu inherits Rectangle {
                     label: root.following ? "Stop notifying me" : "Notify me of new episodes";
                     icon: @image-url("icons/bell.svg");
                     on: root.following;
-                    clicked => { pop.close(); root.follow(); }
+                    clicked => { root.follow(); pop.close(); }
                 }
                 if root.can-hide: CardMenuRow {
                     label: "Hide";
                     icon: @image-url("icons/close.svg");
-                    clicked => { pop.close(); root.hide(); }
+                    clicked => { root.hide(); pop.close(); }
                 }
                 if root.can-cw: CardMenuRow {
                     label: root.cw-label;
                     icon: @image-url("icons/close.svg");
-                    clicked => { pop.close(); root.cw(false); }
+                    clicked => { root.cw(false); pop.close(); }
                 }
                 if root.can-cw-season: CardMenuRow {
                     label: "Remove season from Continue Watching";
                     icon: @image-url("icons/close.svg");
-                    clicked => { pop.close(); root.cw(true); }
+                    clicked => { root.cw(true); pop.close(); }
                 }
                 if root.can-download: CardMenuRow {
                     label: "Download for offline play";
                     icon: @image-url("icons/download.svg");
-                    clicked => { pop.close(); DownloadsUi.start(root.item-id, true); }
+                    clicked => { DownloadsUi.start(root.item-id, true); pop.close(); }
                 }
                 if root.can-download: CardMenuRow {
                     label: "Download as file";
                     icon: @image-url("icons/download.svg");
-                    clicked => { pop.close(); DownloadsUi.start(root.item-id, false); }
+                    clicked => { DownloadsUi.start(root.item-id, false); pop.close(); }
                 }
                 if root.can-report: CardMenuRow {
                     label: "Report a problem";
                     icon: @image-url("icons/warning.svg");
-                    clicked => { pop.close(); root.report(); }
+                    clicked => { root.report(); pop.close(); }
                 }
             }
         }
@@ -2601,7 +2603,8 @@ component CardView inherits Rectangle {
     }
 
     menu := PopupWindow {
-        // Rows close it themselves: a remote's Select is no click, and left the menu open.
+        // Rows close it themselves: a remote's Select is no click, and left the menu open. They act first:
+        // closing destroys the rows, and anything they read after that is blank.
         close-policy: close-on-click-outside;
         x: root.menu-x;
         y: root.menu-y;
@@ -2632,17 +2635,17 @@ component CardView inherits Rectangle {
                 if root.can-play: CardMenuRow {
                     label: root.in-cw ? "Resume" : "Play";
                     icon: @image-url("icons/play.svg");
-                    clicked => { menu.close(); CardMenu.play(root.card.id, root.in-cw); }
+                    clicked => { CardMenu.play(root.card.id, root.in-cw); menu.close(); }
                 }
                 CardMenuRow {
                     label: "Open details";
                     icon: @image-url("icons/info.svg");
-                    clicked => { menu.close(); root.clicked(); }
+                    clicked => { root.clicked(); menu.close(); }
                 }
                 if root.can-request: CardMenuRow {
                     label: "Request";
                     icon: @image-url("icons/requests.svg");
-                    clicked => { menu.close(); root.asked = true; root.request(); }
+                    clicked => { root.asked = true; root.request(); menu.close(); }
                 }
                 if root.requested: CardMenuRow {
                     label: "Already requested";
@@ -2653,42 +2656,43 @@ component CardView inherits Rectangle {
                     label: CardMenu.played ? "Mark unwatched" : "Mark watched";
                     icon: @image-url("icons/check.svg");
                     on: CardMenu.played;
-                    clicked => { menu.close(); CardMenu.flag(root.card.id, false, !CardMenu.played); }
+                    clicked => { CardMenu.flag(root.card.id, false, !CardMenu.played); menu.close(); }
                 }
                 if !root.sr: CardMenuRow {
                     label: CardMenu.favorite ? "Remove from favourites" : "Add to favourites";
                     icon: CardMenu.favorite ? @image-url("icons/heart-filled.svg") : @image-url("icons/heart.svg");
                     on: CardMenu.favorite;
-                    clicked => { menu.close(); CardMenu.flag(root.card.id, true, !CardMenu.favorite); }
+                    clicked => { CardMenu.flag(root.card.id, true, !CardMenu.favorite); menu.close(); }
                 }
                 if root.can-dl: CardMenuRow {
                     label: CardMenu.downloaded ? "Downloaded (remove)" : "Download for offline play";
                     icon: @image-url("icons/download.svg");
                     on: CardMenu.downloaded;
-                    clicked => { menu.close();
+                    clicked => {
                         if (CardMenu.downloaded) { DownloadsUi.remove(root.card.id, true); } else { DownloadsUi.start(root.card.id, true); }
+                        menu.close();
                     }
                 }
                 if !root.sr && Prefs.can-playlist: CardMenuRow {
                     label: "Add to playlist…";
                     icon: @image-url("icons/check.svg");
-                    clicked => { menu.close(); Prefs.playlist-open(root.card.id); }
+                    clicked => { Prefs.playlist-open(root.card.id); menu.close(); }
                 }
                 if root.can-dl: CardMenuRow {
                     label: "Download as file";
                     icon: @image-url("icons/download.svg");
-                    clicked => { menu.close(); DownloadsUi.start(root.card.id, false); }
+                    clicked => { DownloadsUi.start(root.card.id, false); menu.close(); }
                 }
                 if root.can-follow: CardMenuRow {
                     label: root.card.followed ? "Stop following" : "Follow for new episodes";
                     icon: @image-url("icons/bell.svg");
                     on: root.card.followed;
-                    clicked => { menu.close(); root.follow(); }
+                    clicked => { root.follow(); menu.close(); }
                 }
                 if root.in-cw: CardMenuRow {
                     label: "Remove from Continue Watching";
                     icon: @image-url("icons/close.svg");
-                    clicked => { menu.close(); CardMenu.cw-hide(root.card.id, root.card.title); }
+                    clicked => { CardMenu.cw-hide(root.card.id, root.card.title); menu.close(); }
                 }
             }
         }

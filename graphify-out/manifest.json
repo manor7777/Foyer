@@ -18,9 +18,9 @@
     "semantic_hash": ""
   },
   "Cargo.toml": {
-    "mtime": 1798123533.8023787,
-    "seen": 1798124213.0345833,
-    "ast_hash": "63932d86a2b33839f7ee684a01ead1cc",
+    "mtime": 1798146082.427063,
+    "seen": 1798146919.843357,
+    "ast_hash": "52c6b396adbded4289db7dfa7d1f2b33",
     "semantic_hash": ""
   },
   "crates/app/Cargo.toml": {
@@ -126,9 +126,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1798125626.2424896,
-    "seen": 1798126022.2765756,
-    "ast_hash": "013bd7bac4bf8497ce0cb00d320e64ae",
+    "mtime": 1798146916.1665108,
+    "seen": 1798146919.8435047,
+    "ast_hash": "94c2819f529e0ab3da0482ce27d3684c",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
@@ -1212,9 +1212,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/downloads.rs": {
-    "mtime": 1798122776.3070245,
-    "seen": 1798124213.0346088,
-    "ast_hash": "0005450cc1277661eca89ad9a77c4b40",
+    "mtime": 1798145752.862602,
+    "seen": 1798146919.8433738,
+    "ast_hash": "e66574ec58f0442ad4781178f6e16ad5",
     "semantic_hash": ""
   },
   "crates/app/ui/icons/cloud-off.svg": {
@@ -1476,9 +1476,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/pad_tests.rs": {
-    "mtime": 1798122776.3070245,
-    "seen": 1798124213.0346208,
-    "ast_hash": "f5f17180c8599e84363b36e630f82e61",
+    "mtime": 1798146082.4225886,
+    "seen": 1798146919.8433821,
+    "ast_hash": "78df9c51d3b48c962509546bae7a1c9c",
     "semantic_hash": ""
   },
   "crates/core/src/preload.rs": {

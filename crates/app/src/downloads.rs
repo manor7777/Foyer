@@ -281,6 +281,10 @@ async fn fetch_one(client: &Client, uid: &str, id: &str, offline: bool, ctx: &Ct
 impl Ctx {
     /// Queues `id` (an item, season or series). Called from the menus and the detail page.
     pub fn dl_start(&self, id: String, offline: bool) {
+        // The server answers a blank id with something that isn't a title, which then fails with a 404.
+        if id.is_empty() {
+            return self.dl_toast("Couldn't start the download: no title was chosen.".into());
+        }
         let Some((client, uid)) = self.session() else { return };
         let ctx = self.clone();
         self.rt.spawn(async move {

@@ -401,3 +401,105 @@ fn the_wheel_ticks_once_for_each_segment_it_passes() {
     // Drawing slowly can pass two lines in one frame.
     assert!((2..=4).contains(&pegs.get()), "{}", pegs.get());
 }
+
+/// What the menus report, as "action id" lines.
+fn menu_log(ui: &AppWindow) -> Rc<RefCell<Vec<String>>> {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let add = |l: &Rc<RefCell<Vec<String>>>| {
+        let l = l.clone();
+        move |s: String| l.borrow_mut().push(s)
+    };
+    ui.global::<DownloadsUi>().set_allowed(true);
+    ui.global::<Prefs>().set_can_playlist(true);
+    let (a, b) = (add(&log), add(&log));
+    ui.global::<DownloadsUi>().on_start(move |id, offline| a(format!("download {id} {offline}")));
+    ui.global::<DownloadsUi>().on_remove(move |id, offline| b(format!("remove {id} {offline}")));
+    let (a, b, c, d) = (add(&log), add(&log), add(&log), add(&log));
+    ui.global::<CardMenu>().on_play(move |id, resume| a(format!("play {id} {resume}")));
+    ui.global::<CardMenu>().on_flag(move |id, fav, on| b(format!("flag {id} {fav} {on}")));
+    ui.global::<CardMenu>().on_cw_hide(move |id, title| c(format!("cw {id} {title}")));
+    ui.global::<Prefs>().on_playlist_open(move |id| d(format!("playlist {id}")));
+    let (a, b, c, d, e) = (add(&log), add(&log), add(&log), add(&log), add(&log));
+    ui.on_open_item(move |id, _| a(format!("open {id}")));
+    ui.on_toggle_follow(move || b("follow".into()));
+    ui.on_hide_item(move || c("hide".into()));
+    ui.on_cw_hide(move |season| d(format!("cw season {season}")));
+    ui.on_lib_report_issue(move || e("report".into()));
+    log
+}
+
+/// Chooses each row of a menu in turn, with a remote (unless `taps_only`) and with the mouse or a finger:
+/// every row must act on its own item, and close the menu.
+fn every_row(rig: &Rig, log: &Rc<RefCell<Vec<String>>>, taps_only: bool, open: impl Fn(), want: &[&str]) {
+    for tap in [false, true] {
+        for (row, action) in want.iter().enumerate() {
+            if taps_only && !tap {
+                continue;
+            }
+            log.borrow_mut().clear();
+            open();
+            rig.wait(80);
+            let rows = tvnav::reachable(rig.ui.window());
+            assert_eq!(rows.len(), want.len(), "the menu is open, with only its rows in reach");
+            if tap {
+                let r = rows[row];
+                click(rig, (r.0 + r.2) / 2.0, (r.1 + r.3) / 2.0);
+            } else {
+                assert!(rows[0].4, "the first row has the focus");
+                (0..row).for_each(|_| rig.press(Action::Down));
+                rig.press(Action::Select);
+            }
+            rig.wait(40);
+            assert_eq!(*log.borrow(), [action.to_string()], "row {row}, tap {tap}");
+            assert_ne!(tvnav::reachable(rig.ui.window()).len(), want.len(), "row {row} closes the menu, tap {tap}");
+        }
+    }
+}
+
+#[test]
+fn a_posters_menu_acts_on_its_own_film() {
+    let rig = Rig::new(1280, 720, false, 12);
+    let cards: Vec<Card> = (0..12).map(|i| Card { progress: 0.5, ..film(i + 70) }).collect();
+    rig.ui.set_cards(ModelRc::new(VecModel::from(cards)));
+    rig.wait(40);
+    let log = menu_log(&rig.ui);
+    let open = || {
+        rig.focus_at((268.0, 210.0));
+        let menu: SharedString = slint::platform::Key::Menu.into();
+        rig.ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: menu });
+    };
+    let want = ["play 70 true", "open 70", "flag 70 false true", "flag 70 true true", "download 70 true", "playlist 70", "download 70 false", "cw 70 Film 70"];
+    every_row(&rig, &log, false, open, &want);
+}
+
+/// `at` is the left top corner of Options on the detail page.
+fn options_menu(w: u32, h: u32, touch: bool, at: (f32, f32)) {
+    let rig = Rig::new(w, h, false, 0);
+    rig.ui.global::<Device>().set_touch(touch);
+    rig.ui.global::<DpadNav>().set_pad(!touch);
+    let log = menu_log(&rig.ui);
+    rig.ui.set_sr_connected(true);
+    rig.ui.set_sr_can_report(true);
+    rig.ui.set_detail(Detail { id: "713183".into(), kind: "Episode".into(), title: "The Time of Angels".into(), ..Default::default() });
+    rig.ui.set_page("detail".into());
+    rig.wait(200);
+    let open = || {
+        if touch {
+            click(&rig, at.0 + 20.0, at.1 + 20.0);
+        } else {
+            rig.focus_at(at);
+            rig.press(Action::Select);
+        }
+    };
+    every_row(&rig, &log, touch, open, &["cw season false", "cw season true", "download 713183 true", "download 713183 false", "report"]);
+}
+
+#[test]
+fn the_options_menu_acts_on_the_open_title() {
+    options_menu(1280, 720, false, (612.0, 128.0));
+}
+
+#[test]
+fn the_options_menu_acts_on_the_open_title_on_a_phone() {
+    options_menu(400, 800, true, (24.0, 346.0));
+}

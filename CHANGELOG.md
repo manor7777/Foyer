@@ -2,6 +2,14 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.37.1
+
+Fixes for the menus, on Windows, Linux and Android (phones, tablets and TV).
+
+- **Downloads work again from the menus.** "Download as file" and "Download for offline play" failed with "404 Not Found", because the menu forgot which title it was for as it closed.
+- **Other rows of those menus did nothing** since 0.36.3, for the same reason, and work again. On a poster's menu: play or resume, mark watched, favourites, add to playlist and remove from Continue Watching. In Options on a title's page: notify me of new episodes, hide, remove from Continue Watching and report a problem.
+- **Accessibility:** with a TV remote, controller or keyboard, Options now opens with its first row selected. Before, the first press did nothing and Back did not close it.
+
 ## Foyer 0.37.0
 
 Foyer dresses up for UK holidays, all year round. Everything here applies to Windows, Linux and Android (phones, tablets and TV).
