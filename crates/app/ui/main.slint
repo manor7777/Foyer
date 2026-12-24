@@ -299,6 +299,125 @@ component Tap inherits TouchArea {
     }
 }
 
+/// Seasonal effects: what is drawn during a UK holiday. The dates come from Rust (season.rs).
+export global Seasonal {
+    /// The holiday it is now: 0 none, 1 Christmas, 2 New Year.
+    in property <int> event: 0;
+    in-out property <bool> on: true;
+    callback set-on(bool);
+    /// The holiday to draw: none when switched off.
+    out property <int> kind: root.on ? root.event : 0;
+    /// New Year: the clock in the logo, and the time it shows (minutes since midnight).
+    in property <image> clock;
+    in property <int> minutes: -1;
+    // The snow or fireworks on Home: when they began, and whether they are still going (see SeasonShow).
+    in-out property <bool> live;
+    in-out property <duration> began;
+    /// The logo's fairy lights take turns.
+    in-out property <bool> lit;
+}
+
+/// Runs the snow or fireworks for 20 seconds, then stops, so Home isn't redrawn for ever (battery, slow TVs).
+/// Created each time Home opens; the New Year fireworks go again at midnight.
+component SeasonShow inherits Rectangle {
+    function start() {
+        Seasonal.began = animation-tick();
+        Seasonal.live = true;
+        stop.restart();
+    }
+    property <int> minutes: Seasonal.minutes;
+    changed minutes => { if self.minutes == 0 { root.start(); } }
+    property <int> kind: Seasonal.kind;
+    changed kind => { root.start(); }
+    init => { root.start(); }
+    stop := Timer {
+        interval: 20s;
+        running: true;
+        triggered => { Seasonal.live = false; self.stop(); }
+    }
+    Timer {
+        interval: 900ms;
+        running: Seasonal.live && Seasonal.kind == 1;
+        triggered => { Seasonal.lit = !Seasonal.lit; }
+    }
+}
+
+/// Snow or fireworks, drawn behind text and posters. Takes no input. Each piece carries its own fade: a fading group
+/// renders as black boxes on some phone GPUs.
+component SeasonSky inherits Rectangle {
+    /// Over a picture (the Home hero): always the light colours.
+    in property <bool> on-image;
+    in property <int> bursts: 3;
+    property <int> flakes: clamp(floor(root.width / 20px), 26, 64);
+    property <float> t: (animation-tick() - Seasonal.began) / 1s;
+    property <float> fade: clamp(root.t, 0.0, 1.0) * clamp((20 - root.t) / 3, 0.0, 1.0);
+    property <bool> light: root.on-image || Palette.dark;
+    clip: true;
+    if Seasonal.kind == 1: Rectangle {
+        for i in root.flakes: flake := Rectangle {
+            property <float> a: mod(i * 0.7549 + 0.13, 1.0);
+            property <float> b: mod(i * 0.5698 + 0.41, 1.0);
+            property <bool> big: mod(i * 0.4142 + 0.2, 1.0) < 0.25;
+            property <float> fall: mod(self.b + root.t * (0.045 + 0.05 * self.a), 1.0);
+            // Over the hero, gone before it reaches the text at the bottom.
+            property <float> low: root.on-image ? clamp((0.65 - self.fall) * 4, 0.0, 1.0) : 1.0;
+            property <color> ink: root.light ? #ffffff : #6f8fb3;
+            property <float> alpha: root.fade * (0.4 + 0.4 * self.b) * self.low;
+            width: self.big ? 12px + 6px * self.b : 3px + 3px * self.b;
+            height: self.width;
+            x: self.a * (root.width - self.width) + 14px * sin((root.t * 40 + i * 77) * 1deg);
+            y: -20px + (root.height + 20px) * self.fall;
+            border-radius: self.width / 2;
+            background: self.big ? transparent : self.ink.with-alpha(self.alpha);
+            if flake.big: Image {
+                width: parent.width;
+                height: parent.height;
+                source: @image-url("seasons/snowflake.svg");
+                colorize: flake.ink;
+                opacity: flake.alpha;
+            }
+        }
+    }
+    if Seasonal.kind == 2: Rectangle {
+        for b in root.bursts: burst := Rectangle {
+            // One burst every 2.8 s in each of a few staggered places: few and small, so nothing flashes.
+            property <float> clock: root.t / 2.8 + b / root.bursts;
+            property <int> turn: floor(self.clock);
+            property <float> p: self.clock - self.turn;
+            property <float> spread: 1 - (1 - self.p) * (1 - self.p);
+            property <length> reach: min(170px, min(root.width, root.height) * 0.4);
+            property <float> hue: mod(self.turn * 97 + b * 140, 360);
+            property <color> ink: Colors.hsv(self.hue, root.light ? 0.45 : 0.85, root.light ? 1.0 : 0.75, 1);
+            x: root.width * (0.12 + 0.76 * mod(self.turn * 0.7549 + b * 0.37, 1.0));
+            y: root.height * (0.15 + 0.4 * mod(self.turn * 0.5698 + b * 0.53, 1.0));
+            width: 0px;
+            height: 0px;
+            for s in 24: Rectangle {
+                property <float> far: mod(s, 2) == 0 ? 1.0 : 0.62;
+                width: 7px - 4px * burst.p;
+                height: self.width;
+                border-radius: self.width / 2;
+                x: burst.reach * burst.spread * self.far * cos(s * 15deg) - self.width / 2;
+                y: burst.reach * burst.spread * self.far * sin(s * 15deg) + 26px * burst.p * burst.p - self.width / 2;
+                background: burst.ink.with-alpha(root.fade * (1 - burst.p * burst.p));
+            }
+        }
+    }
+}
+
+/// The seasonal handle of a seek bar, centred on `at` along the bar.
+component SeasonKnob inherits Image {
+    in property <length> at;
+    /// Being dragged: it leans back a little.
+    in property <bool> held;
+    x: root.at - self.width / 2;
+    width: 40px;
+    height: 32px;
+    source: Seasonal.kind == 2 ? @image-url("seasons/popper.svg") : @image-url("seasons/sleigh.svg");
+    transform-rotation: root.held ? -10deg : 0deg;
+    animate transform-rotation { duration: Scale.reduce-motion ? 0ms : 160ms; easing: ease-out; }
+}
+
 component Bar inherits Rectangle {
     in property <float> progress;
     height: 4px;
@@ -2761,6 +2880,38 @@ component Wordmark inherits Text {
     font-weight: 300;
     color: Palette.foreground;
     vertical-alignment: center;
+    // Seasonal decorations, placed by measuring the letters. The capitals are centred on the middle of the line.
+    property <length> em: root.font-size;
+    property <length> word: all.preferred-width - root.letter-spacing;
+    property <length> left: root.horizontal-alignment == TextHorizontalAlignment.center ? (root.width - all.preferred-width) / 2 : 0px;
+    property <length> o-mid: root.left + (f.preferred-width + fo.preferred-width - root.letter-spacing) / 2;
+    all := Text { visible: false; accessible-role: none; text: "FOYER"; font-size: root.font-size; font-weight: root.font-weight; letter-spacing: root.letter-spacing; }
+    f := Text { visible: false; accessible-role: none; text: "F"; font-size: root.font-size; font-weight: root.font-weight; letter-spacing: root.letter-spacing; }
+    fo := Text { visible: false; accessible-role: none; text: "FO"; font-size: root.font-size; font-weight: root.font-weight; letter-spacing: root.letter-spacing; }
+    if Seasonal.kind == 1: Image {
+        // a Santa hat on the O
+        width: root.em * 0.86;
+        height: self.width * 52 / 64;
+        x: root.o-mid - self.width * 0.46;
+        y: root.height / 2 - root.em * 0.24 - self.height;
+        source: @image-url("seasons/hat.svg");
+    }
+    if Seasonal.kind == 1: Image {
+        // fairy lights hung under the word
+        width: root.word;
+        height: self.width / 8;
+        x: root.left;
+        y: root.height / 2 + root.em * 0.44;
+        source: Seasonal.lit ? @image-url("seasons/lights-a.svg") : @image-url("seasons/lights-b.svg");
+    }
+    if Seasonal.kind == 2: Image {
+        // the O is a clock, telling the time
+        width: root.em * 0.9;
+        height: self.width;
+        x: root.o-mid - self.width / 2;
+        y: (root.height - self.height) / 2;
+        source: Seasonal.clock;
+    }
     TouchArea { clicked => { Roulette.tapped(); } }
 }
 
@@ -3811,6 +3962,16 @@ export component AppWindow inherits Window {
             : @linear-gradient(180deg, #f4f1eaaa 0%, #f4f1eae6 70%, #f4f1eaf5 100%);
     }
 
+    // Seasonal effects: snow or fireworks behind Home, for 20 seconds each time it opens. Not with reduced motion or
+    // while something plays.
+    if page == "home" && Seasonal.kind != 0 && !root.playing && !Scale.reduce-motion: SeasonShow { width: 0px; height: 0px; }
+    if page == "home" && Seasonal.kind != 0 && Seasonal.live && !root.playing && !Scale.reduce-motion: SeasonSky {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+    }
+
     // ---------------- login ----------------
     if page == "login" && !restoring: Rectangle {
         background: #0e0d0b;
@@ -4163,6 +4324,10 @@ export component AppWindow inherits Window {
                             height: parent.height;
                             source: root.hero-card.image;
                             image-fit: cover;
+                        }
+                        if Seasonal.kind != 0 && Seasonal.live && !root.playing && !Scale.reduce-motion: SeasonSky {
+                            on-image: true;
+                            bursts: 2;
                         }
                         if root.hero-roulette: Rectangle {
                             // Clear of the slide dots, and on a narrow screen between them and the text.
@@ -5724,6 +5889,14 @@ export component AppWindow inherits Window {
                     }
                     if SettingsUi.shows(2): SettingGroup {
                         label: "Appearance";
+                        if Seasonal.event != 0: SettingRow {
+                            title: "Seasonal effects";
+                            description: "Decorations on the logo, the seek bar and Home during UK holidays. This switch only appears during one, and your choice is kept for the rest.";
+                            ToggleSwitch {
+                                checked <=> Seasonal.on;
+                                toggled(c) => { Seasonal.set-on(c); }
+                            }
+                        }
                         SettingRow {
                             title: "Keep sidebar open";
                             description: "Always show the sidebar with labels. Otherwise it grows and shrinks smoothly with the window width.";
@@ -8809,7 +8982,7 @@ export component AppWindow inherits Window {
                         width: parent.width * min(1.0, root.player-pos / max(root.player-dur, 1));
                         background: Palette.accent-background;
                     }
-                    if seek-ta.has-hover: Rectangle {
+                    if seek-ta.has-hover && Seasonal.kind == 0: Rectangle {
                         x: seek-fill.width - 7px;
                         y: (parent.height - self.height) / 2;
                         width: 14px;
@@ -8824,6 +8997,7 @@ export component AppWindow inherits Window {
                         height: 8px;
                         background: #ffffffcc;
                     }
+                    if Seasonal.kind != 0: SeasonKnob { y: (parent.height - self.height) / 2; at: seek-fill.width; held: seek-ta.pressed; }
                     // A mouse resting on the bar, or a finger dragging along it.
                     if (seek-ta.has-hover || seek-ta.pressed) && root.player-dur > 0: preview := Rectangle {
                         property <bool> pictured: root.preview-image.width > 0;
@@ -9371,6 +9545,11 @@ export component AppWindow inherits Window {
                                         border-radius: 2px;
                                         background: Palette.accent-background;
                                     }
+                                }
+                                if Seasonal.kind != 0: SeasonKnob {
+                                    y: (parent.height - self.height) / 2;
+                                    at: parent.width * min(1.0, max(0.0, CastUi.position / CastUi.duration));
+                                    held: CastUi.scrubbing;
                                 }
                                 cast-seek-ta := TouchArea {
                                     pointer-event(e) => {

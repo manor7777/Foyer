@@ -103,6 +103,9 @@ pub struct Config {
     /// Show the time of day in the player's top-right corner.
     #[serde(default = "yes")]
     pub show_clock: bool,
+    /// Decorations during UK holidays. The switch is only offered during one, but the choice is kept for all of them.
+    #[serde(default = "yes")]
+    pub seasonal: bool,
     /// Show the clock only while the player controls are showing (paused or hovered).
     #[serde(default)]
     pub clock_with_controls: bool,
@@ -372,6 +375,7 @@ impl Default for Config {
             quality: String::new(),
             autoplay_next: true,
             show_clock: true,
+            seasonal: true,
             clock_24h: false,
             haptics: true,
             clock_with_controls: false,
@@ -661,6 +665,7 @@ mod tests {
         assert!(c.debug_logging);
         assert_eq!(PRELOAD_SECS[c.preload_lead], 180.0);
         assert!(!c.roulette);
+        assert!(c.seasonal);
         assert_eq!(c.hw_mode, 0);
         assert_eq!(c.audio_level, 0);
         assert!(c.row_order.is_empty());

@@ -2,6 +2,22 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.37.0
+
+Foyer dresses up for the holidays. Everything here applies to Windows, Linux and Android (phones, tablets and TV).
+
+**Seasonal effects**
+- **Christmas (1 December to 5 January)**: a sleigh rides along the seek bar, the logo wears a Santa hat and fairy lights, and snow falls on Home.
+- **New Year (31 December and 1 January)**: a party popper on the seek bar, fireworks on Home (again at midnight), and the O of the logo becomes a clock that tells the time.
+- The sleigh and party popper show whenever the player's controls do, and on the Cast controls too.
+- The snow and fireworks sit behind text and posters, last 20 seconds each time you open Home, and never run while something plays, to spare batteries and slower TVs.
+- **To turn it off: Settings > Appearance > Seasonal effects.** The switch only appears during a holiday, and your choice is remembered for all of them.
+- More UK holidays are on the way.
+
+**Accessibility**
+- When the system asks for reduced motion, there is no snow or fireworks, the fairy lights stay still and the sleigh doesn't tilt.
+- The decorations take no taps or remote focus, and screen readers skip them. The new switch works with a keyboard, controller and TV remote, and follows the system text size.
+
 ## Foyer 0.36.6
 
 **Home** (Windows, Linux and Android, including TV)

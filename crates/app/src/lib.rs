@@ -99,8 +99,10 @@ mod thumbs;
 mod offline_sync;
 mod prefs;
 mod roulette;
+mod season;
 #[doc(hidden)]
 pub use roulette::sample_art as roulette_sample;
+pub use season::show as show_season;
 mod dvr;
 mod tvnav;
 mod sysmedia;
@@ -3898,6 +3900,7 @@ impl Ctx {
             if ui.get_clock_text().as_str() != now {
                 ui.set_clock_text(now.into());
             }
+            season::refresh(&ui);
         }
     }
 
@@ -7134,6 +7137,7 @@ Place libmpv-2.dll (or mpv-1.dll) next to foyer.exe and restart."));
     downloads::load();
     prefs::init(&ui, &ctx);
     roulette::init(&ui, &ctx);
+    season::init(&ui, &ctx);
     ctx.dl_sync_ui();
     ctx.try_saved_login();
     let result = slint::run_event_loop_until_quit();

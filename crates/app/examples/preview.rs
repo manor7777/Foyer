@@ -64,6 +64,14 @@ fn main() {
     if let Ok(t) = std::env::var("PREVIEW_BANNER") {
         ui.set_home_banner(t.into());
     }
+    // PREVIEW_CALM: the system asks for reduced motion.
+    if std::env::var("PREVIEW_CALM").is_ok() {
+        ui.global::<foyer::Scale>().set_reduce_motion(true);
+    }
+    // PREVIEW_SEASON=christmas | newyear: seasonal effects (PREVIEW_AT=<seconds> waits, so the snow has fallen a little).
+    if let Ok(name) = std::env::var("PREVIEW_SEASON") {
+        foyer::show_season(&ui, foyer_core::season::Season::from_name(&name), 23, 55);
+    }
     // PREVIEW_ROULETTE=<number of posters>: the roulette slide.
     if let Some(n) = std::env::var("PREVIEW_ROULETTE").ok().and_then(|n| n.parse().ok()) {
         let (wall, wheel) = foyer::roulette_sample(n);
@@ -336,6 +344,14 @@ fn main() {
     let mut buf = vec![PremultipliedRgbaColor::default(); (w * h) as usize];
     for _ in 0..3 {
         slint::platform::update_timers_and_animations();
+        window.draw_if_needed(|r| {
+            r.render(&mut buf, w as usize);
+        });
+    }
+    if let Some(secs) = std::env::var("PREVIEW_AT").ok().and_then(|s| s.parse::<f32>().ok()) {
+        std::thread::sleep(std::time::Duration::from_secs_f32(secs));
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
         window.draw_if_needed(|r| {
             r.render(&mut buf, w as usize);
         });
