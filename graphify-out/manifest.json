@@ -126,9 +126,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1798123463.7588708,
-    "seen": 1798124213.0347996,
-    "ast_hash": "aa7eeff3b951a91abdfa301473ac8726",
+    "mtime": 1798125626.2424896,
+    "seen": 1798126022.2765756,
+    "ast_hash": "013bd7bac4bf8497ce0cb00d320e64ae",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
@@ -450,9 +450,9 @@
     "semantic_hash": ""
   },
   "crates/app/examples/preview.rs": {
-    "mtime": 1798123533.7970686,
-    "seen": 1798124213.0346014,
-    "ast_hash": "2c465ff3f795bc6ee92927129bddddc7",
+    "mtime": 1798125516.2261074,
+    "seen": 1798126022.276335,
+    "ast_hash": "95c6a5ff740e1afc3f17a26bbcb04fdc",
     "semantic_hash": ""
   },
   "crates/app/src/cardmenu.rs": {
@@ -1500,15 +1500,15 @@
     "semantic_hash": ""
   },
   "crates/app/src/season.rs": {
-    "mtime": 1798123269.8555098,
-    "seen": 1798124213.034657,
-    "ast_hash": "695fc1a6e7ceb9d6ba4d5865a5be0805",
+    "mtime": 1798125750.490252,
+    "seen": 1798126022.2763789,
+    "ast_hash": "69e40d2d64995a6b157afd694ba0bb7b",
     "semantic_hash": ""
   },
   "crates/core/src/season.rs": {
-    "mtime": 1798123269.857681,
-    "seen": 1798124213.0346837,
-    "ast_hash": "aace41ce22c0a4272c0bc4b50ec6da42",
+    "mtime": 1798125516.1890996,
+    "seen": 1798126022.276412,
+    "ast_hash": "8fd72bccecd560c37e370735b4612392",
     "semantic_hash": ""
   },
   "crates/app/ui/seasons/hat.svg": {
@@ -1545,6 +1545,288 @@
     "mtime": 1798123234.6524055,
     "seen": 1798124213.0348802,
     "ast_hash": "758186ac60c80417a84dca5e2654ecb4",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/banana.svg": {
+    "mtime": 1798125515.7725966,
+    "seen": 1798126022.2766821,
+    "ast_hash": "d9c2d13815222fbb893330ebb7d21725",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/bat.svg": {
+    "mtime": 1798125515.777635,
+    "seen": 1798126022.2766843,
+    "ast_hash": "626381fc019c0d1dfa2128a54e5f7dbf",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/blossom.svg": {
+    "mtime": 1798125515.7768273,
+    "seen": 1798126022.2766855,
+    "ast_hash": "545a473779deeb8c572cbd9fae10b881",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/bouquet.svg": {
+    "mtime": 1798125515.77506,
+    "seen": 1798126022.276687,
+    "ast_hash": "54e059ac75a472031ddad3242fe925ca",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/brolly.svg": {
+    "mtime": 1798125515.7759922,
+    "seen": 1798126022.276688,
+    "ast_hash": "91cf1563e1af990b3ebcf3262b09886e",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/bunting.svg": {
+    "mtime": 1798125515.7756116,
+    "seen": 1798126022.2766893,
+    "ast_hash": "e47816f14cd8d029682cc02f980fbe8c",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/cap.svg": {
+    "mtime": 1798125515.7799277,
+    "seen": 1798126022.2766907,
+    "ast_hash": "26c2459fa40a1234b27d961cc987abc9",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/daffodil-o.svg": {
+    "mtime": 1798125515.7746854,
+    "seen": 1798126022.276692,
+    "ast_hash": "f7120c45b3c09c987f304154c441241d",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/daffodil.svg": {
+    "mtime": 1798125515.772195,
+    "seen": 1798126022.276693,
+    "ast_hash": "e83ace367adad2ee660a5c114731daf9",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/down.svg": {
+    "mtime": 1798125515.777528,
+    "seen": 1798126022.2766943,
+    "ast_hash": "8f0103932a56d7fbc03ebbfe175e91e4",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/dragon.svg": {
+    "mtime": 1798125515.7730818,
+    "seen": 1798126022.2766955,
+    "ast_hash": "6270f083cc146084e1c83461ed21f21e",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/ears.svg": {
+    "mtime": 1798125515.775185,
+    "seen": 1798126022.276697,
+    "ast_hash": "d943841fff1441ddff9e9d942f2e9f94",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/egg.svg": {
+    "mtime": 1798125515.7726967,
+    "seen": 1798126022.276698,
+    "ast_hash": "67d27da7dbd4767c2152723879225f6a",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/flower.svg": {
+    "mtime": 1798125515.7723434,
+    "seen": 1798126022.2766993,
+    "ast_hash": "4cb81fdf40235f45faff84450dd13298",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/haggis.svg": {
+    "mtime": 1798125515.7716253,
+    "seen": 1798126022.2767007,
+    "ast_hash": "b974118af5b5090f5994c06ca7a588d6",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/heart-bit.svg": {
+    "mtime": 1798125515.7771833,
+    "seen": 1798126022.276704,
+    "ast_hash": "92061c3d4fd50c22dfb119c362a81caa",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/heart-o.svg": {
+    "mtime": 1798125515.774319,
+    "seen": 1798126022.2767055,
+    "ast_hash": "1568bdf60a386a2aeb423beb40829e11",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/heart.svg": {
+    "mtime": 1798125515.771912,
+    "seen": 1798126022.276707,
+    "ast_hash": "cbb59cf128c32d4ef48b357a46937b4e",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/icecream.svg": {
+    "mtime": 1798125515.7735677,
+    "seen": 1798126022.276708,
+    "ast_hash": "5da51c910fd7107c856f08ba5a5aa4a0",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/leaf.svg": {
+    "mtime": 1798125515.7769606,
+    "seen": 1798126022.276709,
+    "ast_hash": "7f3cdcadabec78a45d56effccbfae656",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/moustache.svg": {
+    "mtime": 1798125515.775749,
+    "seen": 1798126022.2767134,
+    "ast_hash": "7abec42357ff4c3a112b70ce38e4bd17",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/pan.svg": {
+    "mtime": 1798125515.774542,
+    "seen": 1798126022.2767148,
+    "ast_hash": "12d352298ff711af5883e0f50e080270",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/pancake.svg": {
+    "mtime": 1798125515.7720487,
+    "seen": 1798126022.276716,
+    "ast_hash": "e6e2b02e441688a0204d5bfbc0a99c12",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/petal-pink.svg": {
+    "mtime": 1798125515.7764523,
+    "seen": 1798126022.276717,
+    "ast_hash": "18a1403d57ef7688f8968baf1f927ce4",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/petal-red.svg": {
+    "mtime": 1798125515.7766693,
+    "seen": 1798126022.2767184,
+    "ast_hash": "58404d36756553ea790ed0999c55f6a1",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/petal-yellow.svg": {
+    "mtime": 1798125515.7765627,
+    "seen": 1798126022.2767196,
+    "ast_hash": "060c3dca25a4f986846217be1e826744",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/poppy.svg": {
+    "mtime": 1798125515.7763383,
+    "seen": 1798126022.2767224,
+    "ast_hash": "0f0c2c8326c59998e56c4b6846273a90",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/pumpkin.svg": {
+    "mtime": 1798125515.7736917,
+    "seen": 1798126022.2767234,
+    "ast_hash": "5114e14b4e30ddf7d7806c35cb8be8e4",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/ribbon-b.svg": {
+    "mtime": 1798125515.7774248,
+    "seen": 1798126022.2767248,
+    "ast_hash": "22183048bfaebeb077f83f113c7e9477",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/ribbon.svg": {
+    "mtime": 1798125515.7773075,
+    "seen": 1798126022.2767258,
+    "ast_hash": "7b8b207c79ef09d79355b3817e7736ba",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/rocket.svg": {
+    "mtime": 1798125515.7762322,
+    "seen": 1798126022.2767267,
+    "ast_hash": "7447d295eccd76e9ec07795282b5da14",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/rosette.svg": {
+    "mtime": 1798125515.7733207,
+    "seen": 1798126022.2767282,
+    "ast_hash": "cad3cb7c2267e61f7f24e80eaec72027",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/saltire.svg": {
+    "mtime": 1798125515.7754562,
+    "seen": 1798126022.2767293,
+    "ast_hash": "f37bb4277345456a7583f733b7cb1c27",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/shamrock-o.svg": {
+    "mtime": 1798125515.7748837,
+    "seen": 1798126022.2767305,
+    "ast_hash": "c5d6afe997ed55de3f416cd1006b8fbc",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/shamrock.svg": {
+    "mtime": 1798125515.7724855,
+    "seen": 1798126022.276732,
+    "ast_hash": "717529d02021d0ee1ab75366dcafc708",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/shield.svg": {
+    "mtime": 1798125515.7753036,
+    "seen": 1798126022.2767334,
+    "ast_hash": "cf46df8a8ba15533858a4928ebb88a70",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/skeleton.svg": {
+    "mtime": 1798125515.7761152,
+    "seen": 1798126022.2767344,
+    "ast_hash": "90204e9f1c62c54366096ff84e79a82b",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/sparkler.svg": {
+    "mtime": 1798125515.7739694,
+    "seen": 1798126022.2767391,
+    "ast_hash": "bf70d137a6af6cb6961ef929552f4c5f",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/sun.svg": {
+    "mtime": 1798125515.7777767,
+    "seen": 1798126022.27674,
+    "ast_hash": "16060a476549cad441fea68322a2f861",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/sunglasses.svg": {
+    "mtime": 1798125515.775878,
+    "seen": 1798126022.276741,
+    "ast_hash": "0331c9ba60f9489037eecdd463069463",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/tache-1.svg": {
+    "mtime": 1798125515.779733,
+    "seen": 1798126022.2767425,
+    "ast_hash": "323bc9b3613e56918bad457dc5af663d",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/tache-2.svg": {
+    "mtime": 1798125515.7797983,
+    "seen": 1798126022.2767434,
+    "ast_hash": "a3bbbcb9407cce3c4073faaa4ea25f7d",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/tache-3.svg": {
+    "mtime": 1798125515.7798452,
+    "seen": 1798126022.2767444,
+    "ast_hash": "a3fe5b35f7d70fbfa4c8279fdeaec9a1",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/tache-4.svg": {
+    "mtime": 1798125515.7798862,
+    "seen": 1798126022.2767456,
+    "ast_hash": "bbefbd674d63088176c445d2ac9a28f7",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/tam.svg": {
+    "mtime": 1798125515.7741942,
+    "seen": 1798126022.2767467,
+    "ast_hash": "732d370be5c738028ab393af16f0c66c",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/tea.svg": {
+    "mtime": 1798125515.7734566,
+    "seen": 1798126022.2767477,
+    "ast_hash": "2e2c56d327f02821b8d40b0465a091db",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/seasons/thistle.svg": {
+    "mtime": 1798125515.774088,
+    "seen": 1798126022.276749,
+    "ast_hash": "6edbef90770da4cf589ff53dbfa13a95",
     "semantic_hash": ""
   }
 }

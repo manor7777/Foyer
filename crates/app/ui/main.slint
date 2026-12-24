@@ -299,25 +299,48 @@ component Tap inherits TouchArea {
     }
 }
 
-/// Seasonal effects: what is drawn during a UK holiday. The dates come from Rust (season.rs).
+/// Seasonal effects: what is drawn during a UK holiday. The dates and the pictures come from Rust (season.rs).
 export global Seasonal {
-    /// The holiday it is now: 0 none, 1 Christmas, 2 New Year.
+    /// The holiday it is now (foyer_core::season), 0 for none.
     in property <int> event: 0;
     in-out property <bool> on: true;
     callback set-on(bool);
     /// The holiday to draw: none when switched off.
     out property <int> kind: root.on ? root.event : 0;
-    /// New Year: the clock in the logo, and the time it shows (minutes since midnight).
-    in property <image> clock;
+    /// The seek bar's handle, and how many degrees it turns while dragged. No picture: the usual square.
+    in property <image> knob;
+    in property <float> tilt;
+    out property <bool> has-knob: root.kind != 0 && root.knob.width > 0;
+    /// Drawn on the logo: its width and its centre's distance from the centre of the O, in ems.
+    in property <image> logo;
+    in property <float> logo-width: 1;
+    in property <float> logo-dx;
+    in property <float> logo-dy;
+    /// The picture stands in for the O.
+    in property <bool> no-o;
+    /// Hung under the logo (fairy lights take turns).
+    in property <image> under-a;
+    in property <image> under-b;
+    /// April Fools': one letter of the logo is upside down.
+    in property <bool> flip;
+    /// What moves behind Home: 0 nothing, 1 snow, 2 fireworks, 3 pieces falling, 4 pieces rising, 5 bats, 6 drizzle,
+    /// 7 sun, 8 fireworks and embers.
+    in property <int> motion;
+    in property <image> piece-a;
+    in property <image> piece-b;
+    /// The pieces are white shapes, coloured to suit the theme.
+    in property <bool> tint;
+    /// New Year: the time the logo's clock shows (minutes since midnight).
     in property <int> minutes: -1;
-    // The snow or fireworks on Home: when they began, and whether they are still going (see SeasonShow).
+    /// Which holiday, day and hour the pictures are for (Rust's own bookkeeping).
+    in-out property <int> stamp;
+    // What moves on Home: when it began, and whether it is still going (see SeasonShow).
     in-out property <bool> live;
     in-out property <duration> began;
-    /// The logo's fairy lights take turns.
     in-out property <bool> lit;
 }
 
-/// Runs the snow or fireworks for 20 seconds, then stops, so Home isn't redrawn for ever (battery, slow TVs).
+/// Runs the snow, fireworks and so on for 20 seconds, then stops, so Home isn't redrawn for ever (battery, slow TVs).
 /// Created each time Home opens; the New Year fireworks go again at midnight.
 component SeasonShow inherits Rectangle {
     function start() {
@@ -337,48 +360,98 @@ component SeasonShow inherits Rectangle {
     }
     Timer {
         interval: 900ms;
-        running: Seasonal.live && Seasonal.kind == 1;
+        running: Seasonal.live && Seasonal.motion == 1;
         triggered => { Seasonal.lit = !Seasonal.lit; }
     }
 }
 
-/// Snow or fireworks, drawn behind text and posters. Takes no input. Each piece carries its own fade: a fading group
-/// renders as black boxes on some phone GPUs.
+/// Snow, petals, bats, fireworks and so on, drawn behind text and posters. Takes no input. Each piece carries its own
+/// fade: a fading group renders as black boxes on some phone GPUs.
 component SeasonSky inherits Rectangle {
     /// Over a picture (the Home hero): always the light colours.
     in property <bool> on-image;
     in property <int> bursts: 3;
-    property <int> flakes: clamp(floor(root.width / 20px), 26, 64);
+    property <int> motion: Seasonal.motion;
     property <float> t: (animation-tick() - Seasonal.began) / 1s;
     property <float> fade: clamp(root.t, 0.0, 1.0) * clamp((20 - root.t) / 3, 0.0, 1.0);
     property <bool> light: root.on-image || Palette.dark;
+    property <bool> snow: root.motion == 1;
+    property <bool> shapes: root.motion == 3 || root.motion == 4;
+    property <bool> rising: root.motion == 4 || root.motion == 7 || root.motion == 8;
+    property <int> many: clamp(floor(root.width / 20px), 26, 64);
+    // embers, motes in the sun, or snow (and white shapes such as thistledown)
+    property <color> ink: root.motion == 8 ? #ff8a2b : root.motion == 7 ? (root.light ? #ffd97a : #b98514) : root.light ? #ffffff : #6f8fb3;
     clip: true;
-    if Seasonal.kind == 1: Rectangle {
-        for i in root.flakes: flake := Rectangle {
+    if root.motion == 5: Rectangle {
+        // mist along the bottom
+        for m in 3: Rectangle {
+            width: min(root.width * 0.8, root.height * (root.on-image ? 1.1 : 0.7));
+            height: self.width;
+            x: root.width * (0.15 + 0.35 * m) - self.width / 2 + 60px * sin((root.t * 12 + m * 150) * 1deg);
+            y: root.height - self.height * 0.55;
+            background: @radial-gradient(circle, (root.light ? #b9b3d6 : #6c6490).with-alpha(0.2 * root.fade) 0%, (root.light ? #b9b3d6 : #6c6490).with-alpha(0) 68%);
+        }
+        for i in 9: bat := Image {
             property <float> a: mod(i * 0.7549 + 0.13, 1.0);
             property <float> b: mod(i * 0.5698 + 0.41, 1.0);
-            property <bool> big: mod(i * 0.4142 + 0.2, 1.0) < 0.25;
-            property <float> fall: mod(self.b + root.t * (0.045 + 0.05 * self.a), 1.0);
+            width: 26px + 26px * self.b;
+            height: self.width / 2;
+            x: -60px + (root.width + 120px) * mod(self.a + root.t * (0.05 + 0.05 * self.b), 1.0);
+            y: root.height * (0.04 + (root.on-image ? 0.42 : 0.8) * self.b) + 22px * sin((root.t * 90 + i * 70) * 1deg);
+            source: Seasonal.piece-a;
+            colorize: root.light ? #a79fd0 : #4b4272;
+            opacity: root.fade * 0.8;
+            transform-scale-y: 0.65 + 0.35 * sin((root.t * 620 + i * 110) * 1deg);
+        }
+    }
+    if root.motion == 6: Rectangle {
+        for i in root.many: Rectangle {
+            property <float> a: mod(i * 0.7549 + 0.13, 1.0);
+            property <float> fall: mod(i * 0.5698 + 0.41 + root.t * (0.55 + 0.2 * self.a), 1.0);
+            width: 1.5px;
+            height: 13px;
+            x: self.a * root.width;
+            y: -14px + (root.height + 14px) * self.fall;
+            background: (root.light ? #a9c8ea : #5b84b0).with-alpha(root.fade * 0.6 * (root.on-image ? clamp((0.65 - self.fall) * 4, 0.0, 1.0) : 1.0));
+        }
+    }
+    if root.motion == 7 && root.on-image: Image {
+        width: min(110px, root.height * 0.32);
+        height: self.width;
+        x: root.width * 0.56 - self.width / 2;
+        y: root.height * 0.08;
+        source: Seasonal.piece-a;
+        opacity: root.fade * 0.85;
+        transform-rotation: root.t * 6deg;
+    }
+    if root.snow || root.shapes || root.motion == 7 || root.motion == 8: Rectangle {
+        for i in root.shapes ? root.many / 2 : root.many: flake := Rectangle {
+            property <float> a: mod(i * 0.7549 + 0.13, 1.0);
+            property <float> b: mod(i * 0.5698 + 0.41, 1.0);
+            property <bool> big: root.shapes || (root.snow && mod(i * 0.4142 + 0.2, 1.0) < 0.25);
+            property <float> gone: mod(self.b + root.t * (0.045 + 0.05 * self.a), 1.0);
+            property <float> fall: root.rising ? 1 - self.gone : self.gone;
             // Over the hero, gone before it reaches the text at the bottom.
             property <float> low: root.on-image ? clamp((0.65 - self.fall) * 4, 0.0, 1.0) : 1.0;
-            property <color> ink: root.light ? #ffffff : #6f8fb3;
             property <float> alpha: root.fade * (0.4 + 0.4 * self.b) * self.low;
             width: self.big ? 12px + 6px * self.b : 3px + 3px * self.b;
             height: self.width;
             x: self.a * (root.width - self.width) + 14px * sin((root.t * 40 + i * 77) * 1deg);
             y: -20px + (root.height + 20px) * self.fall;
             border-radius: self.width / 2;
-            background: self.big ? transparent : self.ink.with-alpha(self.alpha);
+            background: self.big ? transparent : root.ink.with-alpha(self.alpha);
             if flake.big: Image {
                 width: parent.width;
                 height: parent.height;
-                source: @image-url("seasons/snowflake.svg");
-                colorize: flake.ink;
+                source: root.snow ? @image-url("seasons/snowflake.svg") : mod(i, 2) == 0 ? Seasonal.piece-a : Seasonal.piece-b;
+                colorize: root.snow || Seasonal.tint ? root.ink : transparent;
                 opacity: flake.alpha;
+                // petals turn, hearts and snow stay upright
+                transform-rotation: root.motion == 3 ? root.t * 50deg * (flake.a - 0.5) + i * 77deg : 0deg;
             }
         }
     }
-    if Seasonal.kind == 2: Rectangle {
+    if root.motion == 2 || root.motion == 8: Rectangle {
         for b in root.bursts: burst := Rectangle {
             // One burst every 2.8 s in each of a few staggered places: few and small, so nothing flashes.
             property <float> clock: root.t / 2.8 + b / root.bursts;
@@ -408,13 +481,13 @@ component SeasonSky inherits Rectangle {
 /// The seasonal handle of a seek bar, centred on `at` along the bar.
 component SeasonKnob inherits Image {
     in property <length> at;
-    /// Being dragged: it leans back a little.
+    /// Being dragged: it leans back a little (a pancake flips over).
     in property <bool> held;
     x: root.at - self.width / 2;
     width: 40px;
     height: 32px;
-    source: Seasonal.kind == 2 ? @image-url("seasons/popper.svg") : @image-url("seasons/sleigh.svg");
-    transform-rotation: root.held ? -10deg : 0deg;
+    source: Seasonal.knob;
+    transform-rotation: root.held ? Seasonal.tilt * 1deg : 0deg;
     animate transform-rotation { duration: Scale.reduce-motion ? 0ms : 160ms; easing: ease-out; }
 }
 
@@ -2878,7 +2951,10 @@ component NavItem inherits Rectangle {
 component Wordmark inherits Text {
     text: "FOYER";
     font-weight: 300;
-    color: Palette.foreground;
+    // April Fools' (the Y is upside down) or a picture in place of the O: the letters are drawn apart, below.
+    property <bool> fooled: Seasonal.kind != 0 && Seasonal.flip;
+    property <bool> apart: root.fooled || (Seasonal.kind != 0 && Seasonal.no-o && Seasonal.logo.width > 0);
+    color: root.apart ? transparent : Palette.foreground;
     vertical-alignment: center;
     // Seasonal decorations, placed by measuring the letters. The capitals are centred on the middle of the line.
     property <length> em: root.font-size;
@@ -2888,29 +2964,56 @@ component Wordmark inherits Text {
     all := Text { visible: false; accessible-role: none; text: "FOYER"; font-size: root.font-size; font-weight: root.font-weight; letter-spacing: root.letter-spacing; }
     f := Text { visible: false; accessible-role: none; text: "F"; font-size: root.font-size; font-weight: root.font-weight; letter-spacing: root.letter-spacing; }
     fo := Text { visible: false; accessible-role: none; text: "FO"; font-size: root.font-size; font-weight: root.font-weight; letter-spacing: root.letter-spacing; }
-    if Seasonal.kind == 1: Image {
-        // a Santa hat on the O
-        width: root.em * 0.86;
-        height: self.width * 52 / 64;
-        x: root.o-mid - self.width * 0.46;
-        y: root.height / 2 - root.em * 0.24 - self.height;
-        source: @image-url("seasons/hat.svg");
+    er := Text { visible: false; accessible-role: none; text: "ER"; font-size: root.font-size; font-weight: root.font-weight; letter-spacing: root.letter-spacing; }
+    yer := Text { visible: false; accessible-role: none; text: "YER"; font-size: root.font-size; font-weight: root.font-weight; letter-spacing: root.letter-spacing; }
+    if root.apart: Text {
+        x: root.left;
+        height: root.height;
+        accessible-role: none;
+        text: root.fooled ? "FO" : "F";
+        color: Palette.foreground;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        letter-spacing: root.letter-spacing;
+        vertical-alignment: center;
     }
-    if Seasonal.kind == 1: Image {
-        // fairy lights hung under the word
+    if root.fooled: Text {
+        x: root.left + fo.preferred-width - root.letter-spacing / 2;
+        width: all.preferred-width - fo.preferred-width - er.preferred-width + root.letter-spacing;
+        height: root.height;
+        accessible-role: none;
+        text: "Y";
+        color: Palette.foreground;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        transform-rotation: 180deg;
+    }
+    if root.apart: Text {
+        x: root.left + all.preferred-width - (root.fooled ? er.preferred-width : yer.preferred-width);
+        height: root.height;
+        accessible-role: none;
+        text: root.fooled ? "ER" : "YER";
+        color: Palette.foreground;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        letter-spacing: root.letter-spacing;
+        vertical-alignment: center;
+    }
+    if Seasonal.kind != 0 && Seasonal.logo.width > 0 && !root.fooled: Image {
+        width: root.em * Seasonal.logo-width;
+        height: self.width * Seasonal.logo.height / max(1, Seasonal.logo.width);
+        x: root.o-mid + root.em * Seasonal.logo-dx - self.width / 2;
+        y: root.height / 2 + root.em * Seasonal.logo-dy - self.height / 2;
+        source: Seasonal.logo;
+    }
+    if Seasonal.kind != 0 && Seasonal.under-a.width > 0: Image {
         width: root.word;
         height: self.width / 8;
         x: root.left;
         y: root.height / 2 + root.em * 0.44;
-        source: Seasonal.lit ? @image-url("seasons/lights-a.svg") : @image-url("seasons/lights-b.svg");
-    }
-    if Seasonal.kind == 2: Image {
-        // the O is a clock, telling the time
-        width: root.em * 0.9;
-        height: self.width;
-        x: root.o-mid - self.width / 2;
-        y: (root.height - self.height) / 2;
-        source: Seasonal.clock;
+        source: Seasonal.lit ? Seasonal.under-a : Seasonal.under-b;
     }
     TouchArea { clicked => { Roulette.tapped(); } }
 }
@@ -3962,10 +4065,10 @@ export component AppWindow inherits Window {
             : @linear-gradient(180deg, #f4f1eaaa 0%, #f4f1eae6 70%, #f4f1eaf5 100%);
     }
 
-    // Seasonal effects: snow or fireworks behind Home, for 20 seconds each time it opens. Not with reduced motion or
+    // Seasonal effects: snow, fireworks and so on behind Home, for 20 seconds each time it opens. Not with reduced motion or
     // while something plays.
-    if page == "home" && Seasonal.kind != 0 && !root.playing && !Scale.reduce-motion: SeasonShow { width: 0px; height: 0px; }
-    if page == "home" && Seasonal.kind != 0 && Seasonal.live && !root.playing && !Scale.reduce-motion: SeasonSky {
+    if page == "home" && Seasonal.kind != 0 && Seasonal.motion != 0 && !root.playing && !Scale.reduce-motion: SeasonShow { width: 0px; height: 0px; }
+    if page == "home" && Seasonal.kind != 0 && Seasonal.motion != 0 && Seasonal.live && !root.playing && !Scale.reduce-motion: SeasonSky {
         x: 0px;
         y: 0px;
         width: parent.width;
@@ -4325,7 +4428,7 @@ export component AppWindow inherits Window {
                             source: root.hero-card.image;
                             image-fit: cover;
                         }
-                        if Seasonal.kind != 0 && Seasonal.live && !root.playing && !Scale.reduce-motion: SeasonSky {
+                        if Seasonal.kind != 0 && Seasonal.motion != 0 && Seasonal.live && !root.playing && !Scale.reduce-motion: SeasonSky {
                             on-image: true;
                             bursts: 2;
                         }
@@ -8982,7 +9085,7 @@ export component AppWindow inherits Window {
                         width: parent.width * min(1.0, root.player-pos / max(root.player-dur, 1));
                         background: Palette.accent-background;
                     }
-                    if seek-ta.has-hover && Seasonal.kind == 0: Rectangle {
+                    if seek-ta.has-hover && !Seasonal.has-knob: Rectangle {
                         x: seek-fill.width - 7px;
                         y: (parent.height - self.height) / 2;
                         width: 14px;
@@ -8997,7 +9100,7 @@ export component AppWindow inherits Window {
                         height: 8px;
                         background: #ffffffcc;
                     }
-                    if Seasonal.kind != 0: SeasonKnob { y: (parent.height - self.height) / 2; at: seek-fill.width; held: seek-ta.pressed; }
+                    if Seasonal.has-knob: SeasonKnob { y: (parent.height - self.height) / 2; at: seek-fill.width; held: seek-ta.pressed; }
                     // A mouse resting on the bar, or a finger dragging along it.
                     if (seek-ta.has-hover || seek-ta.pressed) && root.player-dur > 0: preview := Rectangle {
                         property <bool> pictured: root.preview-image.width > 0;
@@ -9546,7 +9649,7 @@ export component AppWindow inherits Window {
                                         background: Palette.accent-background;
                                     }
                                 }
-                                if Seasonal.kind != 0: SeasonKnob {
+                                if Seasonal.has-knob: SeasonKnob {
                                     y: (parent.height - self.height) / 2;
                                     at: parent.width * min(1.0, max(0.0, CastUi.position / CastUi.duration));
                                     held: CastUi.scrubbing;

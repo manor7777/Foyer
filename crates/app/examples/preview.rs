@@ -68,9 +68,10 @@ fn main() {
     if std::env::var("PREVIEW_CALM").is_ok() {
         ui.global::<foyer::Scale>().set_reduce_motion(true);
     }
-    // PREVIEW_SEASON=christmas | newyear: seasonal effects (PREVIEW_AT=<seconds> waits, so the snow has fallen a little).
+    // PREVIEW_SEASON=<name in foyer_core::season::SEASONS>: seasonal effects, with PREVIEW_DAY and PREVIEW_HOUR (PREVIEW_AT=<seconds> waits, so the snow has fallen a little).
     if let Ok(name) = std::env::var("PREVIEW_SEASON") {
-        foyer::show_season(&ui, foyer_core::season::Season::from_name(&name), 23, 55);
+        let num = |key: &str, or: u32| std::env::var(key).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+        foyer::show_season(&ui, foyer_core::season::Season::from_name(&name), num("PREVIEW_DAY", 24), num("PREVIEW_HOUR", 23), 55);
     }
     // PREVIEW_ROULETTE=<number of posters>: the roulette slide.
     if let Some(n) = std::env::var("PREVIEW_ROULETTE").ok().and_then(|n| n.parse().ok()) {

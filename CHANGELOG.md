@@ -4,18 +4,33 @@ Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publis
 
 ## Foyer 0.37.0
 
-Foyer dresses up for the holidays. Everything here applies to Windows, Linux and Android (phones, tablets and TV).
+Foyer dresses up for UK holidays, all year round. Everything here applies to Windows, Linux and Android (phones, tablets and TV).
 
-**Seasonal effects**
-- **Christmas (1 December to 5 January)**: a sleigh rides along the seek bar, the logo wears a Santa hat and fairy lights, and snow falls on Home.
-- **New Year (31 December and 1 January)**: a party popper on the seek bar, fireworks on Home (again at midnight), and the O of the logo becomes a clock that tells the time.
-- The sleigh and party popper show whenever the player's controls do, and on the Cast controls too.
-- The snow and fireworks sit behind text and posters, last 20 seconds each time you open Home, and never run while something plays, to spare batteries and slower TVs.
+**Seasonal effects**: each holiday changes the handle of the seek bar and the logo, and most have something drifting behind Home.
+- **New Year** (31 December and 1 January): a party popper, the O of the logo is a clock that tells the time, and fireworks (again at midnight).
+- **Burns Night**: a haggis, a tam o' shanter and thistledown.
+- **Valentine's Day**: hearts.
+- **Pancake Day**: a pancake that flips when you drag it, and a frying pan.
+- **St David's, St Patrick's, St George's and St Andrew's Days**: a daffodil, a shamrock, a dragon and a thistle.
+- **Mother's Day**: flowers and petals. **Father's Day**: a mug of tea and a flat cap.
+- **April Fools' Day**: something is wrong with the logo. Until noon, of course.
+- **Easter** (Good Friday to Easter Monday): a painted egg, bunny ears and blossom.
+- **Early May bank holiday**: a rosette, bunting and ribbons.
+- **August bank holiday weekend**: an ice cream and sunglasses, or an umbrella when it drizzles.
+- **Halloween** (24 to 31 October): a pumpkin, a skeleton climbing out of the logo, bats and mist.
+- **Bonfire Night** (4 to 6 November): a sparkler, a rocket, fireworks and embers.
+- **Movember** (the rest of November): a moustache that grows as the month goes on.
+- **Remembrance** (11 November and Remembrance Sunday): one still poppy, and nothing else.
+- **Christmas** (1 December to 5 January): a sleigh, a Santa hat, fairy lights and snow.
+
+**How they behave**
+- The handle shows whenever the player's controls do, and on the Cast controls too.
+- What moves on Home sits behind text and posters, lasts 20 seconds each time you open Home, and never runs while something plays, to spare batteries and slower TVs.
 - **To turn it off: Settings > Appearance > Seasonal effects.** The switch only appears during a holiday, and your choice is remembered for all of them.
-- More UK holidays are on the way.
+- The dates come from your device's clock, so nothing is downloaded.
 
 **Accessibility**
-- When the system asks for reduced motion, there is no snow or fireworks, the fairy lights stay still and the sleigh doesn't tilt.
+- When the system asks for reduced motion, nothing moves on Home, the fairy lights stay still and the handles turn without animation.
 - The decorations take no taps or remote focus, and screen readers skip them. The new switch works with a keyboard, controller and TV remote, and follows the system text size.
 
 ## Foyer 0.36.6
