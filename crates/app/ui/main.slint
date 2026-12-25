@@ -1393,6 +1393,7 @@ component IconButton inherits Rectangle {
     in property <color> tint: white;
     callback clicked();
     out property <bool> hovered: ta.has-hover;
+    out property <bool> focused: fs.has-focus;
     /// Changing this focuses the button (the TV player puts the remote on play / pause this way).
     in property <int> focus-req: 0;
     changed focus-req => { fs.focus(); }
@@ -8433,8 +8434,12 @@ export component AppWindow inherits Window {
                         padding: 24px;
                         spacing: 10px;
                         Heading { text: "EPISODES"; }
-                        for ep in episodes: Rectangle {
-                            height: ep.overview != "" ? 104px : 64px;
+                        for ep in episodes: ep-row := Rectangle {
+                            property <bool> can-queue: QueueUi.on && !root.full-player && ep.id != QueueUi.now-id;
+                            // Phones: one button above the other, to leave room for the title.
+                            property <bool> stacked: self.can-queue && root.narrow;
+                            property <bool> queued: self.can-queue && QueueUi.has(ep.id, QueueUi.rev);
+                            height: ep.overview != "" || self.stacked ? 104px : 64px;
                             border-radius: 0px;
                             background: ep-ta.has-hover ? Palette.foreground.with-alpha(0.05) : transparent;
                             // hairline between episodes
@@ -8445,6 +8450,8 @@ export component AppWindow inherits Window {
                             }
                             HorizontalLayout {
                                 padding: 6px;
+                                // The buttons sit here, on top of the row.
+                                padding-right: ep-row.can-queue && !ep-row.stacked ? 108px : 60px;
                                 spacing: 12px;
                                 Rectangle {
                                     width: 96px;
@@ -8510,10 +8517,33 @@ export component AppWindow inherits Window {
                                 border-width: ep-fs.has-focus ? 3px : 0px;
                                 border-color: Palette.accent-background;
                             }
+                            if ep-row.can-queue: Rectangle {
+                                x: parent.width - (ep-row.stacked ? 52px : 100px);
+                                y: ep-row.stacked ? 54px : (parent.height - self.height) / 2;
+                                width: 44px;
+                                height: 44px;
+                                border-radius: 2px;
+                                // Filled while queued (a tick would read as "watched").
+                                background: ep-row.queued ? Palette.accent-background : transparent;
+                                next-btn := IconButton {
+                                    label: QueueUi.label(ep.id) + ": " + ep.title;
+                                    size: 44px;
+                                    icon: @image-url("icons/skip-next.svg");
+                                    tint: ep-row.queued ? Palette.accent-foreground : Palette.foreground;
+                                    clicked => { QueueUi.toggle(ep.id, detail.kind == "Series" ? detail.title + " " + ep.title : ep.title); }
+                                }
+                                // Its focus ring: the usual one has the same colour as the fill.
+                                if ep-row.queued: Rectangle {
+                                    border-radius: 2px;
+                                    border-width: next-btn.focused ? 3px : 0px;
+                                    border-color: Palette.foreground;
+                                }
+                            }
                             IconButton {
-                                label: "Play or pause";
+                                label: "Play " + ep.title;
+                                size: 44px;
                                 x: parent.width - 52px;
-                                y: (parent.height - self.height) / 2;
+                                y: ep-row.stacked ? 6px : (parent.height - self.height) / 2;
                                 icon: @image-url("icons/play.svg");
                                 tint: Palette.foreground;
                                 visible: !root.full-player;

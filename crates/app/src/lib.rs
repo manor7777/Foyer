@@ -4259,7 +4259,8 @@ impl Ctx {
                             }
                         }
                         if let Source::Item { quality, .. } = source {
-                            source = Source::Item { id: next, resume: false, quality, from: None };
+                            let resume = queue::from_queue(&next);
+                            source = Source::Item { id: next, resume, quality, from: None };
                         }
                         // Show "Loading…" for the episode opening, as when playing from the page.
                         let weak = ctx.ui.clone();

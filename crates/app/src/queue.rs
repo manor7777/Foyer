@@ -26,8 +26,20 @@ pub fn peek() -> Option<Queued> {
     QUEUE.lock().unwrap().front().cloned()
 }
 
+/// Takes the next title out, to be played now.
 pub fn pop() -> Option<Queued> {
-    QUEUE.lock().unwrap().pop_front()
+    let q = QUEUE.lock().unwrap().pop_front()?;
+    *OPENING.lock().unwrap() = Some(q.id.clone());
+    Some(q)
+}
+
+/// The queued title on its way to the player.
+static OPENING: Mutex<Option<String>> = Mutex::new(None);
+
+/// Whether the title about to open came from the queue, and so carries on from its saved position: starting it from the
+/// beginning would lose the place in something half watched. (The next episode of a series does start afresh.)
+pub fn from_queue(id: &str) -> bool {
+    OPENING.lock().unwrap().take().as_deref() == Some(id)
 }
 
 pub fn is_empty() -> bool {
@@ -36,6 +48,7 @@ pub fn is_empty() -> bool {
 
 pub fn clear() {
     QUEUE.lock().unwrap().clear();
+    *OPENING.lock().unwrap() = None;
 }
 
 /// The server's "play next" / "add to queue", and the rest of a list it asked to be played.
@@ -145,8 +158,11 @@ mod tests {
         let (tx, rx) = std::sync::mpsc::channel();
         goto_with(&tx, false);
         assert_eq!(SKIP.lock().unwrap().goto.take().as_deref(), Some("a"));
+        assert!(from_queue("a"), "a queued title resumes");
+        assert!(!from_queue("a"), "only the once");
         assert!(matches!(rx.try_recv(), Ok(player::Control::Quit)));
         assert_eq!(pop().map(|q| q.id).as_deref(), Some("b"));
+        assert!(!from_queue("e2"), "the next episode starts from the beginning");
         clear();
         assert!(is_empty());
     }

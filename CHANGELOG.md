@@ -2,9 +2,18 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
-## Foyer 0.38.1
+## Foyer 0.38.2
 
-**Fix (Android):** icons had black boxes behind them, and shadows were solid black, while a video was open in the mini player. This came with 0.38.0's mini player on Android. Windows and Linux were not affected.
+**Fixes**
+- **Android: black boxes behind icons.** With a video open in the mini player, icons had black boxes behind them and shadows were solid black. This came with 0.38.0's mini player on Android. Windows and Linux were not affected.
+- **Queued titles carry on where you left off** (Windows, Linux and Android). They used to start from the beginning, which lost your place in anything half watched. Titles you haven't started, and the next episode of a series, still start from the beginning.
+
+**Play next in episode lists** (Windows, Linux and Android)
+- While something plays in the mini player, each episode in a season's list has its own Play next button beside Play. It is filled in while the episode is queued; press it again to take the episode out.
+
+**Accessibility**
+- Both buttons on an episode's row are 44 px on every platform, and screen readers say which episode they are for. Before, Play was announced as "Play or pause".
+- An episode's title and its watched tick no longer run underneath its Play button.
 
 ## Foyer 0.38.0
 

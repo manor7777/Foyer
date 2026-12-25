@@ -594,3 +594,42 @@ fn a_tv_remote_reaches_the_mini_player_and_back_opens_it() {
     key(&rig, slint::platform::Key::Back);
     assert!(!rig.ui.get_mini(), "Back with nowhere left to go returns to the video");
 }
+
+#[test]
+fn an_episodes_row_can_queue_it_while_something_plays() {
+    let (rig, _) = mini_rig(360, 1000, true);
+    rig.ui.set_detail(Detail { id: "s".into(), kind: "Season".into(), title: "Season 1".into(), ..Default::default() });
+    rig.ui.set_episodes(films(0, 2));
+    rig.ui.set_page("detail".into());
+    let q = rig.ui.global::<QueueUi>();
+    let (queued, played) = (Rc::new(RefCell::new(Vec::new())), Rc::new(RefCell::new(0)));
+    let (a, b) = (queued.clone(), played.clone());
+    q.on_toggle(move |id, _| a.borrow_mut().push(id.to_string()));
+    rig.ui.on_play(move |_, _, _| *b.borrow_mut() += 1);
+    rig.ui.on_open_item({
+        let b = played.clone();
+        move |_, _| *b.borrow_mut() += 1
+    });
+    // Each row's own buttons, at its right-hand end.
+    let buttons = |rig: &Rig| {
+        rig.wait(100);
+        tvnav::reachable(rig.ui.window()).into_iter().filter(|r| r.3 < 850.0 && r.0 >= 230.0 && r.2 - r.0 <= 45.0 && r.3 - r.1 >= 44.0).collect::<Vec<_>>()
+    };
+    let before = buttons(&rig).len();
+    q.set_now_id("other".into());
+    q.set_on(true);
+    let with = buttons(&rig);
+    assert_eq!(with.len(), before + 2, "one more on each row: {with:?}");
+    // A phone stacks them: Play, then Play next below it.
+    let mut with = with;
+    with.sort_by(|a, b| a.1.total_cmp(&b.1));
+    assert!(with[0].3 <= with[1].1, "they don't overlap: {with:?}");
+    let first = with[1];
+    click(&rig, (first.0 + first.2) / 2.0, (first.1 + first.3) / 2.0);
+    rig.wait(40);
+    let id = films(0, 1).row_data(0).unwrap().id.to_string();
+    assert_eq!((queued.borrow().clone(), *played.borrow()), (vec![id.clone()], 0), "it queues, and neither opens nor plays");
+    // What is playing cannot follow itself.
+    q.set_now_id(id.into());
+    assert_eq!(buttons(&rig).len(), before + 1);
+}

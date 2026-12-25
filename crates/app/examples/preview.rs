@@ -120,6 +120,27 @@ fn main() {
         ui.set_sub_index(1);
         ui.set_version_options(slint::ModelRc::new(slint::VecModel::from(vec![slint::SharedString::from("Colour · 1080p"), slint::SharedString::from("Black & White · 1080p")])));
         ui.set_can_go_back(true);
+        // PREVIEW_EPISODES=1: a season's page, with its list of episodes.
+        if std::env::var("PREVIEW_EPISODES").is_ok() {
+            let mut d = ui.get_detail();
+            (d.kind, d.title, d.subtitle, d.playable) = ("Season".into(), "Season 1".into(), "Star Trek: Discovery".into(), false);
+            ui.set_detail(d);
+            let eps: Vec<foyer::Card> = ["The Vulcan Hello", "Battle at the Binary Stars", "Context Is for Kings", "The Butcher's Knife Cares Not for the Lamb's Cry"]
+                .iter()
+                .enumerate()
+                .map(|(i, t)| foyer::Card {
+                    id: if i == 2 { "x".into() } else { format!("e{i}").into() },
+                    kind: "Episode".into(),
+                    title: format!("S01E{:02} - {t}", i + 1).into(),
+                    subtitle: "44m".into(),
+                    played: i == 0,
+                    progress: if i == 1 { 0.4 } else { 0.0 },
+                    overview: "While patrolling Federation space, the U.S.S. Shenzhou encounters an object of unknown origin, putting the crew to the test.".into(),
+                    ..Default::default()
+                })
+                .collect();
+            ui.set_episodes(slint::ModelRc::new(slint::VecModel::from(eps)));
+        }
     }
     // PREVIEW_MINI=<titles queued>: a film playing in the mini player over the page (use PREVIEW_AT=1, for its animation).
     if let Some(n) = std::env::var("PREVIEW_MINI").ok().and_then(|n| n.parse().ok()) {
