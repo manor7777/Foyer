@@ -183,7 +183,9 @@ fn main() {
             }
         }
         let _ = std::fs::remove_file(&log);
-        std::process::exit(if ok { 0 } else { 1 });
+        // Ended on the window's own thread: from here, the graphics libraries were now and then unloaded while that
+        // thread was still drawing, and a passed test crashed on its way out.
+        let _ = slint::invoke_from_event_loop(move || std::process::exit(if ok { 0 } else { 1 }));
     });
 
     slint::Timer::single_shot(std::time::Duration::from_secs(30), || {

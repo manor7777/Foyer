@@ -90,12 +90,14 @@ jobs:
                 [ "$try" = 4 ] && exit 1
                 echo "apt failed (try $try), retrying in 60 s"; rm -rf /var/lib/apt/lists/*; sleep 60
               done
-              code=0; xvfb-run -a timeout 20 foyer || code=$?
+              # The exit code of Foyer itself: xvfb-run sometimes cannot delete its temporary folder and reports that.
+              xvfb-run -a sh -c "timeout 20 foyer; echo \$? > /tmp/foyer-code" || true
+              code="$(cat /tmp/foyer-code || echo none)"
               if [ "$code" != 124 ] || [ -f "$HOME/.local/share/Foyer/crash.log" ]; then
                 cat "$HOME"/.local/share/Foyer/*.log 2>/dev/null || true
                 echo "Foyer exited with $code"; exit 1
               fi
-              for run in 1 2 3 4 5; do rm -rf "$HOME/.cache"; xvfb-run -a timeout 60 /pkg/target/release/examples/videotest; done'
+              for run in 1 2 3 4 5; do rm -rf "$HOME/.cache"; echo none > /tmp/test-code; xvfb-run -a sh -c "timeout 60 /pkg/target/release/examples/videotest; echo \$? > /tmp/test-code" || true; [ "$(cat /tmp/test-code)" = 0 ]; done'
             echo "::endgroup::"
           done
 
@@ -104,12 +106,13 @@ jobs:
         run: |
           docker run --rm --init -v "$PWD:/pkg:ro" fedora:latest bash -euc '
             dnf install -y -q "/pkg/${{ matrix.name }}.rpm" xorg-x11-server-Xvfb xorg-x11-xauth mesa-dri-drivers >/dev/null
-            code=0; xvfb-run -a timeout 20 foyer || code=$?
+            xvfb-run -a sh -c "timeout 20 foyer; echo \$? > /tmp/foyer-code" || true
+            code="$(cat /tmp/foyer-code || echo none)"
             if [ "$code" != 124 ] || [ -f "$HOME/.local/share/Foyer/crash.log" ]; then
               cat "$HOME"/.local/share/Foyer/*.log 2>/dev/null || true
               echo "Foyer exited with $code"; exit 1
             fi
-            for run in 1 2 3 4 5; do rm -rf "$HOME/.cache"; xvfb-run -a timeout 60 /pkg/target/release/examples/videotest; done'
+            for run in 1 2 3 4 5; do rm -rf "$HOME/.cache"; echo none > /tmp/test-code; xvfb-run -a sh -c "timeout 60 /pkg/target/release/examples/videotest; echo \$? > /tmp/test-code" || true; [ "$(cat /tmp/test-code)" = 0 ]; done'
 
       - uses: actions/upload-artifact@v4
         with:
