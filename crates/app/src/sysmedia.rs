@@ -43,7 +43,7 @@ impl Ctx {
 
     /// Once a second: publish what is playing, keep Android's auto picture-in-picture armed, and
     /// follow the system PiP window (it shrinks the app, so the UI must hide its controls).
-    pub fn sysmedia_tick(&self, armed: &std::cell::Cell<Option<(bool, i32)>>) {
+    pub fn sysmedia_tick(&self, armed: &std::cell::Cell<Option<(bool, i32)>>, visible: &std::cell::Cell<bool>) {
         let Some(ui) = self.ui.upgrade() else { return };
         // Android: a notification was tapped (or started the app) - go where it points.
         if self.session().is_some() {
@@ -61,10 +61,23 @@ impl Ctx {
         }
         let key = Some((active, (aspect * 100.0) as i32));
         if armed.replace(key) != key {
-            platform::set_pip_auto(active, aspect);
+            if !platform::set_pip_auto(active, aspect) {
+                armed.set(None);
+            }
+        }
+        // Left without picture-in-picture (Android 11 and older, switched off for Foyer, or the screen locked): pause
+        // rather than play on unseen. Only as it goes, so Play on the notification or a headset still works after.
+        let shown = platform::app_visible();
+        if visible.replace(shown) && !shown && active && !ui.get_player_paused() {
+            applog("play: the app left the screen without picture-in-picture, pausing");
+            ui.invoke_player_key("pause".into());
         }
         let in_pip = active && platform::in_system_pip();
         if in_pip != ui.get_pip() && (in_pip || ui.get_pip()) && cfg!(target_os = "android") {
+            // The system window shows the whole app shrunk: only the video belongs in it.
+            if in_pip {
+                ui.set_mini(false);
+            }
             ui.set_pip(in_pip);
         }
     }

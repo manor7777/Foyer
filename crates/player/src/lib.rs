@@ -204,6 +204,8 @@ const EV_END_FILE: c_int = 7;
 const EV_FILE_LOADED: c_int = 8;
 const END_EOF: c_int = 0;
 const END_ERROR: c_int = 4;
+/// MPV_ERROR_VO_INIT_FAILED: what mpv notes when its render context is taken away.
+const ERR_VO: c_int = -15;
 
 const PARAM_API_TYPE: c_int = 1;
 const PARAM_GL_INIT: c_int = 2;
@@ -459,6 +461,7 @@ struct SurfState {
     gl: Option<GlFns>, // resolved once per GL context
     mini: Option<MiniTex>, // off-screen target used while the video is shown as a small in-app image
     software: bool, // the graphics are drawn by the processor (no usable GPU, as in many virtual machines)
+    lost: bool, // the render context went away under a playing file, which made mpv switch its video track off
 }
 
 /// Off-screen render target (GL thread only): mpv draws here and the host shows the texture as an image.
@@ -755,7 +758,7 @@ impl Surface {
     /// `redraw` asks the host to repaint (called from any thread).
     pub fn new(redraw: impl Fn() + Send + Sync + 'static) -> Self {
         Surface(Arc::new(SurfaceInner {
-            state: Mutex::new(SurfState { api: None, mpv: 0, render: 0, release: false, gl: None, mini: None, software: false }),
+            state: Mutex::new(SurfState { api: None, mpv: 0, render: 0, release: false, gl: None, mini: None, software: false, lost: false }),
             redraw: Box::new(redraw),
         }))
     }
@@ -886,6 +889,7 @@ impl Surface {
                 (api.render_free)(st.render as *mut c_void);
             }
             st.render = 0;
+            st.lost = st.mpv != 0 && !st.release;
         }
         st.gl = None;
         st.mini = None;
@@ -897,8 +901,20 @@ impl Surface {
             st.api = Some(api);
             st.mpv = mpv as usize;
             st.release = false;
+            st.lost = false;
         }
         (self.0.redraw)();
+    }
+
+    /// True once after the render context was lost and made again (Android takes the window's surface away when the
+    /// app is left): mpv has switched the video track off by then, and it has to be chosen again.
+    fn take_restored(&self) -> bool {
+        let mut st = self.0.state.lock().unwrap();
+        let back = st.lost && st.render != 0;
+        if back {
+            st.lost = false;
+        }
+        back
     }
 
     /// Waits (briefly) for the GL thread to create the render context. A file that opens at once (a download) can
@@ -1112,7 +1128,19 @@ fn play_inner(url: &str, opts: &Options, controls: &Receiver<Control>, surface: 
         // Things that only change when asked for (or when a file loads): read once a second, not every poll.
         let mut slow = SlowProps::default();
         let mut slow_at: Option<Instant> = None;
+        // The video track last seen playing, to choose again if mpv drops it (see `take_restored`).
+        let mut video_track: Option<i64> = None;
+        let mut surface_lost = false;
+        let (mut last_pos, mut last_dur) = (0.0f64, 0.0f64);
         'play: loop {
+            if surface.take_restored() {
+                surface_lost = true;
+                let id = video_track.map_or("auto".to_string(), |v| v.to_string());
+                plog(&format!("player: the graphics surface came back, showing video track {id} again"));
+                run(&["set", "vid", &id]);
+                // Decodes the picture at this exact spot, also while paused.
+                run(&["seek", "0", "relative+exact"]);
+            }
             let mut forced_poll = false;
             let mut sub_pos: Option<f64> = None;
             while let Ok(ctl) = controls.try_recv() {
@@ -1239,6 +1267,10 @@ fn play_inner(url: &str, opts: &Options, controls: &Receiver<Control>, surface: 
                     let e = &*(ev.data as *const MpvEventEndFile);
                     outcome = match e.reason {
                         END_EOF => Outcome::Finished,
+                        // mpv remembers the lost surface to the end of the file and calls that end an error, though
+                        // it played on. (With no sound to carry on with it does stop at once: not finished then.)
+                        END_ERROR if e.error == ERR_VO && surface_lost => ended_after_loss(last_pos, last_dur),
+                        END_ERROR if e.error == ERR_VO && surface.0.state.lock().unwrap().lost => Outcome::Stopped,
                         END_ERROR => Outcome::Failed(format!("playback failed (mpv error {})", e.error)),
                         _ => Outcome::Stopped,
                     };
@@ -1265,10 +1297,13 @@ fn play_inner(url: &str, opts: &Options, controls: &Receiver<Control>, surface: 
                 if forced_poll || tracks.is_some() || slow_at.is_none_or(|t| t.elapsed() >= Duration::from_secs(1)) {
                     slow_at = Some(Instant::now());
                     slow = SlowProps::read(&read_str);
+                    video_track = read_str("vid").and_then(|v| v.parse().ok()).or(video_track);
                 }
+                let duration = read_str("duration").and_then(|s| s.parse().ok()).unwrap_or(0.0);
+                (last_pos, last_dur) = (position, duration);
                 on_tick(Tick {
                     position,
-                    duration: read_str("duration").and_then(|s| s.parse().ok()).unwrap_or(0.0),
+                    duration,
                     paused: read_str("pause").as_deref() == Some("yes"),
                     eof: opts.keep_open && read_str("eof-reached").as_deref() == Some("yes"),
                     volume: read_str("volume").and_then(|s| s.parse().ok()).unwrap_or(100.0),
@@ -1334,6 +1369,11 @@ fn play_inner(url: &str, opts: &Options, controls: &Receiver<Control>, surface: 
         }
         Ok(outcome)
     }
+}
+
+/// How a file ended when its picture had been interrupted by a lost surface: finished only if it was at its end.
+fn ended_after_loss(position: f64, duration: f64) -> Outcome {
+    if duration > 0.0 && position >= duration - 5.0 { Outcome::Finished } else { Outcome::Stopped }
 }
 
 #[derive(Default)]

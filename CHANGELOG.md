@@ -2,6 +2,30 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.38.0
+
+The mini player comes to Android, titles can be queued to play next, and leaving Foyer during a video no longer loses the picture.
+
+**Mini player on Android** (phones, tablets and TV; Windows and Linux already had it)
+- The new shrink button at the top of the player keeps the video going in a small player while you browse. Tap it to go back to the full video.
+- **Phones and tablets:** a bar above the navigation, with the picture, the title, what plays next, pause and close.
+- **TV:** a small picture in the corner with its buttons below, all reachable with the remote. Back on a main page returns to the video.
+- Back now moves through the pages while the mini player is open, on every platform. Before, it did nothing.
+
+**Play next** (Windows, Linux and Android)
+- While something plays in the mini player, films and episodes offer **Play next** on their page and in their poster's menu. Queue the second film while you watch the first.
+- Add more and they play in the order you added them. Choose a queued title again to take it out.
+- Queued titles come before the next episode, and play even with autoplay off. The player's Next button goes to them too. Closing the player, or starting something else, clears the queue.
+
+**Fixes**
+- **Android: black screen after leaving Foyer during a video.** Coming back showed black (with sound if it was playing, and also if it was paused). The picture now returns where it was.
+- **Android: Home sometimes didn't start picture-in-picture.** Using the player's own picture-in-picture button switched it off for the rest of the video.
+- **Android: sound carrying on with no picture.** If you leave Foyer without picture-in-picture (Android 11 and older, or it is switched off for Foyer) or lock the screen, the video now pauses. Play on the notification or a headset still starts the sound again.
+
+**Accessibility**
+- The mini player's buttons are at least 44 px, always visible with touch or a remote, show a focus ring, and are named for screen readers. On Windows and Linux its small buttons grew from 32 to 44 px.
+- On an upright phone the player's title has its own line instead of being cut short by the buttons.
+
 ## Foyer 0.37.1
 
 Fixes for the menus, on Windows, Linux and Android (phones, tablets and TV).

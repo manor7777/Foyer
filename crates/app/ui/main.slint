@@ -1059,6 +1059,24 @@ export global CardMenu {
     callback play(string, bool);
 }
 
+/// "Play next": titles lined up behind what is playing (queue.rs). Offered while something plays, from the pages behind
+/// the mini player.
+export global QueueUi {
+    /// Something is playing that another title can follow (not live TV).
+    in-out property <bool> on: false;
+    /// What is playing, which cannot follow itself.
+    in-out property <string> now-id;
+    in-out property <string> next-title;
+    in-out property <int> count: 0;
+    /// Changes whenever the queue does: passed to `has` so labels follow it.
+    in-out property <int> rev: 0;
+    pure callback has(string, int) -> bool;
+    callback toggle(string, string);
+    pure public function label(id: string) -> string {
+        return root.has(id, root.rev) ? "Queued (remove)" : root.count > 0 ? "Add to queue" : "Play next";
+    }
+}
+
 /// The signed-in Seerr user's remaining requests, shown under the tabs of every Requests page.
 export global SrQuota {
     in-out property <bool> shown: false;
@@ -1413,6 +1431,21 @@ component IconButton inherits Rectangle {
         border-color: Palette.accent-background;
     }
     ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+/// A button of the mini player's bar: an IconButton on the page's own colours, centred and big enough for a finger.
+component MiniButton inherits VerticalLayout {
+    in property <string> label;
+    in property <image> icon;
+    callback clicked();
+    alignment: center;
+    IconButton {
+        size: 44px;
+        label: root.label;
+        icon: root.icon;
+        tint: Palette.foreground;
         clicked => { root.clicked(); }
     }
 }
@@ -2388,13 +2421,14 @@ component CardView inherits Rectangle {
     property <bool> sr: root.requestable;
     property <bool> menu-ok: root.card.kind != "Person" && root.card.kind != "person" && root.card.kind != "LiveTvView" && root.card.kind != "TvChannel" && !root.card.next-season && root.card.id != "";
     property <bool> can-play: !root.sr && (root.card.kind == "Movie" || root.card.kind == "Episode" || root.card.kind == "Video");
+    property <bool> can-queue: root.can-play && QueueUi.on && QueueUi.now-id != root.card.id;
     property <bool> can-follow: root.followable && root.card.kind == "Series";
     property <bool> can-dl: !root.sr && DownloadsUi.allowed && (root.card.kind == "Movie" || root.card.kind == "Episode" || root.card.kind == "Video" || root.card.kind == "Series" || root.card.kind == "Season" || root.card.kind == "BoxSet");
     property <bool> in-cw: !root.sr && root.card.progress > 0 && root.card.progress < 1;
     property <bool> can-request: root.sr && root.card.badge == "" && !root.asked;
     // Already asked for (by anyone): a greyed-out row says so instead of offering it again.
     property <bool> requested: root.sr && (root.asked || root.card.badge == "Requested" || root.card.badge == "Processing");
-    property <int> rows: root.sr ? (1 + (root.can-request || root.requested ? 1 : 0)) : (1 + (root.can-play ? 1 : 0) + 2 + (root.can-follow ? 1 : 0) + (root.in-cw ? 1 : 0) + (root.can-dl ? 2 : 0) + (Prefs.can-playlist ? 1 : 0));
+    property <int> rows: root.sr ? (1 + (root.can-request || root.requested ? 1 : 0)) : (1 + (root.can-play ? 1 : 0) + (root.can-queue ? 1 : 0) + 2 + (root.can-follow ? 1 : 0) + (root.in-cw ? 1 : 0) + (root.can-dl ? 2 : 0) + (Prefs.can-playlist ? 1 : 0));
     property <length> menu-w: 240px;
     property <length> menu-h: root.rows * (Device.touch ? 50px : 36px) + 16px + 2px * root.rows;
     property <length> menu-x: 0px;
@@ -2636,6 +2670,12 @@ component CardView inherits Rectangle {
                     label: root.in-cw ? "Resume" : "Play";
                     icon: @image-url("icons/play.svg");
                     clicked => { CardMenu.play(root.card.id, root.in-cw); menu.close(); }
+                }
+                if root.can-queue: CardMenuRow {
+                    label: QueueUi.label(root.card.id);
+                    icon: @image-url("icons/skip-next.svg");
+                    on: QueueUi.has(root.card.id, QueueUi.rev);
+                    clicked => { QueueUi.toggle(root.card.id, root.card.title); menu.close(); }
                 }
                 CardMenuRow {
                     label: "Open details";
@@ -3142,7 +3182,7 @@ export component AppWindow inherits Window {
     property <length> inset-top: (Device.touch && !root.full-player) ? root.safe-area-insets.top : 0px;
     /// Pages run behind the floating bottom bar; each leaves this much at the end of its content, so the
     /// last item can still scroll clear of the bar.
-    property <length> under-bar: root.bottom-nav && root.kb <= 1px ? 100px + root.inset-bottom : 0px;
+    property <length> under-bar: root.bottom-nav && root.kb <= 1px ? 100px + root.inset-bottom + root.mini-lift : root.mini-lift;
     /// Not enough room for a picture beside the text (phone in portrait, or a very narrow window).
     property <bool> narrow: root.width - root.pane-width < 760px;
     /// The detail page's text column is too narrow for its rows of buttons side by side: stack them.
@@ -3203,8 +3243,17 @@ export component AppWindow inherits Window {
     /// Bumped for every new video frame. Slint caches the rounded, clipped mini player as a layer and cannot see
     /// the video texture change, so something inside it must change to make it redraw.
     in-out property <int> mini-tick;
-    out property <length> mini-w: 384px;
-    out property <length> mini-h: 216px;
+    // Phones and tablets: a bar above the navigation, with the picture at its left. TV remotes and controllers: a
+    // smaller picture with its buttons in a strip below (there is no pointer to hover with). Mouse: buttons on hover.
+    property <bool> mini-bar: Device.touch;
+    property <bool> mini-strip: !Device.touch && (Device.tv || DpadNav.pad);
+    out property <length> mini-w: root.mini-bar ? 128px : root.mini-strip ? 304px : 384px;
+    out property <length> mini-h: root.mini-bar ? 72px : root.mini-strip ? 171px : 216px;
+    property <bool> mini-shown: root.mini && root.playing;
+    /// What the mini player takes up at the bottom: pages can scroll clear of it and messages sit above it.
+    property <length> mini-lift: !root.mini-shown ? 0px : root.mini-bar ? 80px : root.mini-h + (root.mini-strip ? 52px : 0px) + 20px;
+    property <length> mini-bar-w: min(560px, root.width - 16px);
+    property <length> mini-bar-y: root.height - 72px - 8px - max(root.kb, root.inset-bottom + (root.kb < 1px ? 64px : 0px));
     callback pip-changed(bool);
     callback pip-drag();
     /// Android: shrink into the system's floating picture-in-picture window.
@@ -3364,7 +3413,7 @@ export component AppWindow inherits Window {
     in-out property <bool> pointer-in: false;
     in-out property <bool> video-hover: false;
     in-out property <bool> nav-open: false;
-    /// Playback started or stopped (a phone turns to landscape while a video plays).
+    /// The full-size video opened or closed (a phone hides its system bars for it).
     callback playing-changed(bool);
     /// TV remote: move focus along the page (-1 back, +1 forward); Rust turns it into Shift+Tab / Tab.
     callback dpad(int);
@@ -3820,7 +3869,13 @@ export component AppWindow inherits Window {
     }
     // The lift is a fraction of the window height, so it must be recomputed when the height changes too (going
     // fullscreen with the controls up left a subtitle stranded mid-screen until the controls next faded).
-    changed full-player => { root.sync-pull(); root.sub-lift(root.controls-op * (170px + root.bar-extra) / max(root.height, 1px)); }
+    changed full-player => {
+        root.sync-pull();
+        // The system bars hide for the full-size video only, not for the pages around the mini player.
+        root.playing-changed(root.full-player);
+        // Back from the mini player: the button that had the focus is gone, and the keys belong to the video again.
+        if root.full-player { root-focus.focus(); }
+        root.sub-lift(root.controls-op * (170px + root.bar-extra) / max(root.height, 1px)); }
     // TV: when the controls fade, the remote's focus must not stay on a button that is no longer there.
     changed controls-on => {
         if (Device.tv || DpadNav.pad) && !root.controls-on && root.full-player { root-focus.focus(); }
@@ -3891,7 +3946,6 @@ export component AppWindow inherits Window {
     // Whatever had focus on the page underneath is gone once the player opens; take it back so keys work.
     changed playing => {
         if root.playing { root-focus.focus(); }
-        root.playing-changed(root.playing);
     }
     // Phones: if focus ends up somewhere that doesn't pass keys on, Android sees Back as unhandled and
     // leaves the app. Put focus back on the root handler (not while the keyboard is typing into a field).
@@ -3993,6 +4047,11 @@ export component AppWindow inherits Window {
                 if e.text == Key.LeftArrow { root.dpad(3); return accept; }
                 // Back on a top-level page: first to the navigation rail, then out of the app.
                 if Device.tv && e.text == Key.Back && !DpadNav.in-nav { root.dpad(4); return accept; }
+            }
+            // Nothing left to go back to, with a video in the mini player: back to the video.
+            if e.text == Key.Back && root.mini-shown {
+                root.mini = false;
+                return accept;
             }
             // Nothing left to go back to: hide the app. Letting Android close it left it unable to reopen.
             if e.text == Key.Back && !root.full-player {
@@ -8162,6 +8221,16 @@ export component AppWindow inherits Window {
                                     clicked => { root.desc-open = !root.desc-open; }
                                 }
                             }
+                            // While something else plays (in the mini player): line this up to follow it.
+                            if QueueUi.on && detail.playable && detail.id != QueueUi.now-id: HorizontalLayout {
+                                alignment: start;
+                                PillButton {
+                                    text: QueueUi.label(detail.id);
+                                    icon: QueueUi.has(detail.id, QueueUi.rev) ? @image-url("icons/check.svg") : @image-url("icons/skip-next.svg");
+                                    height: Device.touch ? 44px : 40px;
+                                    clicked => { QueueUi.toggle(detail.id, detail.kind == "Episode" && detail.subtitle != "" ? detail.subtitle + " " + detail.title : detail.title); }
+                                }
+                            }
                             // Narrow: the same icons and Options on a second row.
                             if root.stack-actions && (detail.kind == "Series" || detail.kind == "Movie" || detail.kind == "Season" || detail.kind == "Episode"): HorizontalLayout {
                                 spacing: 6px;
@@ -8789,7 +8858,7 @@ export component AppWindow inherits Window {
             height: max(40px, self.fs * 1.5);
             y: 14px;
             // 14 px bar padding, then (on desktop) two 40 px buttons and the 12 px gaps around them
-            x: parent.width - self.width - (root.controls-op > 0 ? (Device.desktop ? 170px : (Device.touch ? 118px : 66px)) : 16px);
+            x: parent.width - self.width - (root.controls-op > 0 ? (Device.desktop ? 170px : 118px + (Device.touch ? 52px : 0px)) : 16px);
             animate x { duration: Scale.reduce-motion ? 0ms : 160ms; easing: ease-out; }
         }
 
@@ -9001,12 +9070,25 @@ export component AppWindow inherits Window {
             visible: root.controls-op > 0;
             opacity: root.controls-op;
             y: 0px;
-            height: 96px;
+            // Upright phone: the title has a line of its own, as the buttons leave it no room.
+            height: root.width < 600px ? 128px : 96px;
             background: @linear-gradient(180deg, #000000c8 0%, #00000000 100%);
             TouchArea {
                 pointer-event(e) => { root.player-pointer(e); }
             }
+            if root.width < 600px: Text {
+                x: 24px;
+                y: 60px;
+                width: parent.width - 48px;
+                text: root.player-title;
+                color: white;
+                font-size: 17px * Scale.text-scale;
+                font-weight: 500;
+                overflow: elide;
+            }
             HorizontalLayout {
+                y: 0px;
+                height: 96px;
                 padding: 14px;
                 spacing: 12px;
                 IconButton {
@@ -9015,7 +9097,7 @@ export component AppWindow inherits Window {
                     clicked => { root.player-key("quit"); }
                 }
                 Text {
-                    text: root.player-title;
+                    text: root.width < 600px ? "" : root.player-title;
                     color: white;
                     font-size: 17px * Scale.text-scale;
                     font-weight: 500;
@@ -9031,9 +9113,10 @@ export component AppWindow inherits Window {
                     icon: @image-url("icons/cast.svg");
                     clicked => { CastUi.request-current(); }
                 }
-                // The in-app mini player and the shrink-the-window picture-in-picture are desktop features.
-                if Device.desktop: IconButton {
-                    label: "Shrink";
+                // The in-app mini player: everywhere. Shrinking the whole window is a desktop feature; phones have the
+                // system's picture-in-picture instead.
+                IconButton {
+                    label: "Mini player";
                     icon: @image-url("icons/shrink.svg");
                     clicked => { root.mini = true; }
                 }
@@ -9368,9 +9451,84 @@ export component AppWindow inherits Window {
     }
 
     // ---------------- mini player (video as a small image over the pages) ----------------
-    if root.playing && root.video-tex: Rectangle {
-        property <length> x0: parent.width - root.mini-w - 20px;
-        property <length> y0: parent.height - root.mini-h - 20px;
+    // Not over the "More" drawer, whose last entries it would cover.
+    if root.playing && root.mini && root.mini-t > 0.95 && (root.mini-bar || root.mini-strip) && !(root.bottom-nav && root.nav-open): Rectangle {
+        // Around the picture (drawn below, on top of this): its title and buttons.
+        x: root.mini-bar ? (root.width - root.mini-bar-w) / 2 : root.width - root.mini-w - 20px;
+        y: root.mini-bar ? root.mini-bar-y : root.height - root.mini-h - 72px;
+        width: root.mini-bar ? root.mini-bar-w : root.mini-w;
+        height: root.mini-bar ? 72px : root.mini-h + 52px;
+        background: Palette.alternate-background;
+        border-radius: 2px;
+        drop-shadow-blur: 12px;
+        drop-shadow-color: #00000080;
+        // Swallows taps between the buttons, which would open whatever is behind.
+        TouchArea { }
+        HorizontalLayout {
+            x: root.mini-bar ? root.mini-w : 0px;
+            y: root.mini-bar ? 0px : root.mini-h;
+            width: parent.width - self.x;
+            height: root.mini-bar ? 72px : 52px;
+            padding-left: root.mini-bar ? 12px : 4px;
+            padding-right: 4px;
+            spacing: 4px;
+            alignment: root.mini-bar ? stretch : center;
+            if root.mini-bar: VerticalLayout {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                alignment: center;
+                spacing: 2px;
+                Text {
+                    text: root.player-started ? root.player-title : "Loading…";
+                    color: Palette.foreground;
+                    font-size: 14px * Scale.text-scale;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                if QueueUi.count > 0: Text {
+                    text: (QueueUi.next-title != "" ? "Next: " + QueueUi.next-title : "\{QueueUi.count} queued") + (QueueUi.count > 1 && QueueUi.next-title != "" ? "  +\{QueueUi.count - 1}" : "");
+                    color: Palette.foreground;
+                    opacity: 0.8;
+                    font-size: 12px * Scale.text-scale;
+                    overflow: elide;
+                }
+            }
+            if root.mini-strip: MiniButton {
+                label: "Full screen";
+                icon: @image-url("icons/expand.svg");
+                clicked => { root.mini = false; }
+            }
+            MiniButton {
+                label: root.player-paused ? "Play" : "Pause";
+                icon: root.player-paused ? @image-url("icons/play.svg") : @image-url("icons/pause.svg");
+                clicked => { root.player-key("pause"); }
+            }
+            if root.player-has-next && (root.mini-strip || root.mini-bar-w > 440px): MiniButton {
+                label: "Next";
+                icon: @image-url("icons/skip-next.svg");
+                clicked => { root.player-key("next"); }
+            }
+            MiniButton {
+                label: "Close";
+                icon: @image-url("icons/close.svg");
+                clicked => { root.player-key("quit"); }
+            }
+        }
+        // The title opens the video too, not only its picture.
+        if root.mini-bar: Tap {
+            x: 0px;
+            y: 0px;
+            width: parent.width - (root.player-has-next && root.mini-bar-w > 440px ? 148px : 100px);
+            height: 72px;
+            accessible-role: button;
+            accessible-label: "Full screen: " + root.player-title;
+            accessible-action-default => { root.mini = false; }
+            clicked => { root.mini = false; }
+        }
+    }
+    if root.playing && root.video-tex && !(root.mini-t > 0.95 && root.bottom-nav && root.nav-open): Rectangle {
+        property <length> x0: root.mini-bar ? (root.width - root.mini-bar-w) / 2 : parent.width - root.mini-w - 20px;
+        property <length> y0: root.mini-bar ? root.mini-bar-y : parent.height - root.mini-h - (root.mini-strip ? 72px : 20px);
         x: root.mini-t * self.x0;
         y: root.mini-t * self.y0;
         width: parent.width + root.mini-t * (root.mini-w - parent.width);
@@ -9388,10 +9546,12 @@ export component AppWindow inherits Window {
             height: parent.height;
             image-fit: contain;
         }
+        // The bar has its own, focusable button over the picture and title.
         mini-ta := TouchArea {
+            enabled: !root.mini-bar;
             clicked => { root.mini = false; }
         }
-        if root.mini && root.mini-t > 0.95: Rectangle {
+        if root.mini && root.mini-t > 0.95 && !root.mini-bar && !root.mini-strip: Rectangle {
             opacity: mini-ta.has-hover || mini-ta.pressed || mb1.hovered || mb2.hovered || mb3.hovered ? 1.0 : 0.0;
             animate opacity { duration: Scale.reduce-motion ? 0ms : 150ms; }
             background: #00000070;
@@ -9400,16 +9560,16 @@ export component AppWindow inherits Window {
                 spacing: 2px;
                 alignment: end;
                 y: 0px;
-                height: 44px;
+                height: 56px;
                 mb1 := IconButton {
                     label: "Full screen";
-                    size: 32px;
+                    size: 44px;
                     icon: @image-url("icons/expand.svg");
                     clicked => { root.mini = false; }
                 }
                 mb2 := IconButton {
                     label: "Close";
-                    size: 32px;
+                    size: 44px;
                     icon: @image-url("icons/close.svg");
                     clicked => { root.player-key("quit"); }
                 }
@@ -9555,7 +9715,7 @@ export component AppWindow inherits Window {
 
     // ---------------- casting controls ----------------
     if CastUi.active != "": Rectangle {
-        y: root.height - self.height - (root.bottom-nav ? 108px : 16px) - root.inset-bottom - (root.offline ? 60px : 0px);
+        y: root.height - self.height - (root.bottom-nav ? 108px : 16px) - root.inset-bottom - root.mini-lift - (root.offline ? 60px : 0px);
         x: (root.width - self.width) / 2;
         width: min(560px, root.width - 32px);
         height: 48px;
@@ -9784,7 +9944,7 @@ export component AppWindow inherits Window {
 
     // ---------------- offline banner ----------------
     if root.offline && root.page != "login": Rectangle {
-        y: root.height - self.height - (root.bottom-nav ? 108px : 16px) - root.inset-bottom;
+        y: root.height - self.height - (root.bottom-nav ? 108px : 16px) - root.inset-bottom - root.mini-lift;
         x: (root.width - self.width) / 2;
         width: min(560px, root.width - 32px);
         height: 48px;
@@ -9822,7 +9982,7 @@ export component AppWindow inherits Window {
 
     // ---------------- toast ----------------
     if toast != "": Rectangle {
-        y: root.height - self.height - (root.bottom-nav ? 108px : 32px) - root.inset-bottom - (root.offline ? 60px : 0px) - (CastUi.active != "" ? 60px : 0px);
+        y: root.height - self.height - (root.bottom-nav ? 108px : 32px) - root.inset-bottom - root.mini-lift - (root.offline ? 60px : 0px) - (CastUi.active != "" ? 60px : 0px);
         x: (root.width - self.width) / 2;
         width: min(560px, root.width - 32px);
         height: toast-text.preferred-height + 24px;

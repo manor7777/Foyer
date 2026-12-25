@@ -93,7 +93,14 @@ pub fn in_system_pip() -> bool {
     false
 }
 #[cfg(not(target_os = "android"))]
-pub fn set_pip_auto(_on: bool, _aspect: f32) {}
+pub fn set_pip_auto(_on: bool, _aspect: f32) -> bool {
+    true
+}
+/// Desktops: a hidden or minimised window keeps playing, as people expect there.
+#[cfg(not(target_os = "android"))]
+pub fn app_visible() -> bool {
+    true
+}
 #[cfg(not(target_os = "android"))]
 pub fn set_media_handler(_f: Box<dyn Fn(MediaAction) + Send>) {}
 #[cfg(not(target_os = "android"))]

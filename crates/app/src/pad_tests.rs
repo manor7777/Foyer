@@ -503,3 +503,94 @@ fn the_options_menu_acts_on_the_open_title() {
 fn the_options_menu_acts_on_the_open_title_on_a_phone() {
     options_menu(400, 800, true, (24.0, 346.0));
 }
+
+#[test]
+fn a_posters_menu_can_queue_it_while_something_plays() {
+    let rig = Rig::new(1280, 720, false, 12);
+    let log = menu_log(&rig.ui);
+    let l = log.clone();
+    let q = rig.ui.global::<QueueUi>();
+    q.set_on(true);
+    q.set_now_id("99".into());
+    q.on_toggle(move |id, title| l.borrow_mut().push(format!("queue {id} {title}")));
+    let open = || {
+        rig.focus_at((268.0, 210.0));
+        let menu: SharedString = slint::platform::Key::Menu.into();
+        rig.ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: menu });
+    };
+    let want = ["play 0 false", "queue 0 Film 0", "open 0", "flag 0 false true", "flag 0 true true", "download 0 true", "playlist 0", "download 0 false"];
+    every_row(&rig, &log, false, open, &want);
+}
+
+/// A film in the mini player over the library.
+fn mini_rig(w: u32, h: u32, touch: bool) -> (Rig, Rc<RefCell<Vec<String>>>) {
+    let rig = Rig::new(w, h, !touch, 12);
+    rig.ui.global::<Device>().set_touch(touch);
+    rig.ui.set_playing(true);
+    rig.ui.set_player_started(true);
+    rig.wait(40);
+    rig.ui.set_mini(true);
+    rig.wait(700);
+    let keys = Rc::new(RefCell::new(Vec::new()));
+    let k = keys.clone();
+    rig.ui.on_player_key(move |name| k.borrow_mut().push(name.to_string()));
+    (rig, keys)
+}
+
+fn key(rig: &Rig, key: slint::platform::Key) {
+    let text: SharedString = key.into();
+    rig.ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.clone() });
+    rig.ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased { text });
+    rig.wait(40);
+}
+
+#[test]
+fn the_mini_players_buttons_are_big_enough_and_work_on_a_phone() {
+    let (rig, keys) = mini_rig(360, 800, true);
+    // The bar's controls: above the navigation bar (64 px), below the page.
+    let bar: Vec<_> = tvnav::reachable(rig.ui.window()).into_iter().filter(|r| r.1 >= 650.0 && r.3 <= 736.0 && r.3 - r.1 <= 72.5).collect();
+    assert_eq!(bar.len(), 3, "open, pause, close: {bar:?}");
+    assert!(bar.iter().all(|r| r.2 - r.0 >= 44.0 && r.3 - r.1 >= 44.0 && r.0 >= 0.0 && r.2 <= 360.0), "{bar:?}");
+    let mut bar = bar;
+    bar.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let tap = |r: &(f32, f32, f32, f32, bool)| {
+        click(&rig, (r.0 + r.2) / 2.0, (r.1 + r.3) / 2.0);
+        rig.wait(40);
+    };
+    assert!(bar[0].2 <= bar[1].0, "the open button stays clear of pause: {bar:?}");
+    tap(&bar[1]);
+    tap(&bar[2]);
+    assert_eq!(*keys.borrow(), ["pause", "quit"]);
+    assert!(rig.ui.get_mini());
+    tap(&bar[0]);
+    assert!(!rig.ui.get_mini(), "the picture and title open the video");
+}
+
+#[test]
+fn a_tv_remote_reaches_the_mini_player_and_back_opens_it() {
+    let (rig, keys) = mini_rig(960, 540, false);
+    // Its strip of buttons sits in the bottom right corner.
+    let strip: Vec<_> = tvnav::reachable(rig.ui.window()).into_iter().filter(|r| r.0 > 636.0 && r.1 > 465.0 && r.3 <= 525.0).collect();
+    assert_eq!(strip.len(), 3, "full screen, pause, close: {strip:?}");
+    let in_strip = |rig: &Rig| tvnav::reachable(rig.ui.window()).into_iter().any(|r| r.4 && r.0 > 636.0 && r.1 > 465.0);
+    rig.focus_at((170.0, 215.0));
+    for _ in 0..12 {
+        if in_strip(&rig) {
+            break;
+        }
+        rig.press(Action::Right);
+    }
+    assert!(in_strip(&rig), "Right gets there from the page");
+    rig.press(Action::Select);
+    assert_eq!(keys.borrow().len(), 0, "the first button is full screen");
+    assert!(!rig.ui.get_mini());
+
+    rig.wait(500);
+    rig.ui.set_mini(true);
+    rig.wait(700);
+    rig.focus_at((300.0, 200.0));
+    key(&rig, slint::platform::Key::Back);
+    rig.ui.global::<DpadNav>().set_in_nav(true);
+    key(&rig, slint::platform::Key::Back);
+    assert!(!rig.ui.get_mini(), "Back with nowhere left to go returns to the video");
+}

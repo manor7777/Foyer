@@ -37,6 +37,18 @@ fn main() {
         data.extend(std::iter::repeat_n(34u8, 32 * 24));
     }
     std::fs::write(&clip, data).expect("write the test clip");
+    // Silence beside it: a file with sound carries on without its picture, which is how the surface loss showed.
+    let sound = clip.with_extension("wav");
+    let (rate, bytes) = (8000u32, 5 * 8000u32);
+    let mut wav = b"RIFF".to_vec();
+    wav.extend_from_slice(&(36 + bytes).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
+    wav.extend_from_slice(&rate.to_le_bytes());
+    wav.extend_from_slice(&rate.to_le_bytes());
+    wav.extend_from_slice(b"\x01\0\x08\0data");
+    wav.extend_from_slice(&bytes.to_le_bytes());
+    wav.extend(std::iter::repeat_n(128u8, bytes as usize));
+    std::fs::write(&sound, wav).expect("write the test sound");
 
     let ui = TestWindow::new().expect("create the window");
     let weak = ui.as_weak();
@@ -47,6 +59,7 @@ fn main() {
         })
     };
     let s = surface.clone();
+    let (keep, controls) = std::sync::mpsc::channel();
     // Frames counted since new text was put on screen over the playing video.
     let since_label = Cell::new(None::<u32>);
     // Once the picture is right, the surface is "lost" a single time and the picture has to return.
@@ -100,7 +113,11 @@ fn main() {
                             if lost.replace(true) {
                                 println!("the video came back after the surface was lost");
                                 seen.store(true, Ordering::SeqCst);
+                                let _ = keep.send(player::Control::SetPause(false));
                             } else {
+                                // Paused, so the still picture has to come back and not only the frames after it.
+                                let _ = keep.send(player::Control::SetPause(true));
+                                std::thread::sleep(std::time::Duration::from_millis(300));
                                 s.teardown();
                                 since_label.set(None);
                             }
@@ -116,7 +133,6 @@ fn main() {
         })
         .expect("this renderer cannot draw video (OpenGL is required)");
 
-    let (_keep, controls) = std::sync::mpsc::channel();
     let url = clip.to_string_lossy().into_owned();
     std::thread::spawn(move || {
         let opts = player::Options {
@@ -132,7 +148,7 @@ fn main() {
             keep_open: false,
             // Exercises the picture-fit options (fill + 110% zoom) on the oldest libmpv the packages accept.
             picture: (1, 110),
-            extra: Vec::new(),
+            extra: vec![("audio-files".into(), sound.to_string_lossy().into_owned()), ("ao".into(), "null".into())],
         };
         let outcome = player::play(&url, &opts, &controls, &surface, &mut |_| {});
         let ok = outcome == player::Outcome::Finished && seen_by_player.load(Ordering::SeqCst);

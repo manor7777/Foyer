@@ -121,6 +121,24 @@ fn main() {
         ui.set_version_options(slint::ModelRc::new(slint::VecModel::from(vec![slint::SharedString::from("Colour · 1080p"), slint::SharedString::from("Black & White · 1080p")])));
         ui.set_can_go_back(true);
     }
+    // PREVIEW_MINI=<titles queued>: a film playing in the mini player over the page (use PREVIEW_AT=1, for its animation).
+    if let Some(n) = std::env::var("PREVIEW_MINI").ok().and_then(|n| n.parse().ok()) {
+        ui.set_playing(true);
+        ui.set_player_started(true);
+        ui.set_player_title("Metropolis".into());
+        ui.set_player_has_next(n > 0);
+        ui.set_mini_frame(sample_still());
+        ui.set_mini(true);
+        let q = ui.global::<foyer::QueueUi>();
+        q.set_on(true);
+        q.set_now_id("x".into());
+        q.set_count(n);
+        q.set_next_title(if n > 0 { "The Cabinet of Dr. Caligari".into() } else { "".into() });
+        q.on_has(move |_, _| std::env::var("PREVIEW_QUEUED").is_ok());
+        if std::env::var("PREVIEW_TOAST").is_ok() {
+            ui.set_toast("Plays next: The Cabinet of Dr. Caligari".into());
+        }
+    }
     if std::env::var("PREVIEW_ACCENT").is_ok() {
         ui.set_accent_mode(1);
     }
@@ -350,8 +368,11 @@ fn main() {
         });
     }
     if let Some(secs) = std::env::var("PREVIEW_AT").ok().and_then(|s| s.parse::<f32>().ok()) {
-        std::thread::sleep(std::time::Duration::from_secs_f32(secs));
-        slint::platform::update_timers_and_animations();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs_f32(secs);
+        while std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(16));
+            slint::platform::update_timers_and_animations();
+        }
         window.request_redraw();
         window.draw_if_needed(|r| {
             r.render(&mut buf, w as usize);

@@ -78,7 +78,8 @@ pub fn enter_pip(aspect: f32) -> bool {
         if sdk(env)? < 26 {
             return Ok(false);
         }
-        let params = pip_params(env, aspect, false)?;
+        // These replace the ones from `set_pip_auto`: keep Home shrinking the video by itself after this.
+        let params = pip_params(env, aspect, true)?;
         env.call_method(act, "enterPictureInPictureMode", "(Landroid/app/PictureInPictureParams;)Z", &[JValue::Object(&params)])?.z()
     })
     .map_err(|e| eprintln!("enter picture-in-picture failed: {e}"))
@@ -96,16 +97,30 @@ pub fn in_system_pip() -> bool {
 }
 
 /// While a video plays, pressing Home (or swiping up) shrinks it into picture-in-picture by itself
-/// (Android 12+). Also tells Android the video's shape.
-pub fn set_pip_auto(on: bool, aspect: f32) {
-    let _ = with_env(|env, act| {
+/// (Android 12+). Also tells Android the video's shape. False if it failed and should be tried again.
+pub fn set_pip_auto(on: bool, aspect: f32) -> bool {
+    with_env(|env, act| {
         if sdk(env)? < 31 {
             return Ok(());
         }
         let params = pip_params(env, aspect, on)?;
         env.call_method(act, "setPictureInPictureParams", "(Landroid/app/PictureInPictureParams;)V", &[JValue::Object(&params)])?;
         Ok(())
-    });
+    })
+    .map_err(|e| eprintln!("setting up picture-in-picture failed: {e}"))
+    .is_ok()
+}
+
+/// Whether any of the app is on screen: false after Home, another app, or the screen going off (true in
+/// picture-in-picture).
+pub fn app_visible() -> bool {
+    with_env(|env, act| {
+        let window = env.call_method(act, "getWindow", "()Landroid/view/Window;", &[])?.l()?;
+        let view = env.call_method(&window, "getDecorView", "()Landroid/view/View;", &[])?.l()?;
+        // View.VISIBLE = 0
+        Ok(env.call_method(&view, "getWindowVisibility", "()I", &[])?.i()? == 0)
+    })
+    .unwrap_or(true)
 }
 
 /// Loads one of the helper classes (they are in the APK's own classes.dex, see patch-cargo-apk.py).

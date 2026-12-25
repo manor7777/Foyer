@@ -98,6 +98,7 @@ mod downloads;
 mod thumbs;
 mod offline_sync;
 mod prefs;
+mod queue;
 mod roulette;
 mod season;
 #[doc(hidden)]
@@ -217,8 +218,6 @@ struct NowPlaying {
     sub_ids: Vec<i64>,
 }
 
-/// Items another device asked to play after the current one ("play next" / "play last" from the server's remote).
-static REMOTE_QUEUE: Mutex<std::collections::VecDeque<String>> = Mutex::new(std::collections::VecDeque::new());
 
 const PICTURE_MODES: [&str; 7] = [
     "Original shape",
@@ -1449,7 +1448,9 @@ impl Ctx {
     fn go_back(&self) {
         let page = {
             let mut s = self.st.lock().unwrap();
-            if s.playing || Instant::now() < s.block_back_until || s.nav.len() < 2 {
+            // The mini player leaves the pages usable, so Back works there as usual.
+            let full = s.playing && !self.ui.upgrade().is_some_and(|ui| ui.get_mini());
+            if full || Instant::now() < s.block_back_until || s.nav.len() < 2 {
                 return;
             }
             s.nav.pop();
@@ -3582,33 +3583,21 @@ impl Ctx {
             }
             E::Play { item_ids, start_ticks, mode } => {
                 let playing = self.st.lock().unwrap().playing;
-                let mut ids = std::collections::VecDeque::from(item_ids);
-                {
-                    let mut q = REMOTE_QUEUE.lock().unwrap();
-                    match mode {
-                        PlayMode::Next if playing => {
-                            while let Some(id) = ids.pop_back() {
-                                q.push_front(id);
-                            }
-                            return;
-                        }
-                        PlayMode::Last if playing => {
-                            q.extend(ids);
-                            return;
-                        }
-                        _ => {}
-                    }
-                    let Some(first) = ids.pop_front() else { return };
-                    // Wait for the current player (if any) to hand over before queueing the rest.
-                    let ctx = self.clone();
-                    drop(q);
-                    let _ = slint::invoke_from_event_loop(move || {
-                        ctx.play(first, start_ticks > 0, false);
-                        let mut q = REMOTE_QUEUE.lock().unwrap();
-                        q.clear();
-                        q.extend(ids);
-                    });
+                if playing && matches!(mode, PlayMode::Next | PlayMode::Last) {
+                    queue::add_remote(item_ids.into_iter(), matches!(mode, PlayMode::Next));
+                    queue::show_later(&self.ui);
+                    return;
                 }
+                let mut ids = std::collections::VecDeque::from(item_ids);
+                let Some(first) = ids.pop_front() else { return };
+                // Wait for the current player (if any) to hand over before queueing the rest.
+                let ctx = self.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    ctx.play(first, start_ticks > 0, false);
+                    queue::clear();
+                    queue::add_remote(ids.into_iter(), false);
+                    queue::show_later(&ctx.ui);
+                });
             }
             E::SetAudioStream(index) => {
                 let pos = self.now.lock().unwrap().audio_order.iter().position(|i| *i == index);
@@ -4310,7 +4299,8 @@ impl Ctx {
                 let _ = ctx.rt.block_on(async { tokio::time::timeout(Duration::from_secs(2), h).await });
                 applog("play: progress reporter finished");
             }
-            REMOTE_QUEUE.lock().unwrap().clear();
+            queue::clear();
+            queue::now_playing(&ctx.ui, None);
             let ctx2 = ctx.clone();
             applog("play: play thread finished, handing back to the UI");
             VIDEO_FPS.store(0, Ordering::Relaxed);
@@ -4784,9 +4774,15 @@ fn goto_episode(c: &Ctx, prev: bool) {
 }
 
 fn goto_with(tx: &std::sync::mpsc::Sender<player::Control>, prev: bool) {
-    let (title, ui, flags, quit) = {
+    let (title, ui, has_prev, quit) = {
         let mut k = SKIP.lock().unwrap();
-        let idx = if prev { k.cur.checked_sub(1) } else { Some(k.cur + 1) }.filter(|i| *i < k.eps.len());
+        // Something queued comes before the next episode. It has its own series (or none), worked out when it opens.
+        let idx = if let Some(q) = if prev { None } else { queue::pop() } {
+            k.eps = vec![(q.id, q.title)];
+            Some(0)
+        } else {
+            if prev { k.cur.checked_sub(1) } else { Some(k.cur + 1) }.filter(|i| *i < k.eps.len())
+        };
         let Some(i) = idx else { return };
         let (id, title) = k.eps[i].clone();
         k.cur = i;
@@ -4800,20 +4796,22 @@ fn goto_with(tx: &std::sync::mpsc::Sender<player::Control>, prev: bool) {
         if quit {
             k.quit_sent = true;
         }
-        (title, k.ui.clone(), (k.prev_ep.is_some(), k.next_ep.is_some()), quit)
+        (title, k.ui.clone(), k.prev_ep.is_some(), quit)
     };
     // Show the episode being opened at once (its title, and "Loading…") instead of the one being left.
     if let Some(weak) = ui {
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(ui) = weak.upgrade() {
-                ui.set_player_title(title.into());
+                if !title.is_empty() {
+                    ui.set_player_title(title.into());
+                }
                 ui.set_player_started(false);
                 ui.set_controls_shown(true);
                 ui.set_player_pos(0.0);
                 ui.set_player_dur(0.0);
                 ui.set_skip_kind(0);
-                ui.set_player_has_prev(flags.0);
-                ui.set_player_has_next(flags.1);
+                ui.set_player_has_prev(has_prev);
+                queue::show(&ui);
             }
         });
     }
@@ -5229,13 +5227,8 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
         None => (None, None),
     };
     {
-        let (weak, p, n) = (env.ui.clone(), prev_ep.is_some(), next_ep.is_some());
-        let _ = slint::invoke_from_event_loop(move || {
-            if let Some(ui) = weak.upgrade() {
-                ui.set_player_has_prev(p);
-                ui.set_player_has_next(n);
-            }
-        });
+        let p = prev_ep.is_some();
+        let _ = env.ui.upgrade_in_event_loop(move |ui| ui.set_player_has_prev(p));
     }
     {
         // Scene markers: the server's chapters (not the intro / credits markers) as ticks on the seek bar.
@@ -5273,6 +5266,7 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
             ui: Some(env.ui.clone()),
         };
     }
+    queue::now_playing(&env.ui, (!is_live).then(|| item_id.clone()));
     let mut intro_auto_done = false;
     let mut ext_subs: Vec<player::ExtSub> = Vec::new();
     let mut decoupled = false;
@@ -5384,7 +5378,10 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
         Source::Item { quality, .. } => *quality,
         _ => Quality::Direct,
     };
-    let mut preloading = false;
+    // The title whose opening has been fetched, and the one the "Play next" prompt names (the queue can change).
+    let mut preloaded: Option<String> = None;
+    let mut prompted: Option<String> = None;
+    let mut handed_over = false;
     let outcome = player::play(
         mpv_url,
         &player::Options { title, start_secs: start, external_subs: ext_subs, decoupled, audio_pos, hw_decode: env.hw_decode, hw_mode: env.hw_mode as u8, audio_level: env.audio_level, keep_open: !env.autoplay && next_ep.is_some(), picture: (picture.mode, picture.zoom), debug_log: DEBUG.load(Ordering::Relaxed).then(|| logs_dir().join("mpv.log").to_string_lossy().into_owned()), extra: prefs::player_options(is_live) },
@@ -5422,24 +5419,35 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
                 }
                 let lead = prefs::next_lead();
                 let credits_at = credits_marker.unwrap_or(if t.duration > 300.0 && lead > 0.0 { t.duration - lead } else { f64::MAX });
+                let queued = queue::peek();
+                let upcoming = queued.as_ref().map(|q| q.id.clone()).or_else(|| next_ep.clone());
+                // With autoplay off the last picture stays up waiting for a press, but a queued title was asked for.
+                if t.eof && queued.is_some() && !handed_over {
+                    handed_over = true;
+                    let _ = env.tx.send(player::Control::Finish);
+                }
                 let kind = if in_intro.is_some() && !(env.auto_skip_intro && intro_auto_done) {
                     1
-                } else if next_ep.is_some() && (t.eof || (!k.credits_dismissed && t.duration > 0.0 && pos >= credits_at)) {
+                } else if upcoming.is_some() && (t.eof || (!k.credits_dismissed && t.duration > 0.0 && pos >= credits_at)) {
                     2
                 } else {
                     0
                 };
-                // Have the next episode's opening here by the time the prompt shows.
-                if let (Some(n), false) = (&next_ep, preloading || OFFLINE.load(Ordering::SeqCst)) {
+                // Have the opening of what comes next here by the time the prompt shows.
+                if let (Some(n), false) = (&upcoming, preloaded == upcoming || OFFLINE.load(Ordering::SeqCst)) {
                     if t.duration > 0.0 && (t.eof || pos >= foyer_core::preload::start_at(t.duration, prefs::preload_lead(), credits_marker, credits_at)) {
-                        preloading = true;
+                        // Something else was queued since: let go of what was fetched for the title before it.
+                        if preloaded.replace(n.clone()).is_some() {
+                            drop(take_preload("", ""));
+                        }
                         let measured = env.bandwidth.lock().unwrap().map(|(_, v)| v);
                         preload_next(rt, client, uid, n.clone(), play_quality, measured);
                     }
                 }
-                if kind != k.kind {
+                if kind != k.kind || (kind == 2 && prompted != upcoming) {
                     k.kind = kind;
-                    let next_title = if kind == 2 { k.eps.get(k.cur + 1).map(|e| e.1.clone()).unwrap_or_default() } else { String::new() };
+                    prompted = upcoming;
+                    let next_title = if let (2, Some(q)) = (kind, queued) { q.title } else if kind == 2 { k.eps.get(k.cur + 1).map(|e| e.1.clone()).unwrap_or_default() } else { String::new() };
                     let weak = env.ui.clone();
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(ui) = weak.upgrade() {
@@ -5475,7 +5483,7 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
     thumbs::stop();
     applog("play: mpv finished");
     // Keep the screen awake across the handover to the next episode (the next player turns it off at the end).
-    keep_display_on(matches!(outcome, player::Outcome::Finished) && next_ep.is_some());
+    keep_display_on(matches!(outcome, player::Outcome::Finished) && (next_ep.is_some() || !queue::is_empty()));
     let stop_pos = if real || is_live { last_pos } else { start };
     let mut next = None;
     match &outcome {
@@ -5485,15 +5493,15 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
                 let _ = rtx.send(Rep::Start(0));
             }
             let _ = rtx.send(Rep::Stop(ticks(end)));
-            // Something queued from another device comes first, and plays even with autoplay off (it was asked for).
-            next = match REMOTE_QUEUE.lock().unwrap().pop_front() {
-                Some(q) => {
-                    SKIP.lock().unwrap().force_next = true;
-                    Some(q)
-                }
-                // A Next / Previous pressed as it ended wins over the episode that would follow.
-                None => SKIP.lock().unwrap().goto.take().or_else(|| next_ep.clone()),
-            };
+            // A Next / Previous pressed as it ended wins. Then anything queued, which plays even with autoplay off
+            // (it was asked for), and then the next episode.
+            let pressed = SKIP.lock().unwrap().goto.take();
+            next = pressed.or_else(|| {
+                let q = queue::pop()?;
+                SKIP.lock().unwrap().force_next = true;
+                Some(q.id)
+            });
+            next = next.or_else(|| next_ep.clone());
         }
         // A failed start (nothing played) writes nothing, so Continue Watching is untouched.
         player::Outcome::Stopped | player::Outcome::Failed(_) => {
@@ -5887,7 +5895,9 @@ pub fn run() -> Result<(), slint::PlatformError> {
                 }
                 t_after.set(Instant::now());
             }
-            slint::RenderingState::RenderingTeardown => s.teardown(),
+            // Setup too: if the old surface was already dead, Slint could not announce its teardown, and the video
+            // would go on being drawn with a graphics context that no longer exists.
+            slint::RenderingState::RenderingSetup | slint::RenderingState::RenderingTeardown => s.teardown(),
             _ => {}
         }) {
             eprintln!("video unavailable: {e}");
@@ -6762,6 +6772,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         let c4 = c.clone();
         m.on_play(move |id, resume| c4.play(id.to_string(), resume, false));
     }
+    queue::wire(&ui, &ctx);
     ui.set_hover_backdrop(ctx.st.lock().unwrap().cfg.hover_backdrop);
     let c = ctx.clone();
     ui.on_set_nav_pinned(move |v| {
@@ -7005,7 +7016,8 @@ Place libmpv-2.dll (or mpv-1.dll) next to foyer.exe and restart."));
         }));
         let c = ctx.clone();
         let armed = std::cell::Cell::new(None);
-        media_timer.start(slint::TimerMode::Repeated, Duration::from_secs(1), move || c.sysmedia_tick(&armed));
+        let visible = std::cell::Cell::new(true);
+        media_timer.start(slint::TimerMode::Repeated, Duration::from_secs(1), move || c.sysmedia_tick(&armed, &visible));
     }
     let weak = ui.as_weak();
     ui.on_enter_system_pip(move || {
