@@ -24,6 +24,8 @@ slint::slint! {
     }
 }
 
+type ClearColor = unsafe extern "system" fn(f32, f32, f32, f32);
+type GetFloat = unsafe extern "system" fn(u32, *mut f32);
 type ReadPixels = unsafe extern "system" fn(i32, i32, i32, i32, u32, u32, *mut c_void);
 
 fn main() {
@@ -62,6 +64,8 @@ fn main() {
     let (keep, controls) = std::sync::mpsc::channel();
     // Frames counted since new text was put on screen over the playing video.
     let since_label = Cell::new(None::<u32>);
+    let mini_frames = Cell::new(0);
+    player::set_keep_gl_state(true);
     // Once the picture is right, the surface is "lost" a single time and the picture has to return.
     let lost = Cell::new(false);
     let seen = Arc::new(AtomicBool::new(false));
@@ -75,7 +79,24 @@ fn main() {
             let (w, h) = (size.width as i32, size.height as i32);
             match state {
                 slint::RenderingState::BeforeRendering => {
-                    s.render(*get_proc_address, w, h, None);
+                    let gl = |name: &[u8]| get_proc_address(CStr::from_bytes_with_nul(name).unwrap());
+                    // SAFETY: these are the signatures of the two functions named.
+                    let (set, get): (ClearColor, GetFloat) = unsafe { (std::mem::transmute(gl(b"glClearColor\0")), std::mem::transmute(gl(b"glGetFloatv\0"))) };
+                    // Android's renderer relies on the clear colour staying as it left it: if mpv's own stays behind,
+                    // icons and shadows get black boxes. The first pictures go to the mini player's texture, whose
+                    // shape differs from the clip's, so mpv has bars to clear.
+                    let mine = [0.25f32, 0.5, 0.75, 0.0];
+                    let mut after = [0f32; 4];
+                    let small = mini_frames.get() < 5;
+                    unsafe { set(mine[0], mine[1], mine[2], mine[3]) };
+                    if s.render(*get_proc_address, w, h, small.then_some((200, 40))).is_some() {
+                        mini_frames.set(mini_frames.get() + 1);
+                    }
+                    unsafe { get(0x0C22, after.as_mut_ptr()) };
+                    if after != mine {
+                        println!("FAIL: drawing the video changed the clear colour to {after:?}");
+                        std::process::exit(1);
+                    }
                 }
                 slint::RenderingState::AfterRendering => {
                     s.report_swap();

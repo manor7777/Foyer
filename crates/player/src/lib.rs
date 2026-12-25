@@ -418,6 +418,15 @@ fn destroy_core(api: Api, ctx: *mut c_void) {
     }
 }
 
+/// Whether the GL state mpv changes is put back after each frame. Android's UI renderer (Skia) needs it; elsewhere it
+/// is off, except where a test turns it on.
+static KEEP_GL_STATE: AtomicBool = AtomicBool::new(cfg!(target_os = "android"));
+
+#[doc(hidden)]
+pub fn set_keep_gl_state(on: bool) {
+    KEEP_GL_STATE.store(on, Ordering::Relaxed);
+}
+
 /// Called by the UI: true while it is animating (the player controls are showing or fading).
 pub fn set_unblocked(on: bool) {
     UNBLOCKED.store(on, Ordering::Relaxed);
@@ -503,6 +512,8 @@ struct GlFns {
     blend_sep: unsafe extern "system" fn(u32, u32, u32, u32),
     blend_eq_sep: unsafe extern "system" fn(u32, u32),
     color_mask: unsafe extern "system" fn(u8, u8, u8, u8),
+    get_float: unsafe extern "system" fn(u32, *mut f32),
+    clear_color: unsafe extern "system" fn(f32, f32, f32, f32),
     depth_mask: unsafe extern "system" fn(u8),
     stencil_mask: unsafe extern "system" fn(u32),
     get_attrib: unsafe extern "system" fn(u32, u32, *mut i32),
@@ -526,6 +537,7 @@ struct GlSaved {
     viewport: [i32; 4],
     scissor: [i32; 4],
     color_mask: [i32; 4],
+    clear_color: [f32; 4],
     caps: [bool; 6], // scissor, blend, depth, stencil, cull, dither
     blend: [i32; 6], // src rgb, dst rgb, src alpha, dst alpha, equation rgb, equation alpha
     depth_mask: i32,
@@ -569,6 +581,8 @@ impl GlFns {
             blend_sep: f!("glBlendFuncSeparate"),
             blend_eq_sep: f!("glBlendEquationSeparate"),
             color_mask: f!("glColorMask"),
+            get_float: f!("glGetFloatv"),
+            clear_color: f!("glClearColor"),
             depth_mask: f!("glDepthMask"),
             stencil_mask: f!("glStencilMask"),
             get_attrib: f!("glGetVertexAttribiv"),
@@ -616,6 +630,9 @@ impl GlFns {
         st.viewport = g4(0x0BA2);
         st.scissor = g4(0x0C10);
         st.color_mask = g4(0x0C23);
+        // Skia remembers the clear colour it last set and skips setting it again. mpv clears to solid black, and
+        // every see-through layer Skia made after that (tinted icons, shadows) then started out as a black box.
+        (self.get_float)(0x0C22, st.clear_color.as_mut_ptr());
         for (i, cap) in [0x0C11u32, 0x0BE2, 0x0B71, 0x0B90, 0x0B44, 0x0BD0].into_iter().enumerate() {
             st.caps[i] = (self.is_enabled)(cap) != 0;
         }
@@ -695,6 +712,8 @@ impl GlFns {
         (self.blend_eq_sep)(b[4] as u32, b[5] as u32);
         let m = st.color_mask;
         (self.color_mask)(m[0] as u8, m[1] as u8, m[2] as u8, m[3] as u8);
+        let c = st.clear_color;
+        (self.clear_color)(c[0], c[1], c[2], c[3]);
         (self.depth_mask)(st.depth_mask as u8);
         (self.stencil_mask)(st.stencil_mask as u32);
         for (i, e) in [0x0CF5u32, 0x0CF2, 0x0CF4, 0x0CF3].into_iter().enumerate() {
@@ -844,7 +863,7 @@ impl Surface {
                     RenderParam { kind: 0, data: std::ptr::null_mut() },
                 ];
                 // Android: mpv's leftovers corrupted the UI's text and icons (see `GlFns::save`).
-                let saved = if cfg!(target_os = "android") { gl.as_ref().map(|g| g.save()) } else { None };
+                let saved = if KEEP_GL_STATE.load(Ordering::Relaxed) { gl.as_ref().map(|g| g.save()) } else { None };
                 if let (Some(gl), Some(_)) = (&gl, &saved) {
                     gl.defaults();
                 }

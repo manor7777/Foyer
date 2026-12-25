@@ -2,6 +2,10 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.38.1
+
+**Fix (Android):** icons had black boxes behind them, and shadows were solid black, while a video was open in the mini player. This came with 0.38.0's mini player on Android. Windows and Linux were not affected.
+
 ## Foyer 0.38.0
 
 The mini player comes to Android, titles can be queued to play next, and leaving Foyer during a video no longer loses the picture.
