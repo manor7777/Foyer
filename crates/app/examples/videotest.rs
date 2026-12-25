@@ -1,5 +1,6 @@
 //! Plays a plain green clip into a real window through the same libmpv render path the app uses, and reads the
-//! window's pixels back: the video must show, the interface must still draw correctly on top of it, and the end of
+//! window's pixels back: the video must show, the interface must still draw correctly on top of it, the video must come
+//! back after the graphics surface is lost and made again (Android does that whenever the app is left), and the end of
 //! the file must be reported as finished (auto-play next depends on that). The Linux workflow runs this on a virtual
 //! screen against each distribution's own libmpv.
 //!
@@ -48,6 +49,8 @@ fn main() {
     let s = surface.clone();
     // Frames counted since new text was put on screen over the playing video.
     let since_label = Cell::new(None::<u32>);
+    // Once the picture is right, the surface is "lost" a single time and the picture has to return.
+    let lost = Cell::new(false);
     let seen = Arc::new(AtomicBool::new(false));
     let seen_by_player = seen.clone();
     let log = std::env::temp_dir().join(format!("foyer-videotest-{}.log", std::process::id()));
@@ -94,7 +97,13 @@ fn main() {
                                 println!("FAIL: the picture is wrong");
                                 std::process::exit(1);
                             }
-                            seen.store(true, Ordering::SeqCst);
+                            if lost.replace(true) {
+                                println!("the video came back after the surface was lost");
+                                seen.store(true, Ordering::SeqCst);
+                            } else {
+                                s.teardown();
+                                since_label.set(None);
+                            }
                         }
                         Some(n) => since_label.set(Some(n + 1)),
                         None => {}
