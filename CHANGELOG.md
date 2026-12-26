@@ -2,6 +2,11 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.38.3
+
+**Fixes**
+- **A big gap under "More from this season"** (Windows, Linux and Android). On an episode with no description or cast, the episodes were pushed to the bottom of the window, far below their heading. They now sit right under it. The same gap could appear on any short film, series or season page.
+
 ## Foyer 0.38.2
 
 **Fixes**

@@ -120,6 +120,15 @@ fn main() {
         ui.set_sub_index(1);
         ui.set_version_options(slint::ModelRc::new(slint::VecModel::from(vec![slint::SharedString::from("Colour · 1080p"), slint::SharedString::from("Black & White · 1080p")])));
         ui.set_can_go_back(true);
+        // PREVIEW_RELATED=1: an episode with no overview, cast or genres, so the page is shorter than the window.
+        if std::env::var("PREVIEW_RELATED").is_ok() {
+            let mut d = ui.get_detail();
+            d.overview = "".into();
+            ui.set_detail(d);
+            ui.set_detail_genres(Default::default());
+            let eps: Vec<foyer::Card> = (1..=9).map(|i| foyer::Card { id: format!("e{i}").into(), kind: "Episode".into(), title: format!("S1:E{i}  Episode {i}").into(), subtitle: "44m".into(), ..Default::default() }).collect();
+            ui.set_related(slint::ModelRc::new(slint::VecModel::from(eps)));
+        }
         // PREVIEW_EPISODES=1: a season's page, with its list of episodes.
         if std::env::var("PREVIEW_EPISODES").is_ok() {
             let mut d = ui.get_detail();

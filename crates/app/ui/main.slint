@@ -8034,6 +8034,8 @@ export component AppWindow inherits Window {
                 content-width: self.visible-width;
                 mouse-drag-pan-enabled: true;
                 VerticalLayout {
+                    // A page shorter than the window keeps its spare room at the bottom, not under the headings.
+                    alignment: start;
                     padding-bottom: root.under-bar;
                     Rectangle {
                         // Narrow: picture on top, text below, and the box grows to fit the text.
