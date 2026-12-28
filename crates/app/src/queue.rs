@@ -166,4 +166,18 @@ mod tests {
         clear();
         assert!(is_empty());
     }
+
+    #[test]
+    fn an_episode_is_only_told_to_stop_once() {
+        let mut k = SKIP.lock().unwrap();
+        let was = (k.live, k.quit_sent, k.kind);
+        (k.live, k.quit_sent, k.kind) = (false, false, 2);
+        assert!(!k.leave(), "nothing is playing yet");
+        assert!(!k.quit_sent, "the episode that opens next must still show its progress");
+        k.live = true;
+        assert!(k.leave());
+        assert_eq!(k.kind, 0, "the prompt goes away");
+        assert!(!k.leave(), "a second press sends nothing");
+        (k.live, k.quit_sent, k.kind) = was;
+    }
 }

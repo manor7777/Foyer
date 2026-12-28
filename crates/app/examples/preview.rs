@@ -95,7 +95,27 @@ fn main() {
         if std::env::var("PREVIEW_MANY").is_ok() {
             cards = (0..60).map(|i| card(&format!("Film {i}"), "1930")).collect();
         }
+        // PREVIEW_FAVS=<how many are watched>: Favourites, in its two sections.
+        if let Some(n) = std::env::var("PREVIEW_FAVS").ok().and_then(|n| n.parse::<usize>().ok()) {
+            ui.set_grid_title("Favourites".into());
+            ui.set_lib_controls(false);
+            ui.set_fav_tabs(slint::ModelRc::new(slint::VecModel::from(vec![slint::SharedString::from("TV"), slint::SharedString::from("Movies")])));
+            ui.set_fav_tab(1);
+            ui.set_fav_watched(n as i32);
+            cards.iter_mut().take(n).for_each(|c| c.played = true);
+        }
         ui.set_cards(slint::ModelRc::new(slint::VecModel::from(cards)));
+    }
+    // PREVIEW_COLOUR=<RRGGBB>: the accent, used exactly with PREVIEW_EXACT.
+    if let Some(rgb) = std::env::var("PREVIEW_COLOUR").ok().and_then(|c| foyer_core::color::parse_hex(&c)) {
+        let exact = std::env::var("PREVIEW_EXACT").is_ok();
+        ui.set_accent_exact(exact);
+        foyer::apply_accent(&ui, rgb, exact, true);
+    }
+    // PREVIEW_PROMPT=1 or 2: the player's "Skip intro" or "Play next".
+    if let Some(k) = std::env::var("PREVIEW_PROMPT").ok().and_then(|k| k.parse().ok()) {
+        ui.set_next_title("S1:E8 Si Vis Pacem, Para Bellum".into());
+        ui.set_skip_kind(k);
     }
     if page == "detail" {
         ui.set_detail(foyer::Detail {

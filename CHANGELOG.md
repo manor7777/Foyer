@@ -2,6 +2,25 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.38.4
+
+**Favourites in two sections** (Windows, Linux and Android)
+- The TV and Movies tabs now list watched titles first, under **Watched**, and the rest below, under **Unwatched**. Each section keeps the same order as before.
+
+**Use the exact colour** (Windows, Linux and Android)
+- Foyer softens the accent colour to suit the theme, so a deep blue came out paler than the one picked. Turn on **Settings > Appearance > Use the exact colour** and ticks, buttons, switches and progress bars match it exactly. It is off to begin with, so nothing changes unless you want it to.
+
+**Fixes**
+- **"Play next" needed several presses** (Android phones and foldables, and narrow windows on Windows and Linux). While the player's controls were showing, their bar lay invisibly over the "Play next", "Keep watching" and "Skip intro" buttons and took the taps. The buttons now sit above the bar at every size.
+- **"Keep watching" lay over the +30 button** on a phone held sideways. The +30 button now steps aside while the two would overlap; double-tapping the right of the picture still skips.
+- **Next looked as if it did nothing** (Windows, Linux and Android). After pressing Next or "Play next", the old episode could stay on screen until the new one opened, so it was easy to press again and skip one too many. The new title and "Loading…" now show straight away and stay until it starts.
+- **The controls no longer vanish the moment a slow video starts** (Windows, Linux and Android). They stay for three seconds after the picture appears.
+
+**Accessibility**
+- "Play next", "Keep watching" and "Skip intro" keep their full 44 px touch height while the controls are showing.
+- With the exact colour on, small text, icons and focus rings use the nearest shade that is readable (4.5:1), and the text on buttons and ticks turns black or white to suit. A very dark or very pale colour can make switches and progress bars harder to see, and the setting says so.
+- The Favourites headings are read out by screen readers, with how many titles each has.
+
 ## Foyer 0.38.3
 
 **Fixes**

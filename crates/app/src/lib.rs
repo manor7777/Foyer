@@ -1991,6 +1991,7 @@ impl Ctx {
         let jobs = cards.iter().enumerate().filter_map(|(i, c)| c.image.clone().map(|u| (Slot::Grid(i), u))).collect();
         self.post(my, move |ui| {
             ui.set_busy(false);
+            ui.set_fav_watched(-1);
             ui.set_fav_tabs(ModelRc::new(VecModel::<SharedString>::default()));
             ui.set_lib_controls(false);
             ui.set_lib_can_more(false);
@@ -2127,6 +2128,7 @@ impl Ctx {
         if let Some(ui) = self.ui.upgrade() {
             ui.set_fav_query(keep_query.into());
             ui.set_fav_letter(keep_letter.into());
+            ui.set_fav_watched(-1);
             ui.set_cards(ModelRc::new(VecModel::<Card>::default()));
             ui.set_grid_title(title.clone().into());
             ui.set_lib_controls(false);
@@ -2173,8 +2175,10 @@ impl Ctx {
             .filter(|i| if query.is_empty() { fav_group(i) == sub } else { i.name.to_lowercase().contains(&query) })
             .filter(|i| letter_ok(&i.name, &letter))
             .collect();
+        let (shown, watched) = split_watched(self.visible(shown));
         self.show_grid(my, client, title, shown, "grid");
         self.post(my, move |ui| {
+            ui.set_fav_watched(watched);
             ui.set_fav_tabs(ModelRc::new(VecModel::from(tabs.into_iter().map(SharedString::from).collect::<Vec<_>>())));
             ui.set_fav_tab(sub as i32);
         });
@@ -2509,14 +2513,15 @@ impl Ctx {
 
     /// Applies the configured accent: the Windows one, or the picked colour.
     fn refresh_accent(&self, sync_picker: bool) {
-        let (mode, picked) = {
+        let (mode, picked, exact) = {
             let s = self.st.lock().unwrap();
-            (s.cfg.accent_mode, s.cfg.accent_rgb)
+            (s.cfg.accent_mode, s.cfg.accent_rgb, s.cfg.accent_exact)
         };
         let rgb = if mode == 0 { platform::system_accent().unwrap_or(picked) } else { picked };
         if let Some(ui) = self.ui.upgrade() {
             ui.set_accent_mode(mode as i32);
-            apply_accent(&ui, rgb, sync_picker);
+            ui.set_accent_exact(exact);
+            apply_accent(&ui, rgb, exact, sync_picker);
         }
     }
 
@@ -4378,8 +4383,14 @@ fn rgb_of(c: slint::Color) -> u32 {
     ((c.red() as u32) << 16) | ((c.green() as u32) << 8) | c.blue() as u32
 }
 
-/// Pushes the accent seed into the theme. `sync_picker` also moves the picker controls.
-fn apply_accent(ui: &AppWindow, rgb: u32, sync_picker: bool) {
+/// Pushes the accent seed into the theme, used as it is (`exact`) or softened. `sync_picker` also moves the picker controls.
+pub fn apply_accent(ui: &AppWindow, rgb: u32, exact: bool, sync_picker: bool) {
+    let colour = |c: u32| slint::Color::from_rgb_u8((c >> 16) as u8, (c >> 8) as u8, c as u8);
+    let p = ui.global::<Palette>();
+    p.set_exact_ink(colour(foyer_core::color::ink_on(rgb)));
+    p.set_exact_text_dark(colour(foyer_core::color::readable(rgb, true)));
+    p.set_exact_text_light(colour(foyer_core::color::readable(rgb, false)));
+    p.set_exact(exact);
     ui.global::<Palette>().set_seed(slint::Color::from_rgb_u8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8));
     ui.set_accent_hex(format!("#{rgb:06X}").into());
     if sync_picker {
@@ -4608,6 +4619,11 @@ impl PlayEnv {
         let (weak, t, tx) = (self.ui.clone(), t.clone(), self.tx.clone());
         let _ = slint::invoke_from_event_loop(move || {
             let Some(ui) = weak.upgrade() else { return };
+            // The episode being left can report once more as it stops. Showing that took "Loading…" away again, so
+            // Next seemed to have done nothing.
+            if SKIP.lock().unwrap().quit_sent {
+                return;
+            }
             ui.set_player_started(true);
             ui.set_player_pos(t.position as f32);
             ui.set_player_dur(t.duration as f32);
@@ -4766,6 +4782,30 @@ struct SkipState {
     ui: Option<slint::Weak<AppWindow>>,
 }
 
+impl SkipState {
+    /// Marks the current episode as being left. True when the player still has to be told (once per episode).
+    fn leave(&mut self) -> bool {
+        let tell = self.live && !self.quit_sent;
+        self.quit_sent |= tell;
+        if tell {
+            self.kind = 0;
+        }
+        tell
+    }
+}
+
+/// Shows the episode being opened: its title (if known) and "Loading…", in place of the one being left.
+fn show_opening(ui: &AppWindow, title: SharedString) {
+    if !title.is_empty() {
+        ui.set_player_title(title);
+    }
+    ui.set_player_started(false);
+    ui.set_controls_shown(true);
+    ui.set_player_pos(0.0);
+    ui.set_player_dur(0.0);
+    ui.set_skip_kind(0);
+}
+
 /// Previous / next episode button: stop this one and let the play loop open the other.
 fn goto_episode(c: &Ctx, prev: bool) {
     let tx = c.st.lock().unwrap().player_tx.clone();
@@ -4793,24 +4833,14 @@ fn goto_with(tx: &std::sync::mpsc::Sender<player::Control>, prev: bool) {
         k.force_next = true;
         k.kind = 0;
         // One Quit per switch: a second one would be left waiting and stop the episode that opens next.
-        let quit = k.live && !k.quit_sent;
-        if quit {
-            k.quit_sent = true;
-        }
+        let quit = k.leave();
         (title, k.ui.clone(), k.prev_ep.is_some(), quit)
     };
     // Show the episode being opened at once (its title, and "Loading…") instead of the one being left.
     if let Some(weak) = ui {
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(ui) = weak.upgrade() {
-                if !title.is_empty() {
-                    ui.set_player_title(title.into());
-                }
-                ui.set_player_started(false);
-                ui.set_controls_shown(true);
-                ui.set_player_pos(0.0);
-                ui.set_player_dur(0.0);
-                ui.set_skip_kind(0);
+                show_opening(&ui, title.into());
                 ui.set_player_has_prev(has_prev);
                 queue::show(&ui);
             }
@@ -5445,7 +5475,7 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
                         preload_next(rt, client, uid, n.clone(), play_quality, measured);
                     }
                 }
-                if kind != k.kind || (kind == 2 && prompted != upcoming) {
+                if !k.quit_sent && (kind != k.kind || (kind == 2 && prompted != upcoming)) {
                     k.kind = kind;
                     prompted = upcoming;
                     let next_title = if let (2, Some(q)) = (kind, queued) { q.title } else if kind == 2 { k.eps.get(k.cur + 1).map(|e| e.1.clone()).unwrap_or_default() } else { String::new() };
@@ -6153,8 +6183,15 @@ pub fn run() -> Result<(), slint::PlatformError> {
                     }
                 }
                 ("skip", 2) => {
+                    // Once per episode, and only while there is one to end: a second Finish would end the next one.
+                    if !k.leave() {
+                        return;
+                    }
                     k.force_next = true;
                     send(K::Finish);
+                    if let Some(ui) = c2.ui.upgrade() {
+                        show_opening(&ui, ui.get_next_title());
+                    }
                 }
                 ("keep", 2) => {
                     k.credits_dismissed = true;
@@ -6725,6 +6762,11 @@ pub fn run() -> Result<(), slint::PlatformError> {
         c.refresh_accent(true);
     });
     let c = ctx.clone();
+    ui.on_set_accent_exact(move |on| {
+        c.update_cfg(|cfg| cfg.accent_exact = on);
+        c.refresh_accent(false);
+    });
+    let c = ctx.clone();
     ui.on_set_accent_rgb(move |col| {
         let rgb = rgb_of(col);
         c.update_cfg(|cfg| cfg.accent_rgb = rgb);
@@ -7049,6 +7091,11 @@ Place libmpv-2.dll (or mpv-1.dll) next to foyer.exe and restart."));
                     apply_ui_scale(&ui, scale);
                 }
             }
+            // The controls' three seconds count from when the picture appears. After a slow start they used to vanish at
+            // once, under the finger.
+            if ui.get_playing() && !ui.get_player_started() {
+                c.mouse_moved();
+            }
             // Follow the system's "reduce motion" setting (looked up now and then; it can be a process call).
             let n = tick.get();
             tick.set(n.wrapping_add(1));
@@ -7197,6 +7244,18 @@ fn home_rows_model(cfg: &Config) -> ModelRc<HomeRowCfg> {
     ModelRc::new(VecModel::from(rows))
 }
 
+
+/// Favourites in their two sections: the watched ones first, then the rest, each in the order they came. Also how many
+/// are watched, or -1 (nothing moved) when some can't be watched at all, such as people and channels.
+fn split_watched(items: Vec<Item>) -> (Vec<Item>, i32) {
+    if items.iter().any(|i| fav_group(i) == 2) {
+        return (items, -1);
+    }
+    let (mut watched, rest): (Vec<Item>, Vec<Item>) = items.into_iter().partition(|i| i.user_data.as_ref().is_some_and(|u| u.played));
+    let n = watched.len() as i32;
+    watched.extend(rest);
+    (watched, n)
+}
 
 /// Which Mine sub-tab a favourite belongs to: 0 TV, 1 Movies, 2 anything else.
 fn fav_group(i: &Item) -> usize {

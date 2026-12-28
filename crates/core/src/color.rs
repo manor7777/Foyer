@@ -30,11 +30,62 @@ pub fn parse_hex(s: &str) -> Option<u32> {
     }
 }
 
+fn channels(rgb: u32) -> [f32; 3] {
+    [16, 8, 0].map(|s| ((rgb >> s) & 0xFF) as f32)
+}
+
+/// WCAG relative luminance.
+fn luminance(rgb: u32) -> f32 {
+    let [r, g, b] = channels(rgb).map(|c| {
+        let c = c / 255.0;
+        if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+    });
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/// WCAG contrast ratio, 1 to 21.
+pub fn contrast(a: u32, b: u32) -> f32 {
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// Black or white, whichever reads better on this colour (always at least 4.5:1).
+pub fn ink_on(rgb: u32) -> u32 {
+    if contrast(rgb, 0xFFFFFF) >= contrast(rgb, 0x000000) { 0xFFFFFF } else { 0x000000 }
+}
+
+/// The nearest shade of a colour that text can have on the theme's surfaces (4.5:1): lightened on the dark theme,
+/// darkened on the light one. The colour itself when that is readable already.
+pub fn readable(rgb: u32, dark: bool) -> u32 {
+    // The least favourable surface of each theme (a control under the pointer).
+    let (surface, toward) = if dark { (0x2B2B2B, 255.0) } else { (0xEBEBEB, 0.0) };
+    (0..=50)
+        .map(|i| channels(rgb).iter().fold(0, |v, c| (v << 8) | (c + (toward - c) * i as f32 / 50.0).round() as u32))
+        .find(|c| contrast(*c, surface) >= 4.5)
+        .unwrap_or(if dark { 0xFFFFFF } else { 0 })
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+
+    #[test]
+    fn exact_accents_stay_readable() {
+        assert!((contrast(0xFFFFFF, 0x000000) - 21.0).abs() < 0.01);
+        for r in (0..=255).step_by(51) {
+            for g in (0..=255).step_by(51) {
+                for b in (0..=255).step_by(51) {
+                    let c = (r << 16) | (g << 8) | b;
+                    assert!(contrast(ink_on(c), c) >= 4.5, "{c:06X}");
+                    assert!(contrast(readable(c, true), 0x2B2B2B) >= 4.5, "{c:06X} dark");
+                    assert!(contrast(readable(c, false), 0xEBEBEB) >= 4.5, "{c:06X} light");
+                }
+            }
+        }
+        assert_eq!(ink_on(0x0800D4), 0xFFFFFF);
+        assert_eq!(readable(0xC9A96A, true), 0xC9A96A, "already readable: left alone");
+    }
 
     #[test]
     fn parses_hex() {

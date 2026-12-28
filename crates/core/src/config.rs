@@ -156,6 +156,9 @@ pub struct Config {
     /// Picked accent colour as 0xRRGGBB.
     #[serde(default = "default_accent_rgb")]
     pub accent_rgb: u32,
+    /// Use the accent colour exactly as picked instead of softening it to suit the theme.
+    #[serde(default)]
+    pub accent_exact: bool,
     /// Keep the sidebar expanded at any window size.
     #[serde(default)]
     pub nav_pinned: bool,
@@ -394,6 +397,7 @@ impl Default for Config {
             material: 0,
             accent_mode: default_accent_mode(),
             accent_rgb: default_accent_rgb(),
+            accent_exact: false,
             nav_pinned: false,
             hover_backdrop: false,
             download_dir: String::new(),

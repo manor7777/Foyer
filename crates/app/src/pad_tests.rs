@@ -633,3 +633,105 @@ fn an_episodes_row_can_queue_it_while_something_plays() {
     q.set_now_id(id.into());
     assert_eq!(buttons(&rig).len(), before + 1);
 }
+
+/// What tapping the middle of the "Play next" / "Skip intro" button does, on a touch screen of this size.
+fn tap_prompt(rig: &Rig, keys: &RefCell<Vec<String>>, kind: i32, shown: bool, paused: bool) -> Vec<String> {
+    let size = rig.window.size();
+    rig.ui.set_skip_kind(kind);
+    rig.ui.set_player_paused(paused);
+    rig.ui.set_controls_shown(shown);
+    rig.wait(60);
+    // The button by its size: 200 (play next) or 140 (skip intro) by 44.
+    let want = if kind == 2 { 200.0 } else { 140.0 };
+    let b = tvnav::reachable(rig.ui.window()).into_iter().find(|r| (r.2 - r.0 - want).abs() < 1.0 && (r.3 - r.1 - 44.0).abs() < 1.0).expect("the prompt's button");
+    assert!(b.0 >= 0.0 && b.1 >= 0.0 && b.2 <= size.width as f32, "{b:?}");
+    let mut got = Vec::new();
+    // Near its top, in the middle and near its bottom.
+    for y in [b.1 + 3.0, (b.1 + b.3) / 2.0, b.3 - 3.0] {
+        keys.borrow_mut().clear();
+        click(rig, (b.0 + b.2) / 2.0, y);
+        rig.wait(20);
+        got.push(keys.borrow().join(","));
+        rig.ui.set_controls_shown(shown);
+    }
+    got
+}
+
+fn prompts_take_taps(w: u32, h: u32) {
+    let rig = Rig::new(w, h, false, 12);
+    rig.ui.global::<Device>().set_touch(true);
+    rig.ui.set_playing(true);
+    rig.ui.set_player_started(true);
+    rig.ui.set_player_has_next(true);
+    rig.ui.set_player_dur(1000.0);
+    let keys = Rc::new(RefCell::new(Vec::new()));
+    let k = keys.clone();
+    rig.ui.on_player_key(move |name| k.borrow_mut().push(name.to_string()));
+    let mut bad = Vec::new();
+    for kind in [2, 1] {
+        for (shown, paused) in [(false, false), (true, false), (false, true)] {
+            let got = tap_prompt(&rig, &keys, kind, shown, paused);
+            if got != ["skip", "skip", "skip"] {
+                bad.push(format!("kind {kind}, controls {shown}, paused {paused}: {got:?}"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{w}x{h}: {bad:#?}");
+}
+
+// The control bar has a second row below 760 px, and its background takes taps: the prompts must sit above it.
+#[test]
+fn play_next_takes_taps_on_an_upright_phone() {
+    prompts_take_taps(400, 900);
+}
+
+#[test]
+fn play_next_takes_taps_on_an_unfolded_phone() {
+    prompts_take_taps(700, 840);
+}
+
+#[test]
+fn play_next_takes_taps_on_a_wide_screen() {
+    prompts_take_taps(1000, 700);
+}
+
+/// Favourites in two sections: every card opens its own title, watched ones under the first heading.
+#[test]
+fn favourites_sections_open_the_right_titles() {
+    let rig = Rig::new(1000, 1400, false, 7);
+    rig.ui.set_lib_controls(false);
+    rig.ui.set_fav_tabs(ModelRc::new(VecModel::from(vec![SharedString::from("TV"), "Movies".into()])));
+    let cards = |rig: &Rig| {
+        let mut c: Vec<_> = tvnav::reachable(rig.ui.window()).into_iter().filter(|r| r.3 - r.1 > 150.0).collect();
+        c.sort_by(|a, b| (a.1, a.0).partial_cmp(&(b.1, b.0)).unwrap());
+        c
+    };
+    for watched in [0, 2, 7] {
+        rig.ui.set_fav_watched(watched);
+        rig.wait(100);
+        let at = cards(&rig);
+        assert_eq!(at.len(), 7, "{watched} watched: {at:?}");
+        let titles: Vec<String> = at
+            .iter()
+            .map(|r| {
+                rig.focus_at(((r.0 + r.2) / 2.0, (r.1 + r.3) / 2.0));
+                rig.film()
+            })
+            .collect();
+        assert_eq!(titles, ["0", "1", "2", "3", "4", "5", "6"], "{watched} watched");
+        if watched == 2 {
+            assert!(at[2].1 > at[1].3, "the unwatched ones start on a row of their own");
+            assert_eq!(at[2].0, at[0].0);
+        }
+    }
+}
+
+#[test]
+fn favourites_put_watched_first_and_keep_their_order() {
+    let item = |id: &str, kind: &str, played: bool| -> Item { serde_json::from_value(serde_json::json!({ "Id": id, "Name": id, "Type": kind, "UserData": { "Played": played } })).unwrap() };
+    let ids = |v: &[Item]| v.iter().map(|i| i.id.clone()).collect::<Vec<_>>().join("");
+    let (v, n) = split_watched(vec![item("a", "Movie", false), item("b", "Movie", true), item("c", "Series", false), item("d", "Series", true)]);
+    assert_eq!((ids(&v).as_str(), n), ("bdac", 2));
+    let (v, n) = split_watched(vec![item("a", "Person", false), item("b", "Movie", true)]);
+    assert_eq!((ids(&v).as_str(), n), ("ab", -1), "people and channels can't be watched");
+}

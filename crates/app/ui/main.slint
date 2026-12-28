@@ -145,11 +145,19 @@ export global Palette {
     /// Light theme: yellows, greens and cyans look brighter at the same value, so they are darkened until the accent
     /// text and white-on-accent buttons reach 4.5:1 (checked for every preset; greys stay at 0.62).
     property <float> light-v: hue < 15 ? 0.62 - 0.02 * (hue / 15) : hue < 45 ? 0.60 - 0.11 * ((hue - 15) / 30) : hue < 60 ? 0.49 - 0.04 * ((hue - 45) / 15) : hue < 180 ? 0.45 : hue < 225 ? 0.47 + 0.15 * ((hue - 180) / 45) : 0.62;
-    out property <color> accent-background: dark ? Colors.hsv(hue, asat, 0.84, 1) : Colors.hsv(hue, sat < 0.08 ? 0.0 : clamp(sat, 0.55, 0.95), sat < 0.08 ? 0.62 : light-v, 1);
+    /// Settings > Appearance > Use the exact colour: fills are the picked colour itself. Rust works out what is
+    /// readable on it (exact-ink) and the shade of it for text, icons and outlines in each theme.
+    in-out property <bool> exact: false;
+    in-out property <color> exact-ink: white;
+    in-out property <color> exact-text-dark: seed;
+    in-out property <color> exact-text-light: seed;
+    out property <color> accent-background: exact ? seed : dark ? Colors.hsv(hue, asat, 0.84, 1) : Colors.hsv(hue, sat < 0.08 ? 0.0 : clamp(sat, 0.55, 0.95), sat < 0.08 ? 0.62 : light-v, 1);
+    /// The accent for text, icons, thin lines and focus rings. The same as accent-background unless `exact` is on.
+    out property <color> accent-text: exact ? (dark ? exact-text-dark : exact-text-light) : accent-background;
     /// Text and accents drawn over a picture with a dark fade (the Home hero): fixed light, in either theme.
     out property <color> on-image: #f6f2ea;
     out property <color> accent-on-image: Colors.hsv(hue, asat, 0.84, 1);
-    out property <color> accent-foreground: dark ? Colors.hsv(hue, 0.5 * ssat, 0.07, 1) : #ffffff;
+    out property <color> accent-foreground: exact ? exact-ink : dark ? Colors.hsv(hue, 0.5 * ssat, 0.07, 1) : #ffffff;
     // Bars are matte: a dense solid with a hairline, no gloss. (Kept under the "glass" names the pages already use.)
     out property <float> glass-alpha: 1.0;
     out property <color> glass-body: dark ? Colors.hsv(shue, 0.16 * ssat, 0.09, glass-alpha) : Colors.hsv(shue, 0.05 * ssat, 0.98, glass-alpha);
@@ -201,7 +209,7 @@ component Button inherits Rectangle {
     Rectangle {
         border-radius: root.border-radius;
         border-width: fs.has-focus ? 3px : 0px;
-        border-color: root.primary ? Palette.foreground : Palette.accent-background;
+        border-color: root.primary ? Palette.foreground : Palette.accent-text;
     }
     ta := TouchArea {
         enabled: root.enabled;
@@ -295,7 +303,7 @@ component Tap inherits TouchArea {
     Rectangle {
         border-radius: root.ring-radius;
         border-width: tap-fs.has-focus ? 3px : 0px;
-        border-color: Palette.accent-background;
+        border-color: Palette.accent-text;
     }
 }
 
@@ -535,7 +543,7 @@ component ToggleSwitch inherits Rectangle {
     Rectangle {
         border-radius: root.border-radius;
         border-width: fs.has-focus ? 3px : 0px;
-        border-color: Palette.accent-background;
+        border-color: Palette.accent-text;
     }
     ta := TouchArea {
         // a fingertip is bigger than the 44x22 switch
@@ -598,7 +606,7 @@ component Dropdown inherits Rectangle {
     Rectangle {
         border-radius: root.border-radius;
         border-width: fs.has-focus ? 3px : 0px;
-        border-color: Palette.accent-background;
+        border-color: Palette.accent-text;
     }
     ta := TouchArea {
         clicked => { pop.show(); }
@@ -711,7 +719,7 @@ component MultiSelect inherits Rectangle {
     Rectangle {
         border-radius: 2px;
         border-width: fs.has-focus ? 2px : 0px;
-        border-color: Palette.accent-background;
+        border-color: Palette.accent-text;
     }
     ta := TouchArea { clicked => { pop.show(); } }
     pop := PopupWindow {
@@ -746,13 +754,13 @@ component MultiSelect inherits Rectangle {
                         Rectangle {
                             border-radius: 2px;
                             background: all-ta.has-hover ? Palette.control-hover : transparent;
-                            Text { text: "Select all"; color: Palette.accent-background; font-size: 13px * Scale.text-scale; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                            Text { text: "Select all"; color: Palette.accent-text; font-size: 13px * Scale.text-scale; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
                             all-ta := Tap { clicked => { root.set-all(true); } }
                         }
                         Rectangle {
                             border-radius: 2px;
                             background: none-ta.has-hover ? Palette.control-hover : transparent;
-                            Text { text: "Clear"; color: Palette.accent-background; font-size: 13px * Scale.text-scale; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                            Text { text: "Clear"; color: Palette.accent-text; font-size: 13px * Scale.text-scale; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
                             none-ta := Tap { clicked => { root.set-all(false); } }
                         }
                     }
@@ -767,7 +775,7 @@ component MultiSelect inherits Rectangle {
                             height: 20px;
                             border-radius: 2px;
                             border-width: 2px;
-                            border-color: r.on ? Palette.accent-background : Palette.foreground.with-alpha(0.5);
+                            border-color: r.on ? Palette.accent-text : Palette.foreground.with-alpha(0.5);
                             background: r.on ? Palette.accent-background : transparent;
                             if r.on: Text {
                                 text: "✓";
@@ -910,7 +918,7 @@ component SettingRow inherits Rectangle {
 
 component SectionLabel inherits Text {
     // Same look as Heading (spaced accent capitals); give it the text in capitals.
-    color: Palette.accent-background;
+    color: Palette.accent-text;
     font-size: 12px * Scale.text-scale;
     letter-spacing: 2.4px;
     font-weight: 500;
@@ -934,7 +942,7 @@ component SettingsTab inherits Rectangle {
     Rectangle {
         y: parent.height - 2px;
         height: root.selected ? 2px : 1px;
-        background: root.selected ? Palette.accent-background : Palette.border;
+        background: root.selected ? Palette.accent-text : Palette.border;
     }
     lbl := Text {
         text: root.label;
@@ -1429,7 +1437,7 @@ component IconButton inherits Rectangle {
     Rectangle {
         border-radius: root.border-radius;
         border-width: fs.has-focus ? 3px : 0px;
-        border-color: Palette.accent-background;
+        border-color: Palette.accent-text;
     }
     ta := TouchArea {
         clicked => { root.clicked(); }
@@ -1489,7 +1497,7 @@ component Pill inherits Rectangle {
     Rectangle {
         border-radius: root.border-radius;
         border-width: fs.has-focus ? 3px : 0px;
-        border-color: Palette.accent-background;
+        border-color: Palette.accent-text;
     }
     ta := TouchArea {
         clicked => { root.clicked(); }
@@ -1567,7 +1575,7 @@ component MenuRow inherits Rectangle {
     Rectangle {
         border-radius: root.border-radius;
         border-width: fs.has-focus ? 3px : 0px;
-        border-color: Palette.accent-background;
+        border-color: Palette.accent-text;
     }
     ta := TouchArea { clicked => { root.clicked(); } }
 }
@@ -1738,7 +1746,7 @@ component PlayerTools inherits HorizontalLayout {
     IconButton {
         label: "Aspect ratio";
         icon: @image-url("icons/aspect.svg");
-        tint: root.picture-changed ? Palette.accent-background : white;
+        tint: root.picture-changed ? Palette.accent-text : white;
         clicked => { root.open-picture(self.absolute-position.x); }
     }
     IconButton {
@@ -1749,7 +1757,7 @@ component PlayerTools inherits HorizontalLayout {
     if Device.desktop: IconButton {
         label: "Pin";
         icon: @image-url("icons/pin.svg");
-        tint: root.on-top ? Palette.accent-background : white;
+        tint: root.on-top ? Palette.accent-text : white;
         clicked => { root.toggle-on-top(); }
     }
     if Device.desktop: IconButton {
@@ -1831,7 +1839,7 @@ component Overview inherits Rectangle {
             width: parent.width;
             height: parent.height;
             text: root.open ? "Show less" : "Read more";
-            color: Palette.accent-background;
+            color: Palette.accent-text;
             font-weight: 600;
             vertical-alignment: center;
         }
@@ -1891,7 +1899,7 @@ component PillButton inherits Rectangle {
     Rectangle {
         border-radius: root.border-radius;
         border-width: fs.has-focus ? 3px : 0px;
-        border-color: root.primary ? Palette.foreground : Palette.accent-background;
+        border-color: root.primary ? Palette.foreground : Palette.accent-text;
     }
     ta := TouchArea {
         enabled: root.enabled;
@@ -1908,10 +1916,10 @@ component RoundIcon inherits Rectangle {
     border-radius: 2px;
     background: ta.pressed ? Palette.foreground.with-alpha(0.26) : (ta.has-hover ? Palette.foreground.with-alpha(0.22) : Palette.foreground.with-alpha(0.14));
     border-width: 1px;
-    border-color: root.active ? Palette.accent-background : Palette.foreground.with-alpha(0.22);
+    border-color: root.active ? Palette.accent-text : Palette.foreground.with-alpha(0.22);
     Image {
         source: root.icon;
-        colorize: root.active ? Palette.accent-background : Palette.foreground;
+        colorize: root.active ? Palette.accent-text : Palette.foreground;
         width: 20px;
         height: 20px;
         x: (parent.width - self.width) / 2;
@@ -1926,7 +1934,7 @@ component RoundIcon inherits Rectangle {
     Rectangle {
         border-radius: root.border-radius;
         border-width: fs.has-focus ? 3px : 0px;
-        border-color: Palette.accent-background;
+        border-color: Palette.accent-text;
     }
     ta := TouchArea { clicked => { Haptic.fire(0); root.clicked(); } }
 }
@@ -1940,7 +1948,7 @@ component LetterChip inherits Rectangle {
     border-radius: 2px;
     background: root.selected ? Palette.accent-background : (ta.has-hover ? Palette.control-hover : Palette.control-background);
     border-width: 1px;
-    border-color: root.selected ? Palette.accent-background : Palette.border;
+    border-color: root.selected ? Palette.accent-text : Palette.border;
     Text {
         text: root.label;
         color: root.selected ? Palette.accent-foreground : Palette.foreground;
@@ -1979,7 +1987,7 @@ component QuotaChip inherits Rectangle {
     in property <float> frac: 1;
     in property <bool> limited: false;
     property <bool> out: root.limited && root.frac <= 0;
-    property <color> tone: root.out ? #e5484d : (root.limited && root.frac <= 0.34 ? #f5a524 : Palette.accent-background);
+    property <color> tone: root.out ? #e5484d : (root.limited && root.frac <= 0.34 ? #f5a524 : Palette.accent-text);
     height: 34px;
     border-radius: 2px;
     clip: true;
@@ -2048,7 +2056,7 @@ component SeerrTabs inherits Rectangle {
                         border-radius: 2px;
                         background: i == root.current ? Palette.accent-background : (ta.has-hover ? Palette.control-hover : Palette.control-background);
                         border-width: 1px;
-                        border-color: i == root.current ? Palette.accent-background : Palette.border;
+                        border-color: i == root.current ? Palette.accent-text : Palette.border;
                         Text {
                             text: name;
                             color: i == root.current ? Palette.accent-foreground : Palette.foreground;
@@ -2211,7 +2219,7 @@ component CardMenuRow inherits Rectangle {
         spacing: 12px;
         Image {
             source: root.icon;
-            colorize: root.on ? Palette.accent-background : Palette.foreground;
+            colorize: root.on ? Palette.accent-text : Palette.foreground;
             width: 18px;
             height: 18px;
             y: (parent.height - self.height) / 2;
@@ -2367,7 +2375,7 @@ component TileView inherits Rectangle {
     Rectangle {
         border-radius: root.border-radius;
         border-width: fs.has-focus ? 3px : (ta.has-hover ? 2px : 0px);
-        border-color: Palette.accent-background;
+        border-color: Palette.accent-text;
     }
     ta := Tap {
         mouse-cursor: pointer;
@@ -2384,7 +2392,7 @@ component LinkChip inherits Rectangle {
     border-radius: 2px;
     background: ta.pressed ? Palette.control-hover.darker(0.1) : (ta.has-hover ? Palette.control-hover : Palette.background);
     border-width: fs.has-focus ? 2px : 1px;
-    border-color: fs.has-focus ? Palette.accent-background : Palette.border;
+    border-color: fs.has-focus ? Palette.accent-text : Palette.border;
     lt := Text {
         text: root.text;
         color: Palette.foreground;
@@ -2521,7 +2529,7 @@ component CardView inherits Rectangle {
                         alignment: center;
                         Image {
                             source: @image-url("icons/back.svg");
-                            colorize: Palette.accent-background;
+                            colorize: Palette.accent-text;
                             width: 44px;
                             height: 44px;
                             transform-rotation: 180deg;
@@ -2529,7 +2537,7 @@ component CardView inherits Rectangle {
                     }
                     Text {
                         text: "NEXT SEASON";
-                        color: Palette.accent-background;
+                        color: Palette.accent-text;
                         font-size: 12px * Scale.text-scale;
                         font-weight: 700;
                         horizontal-alignment: center;
@@ -2594,7 +2602,7 @@ component CardView inherits Rectangle {
             Rectangle {
                 border-radius: 2px;
                 border-width: fs.has-focus ? 3px : (card.current ? 3px : (ta.has-hover ? 1px : 0px));
-                border-color: (fs.has-focus || card.current) ? Palette.accent-background : Palette.foreground;
+                border-color: (fs.has-focus || card.current) ? Palette.accent-text : Palette.foreground;
             }
         }
         Text {
@@ -2820,7 +2828,7 @@ component GlassTab inherits Rectangle {
     in property <bool> selected: false;
     in property <int> badge: 0;
     callback clicked();
-    property <color> tint: root.selected ? Palette.accent-background : Palette.foreground.with-alpha(0.78);
+    property <color> tint: root.selected ? Palette.accent-text : Palette.foreground.with-alpha(0.78);
     animate tint { duration: Scale.reduce-motion ? 0ms : 240ms; easing: ease-out; }
     VerticalLayout {
         alignment: center;
@@ -2870,7 +2878,7 @@ component GlassTab inherits Rectangle {
     Rectangle {
         border-radius: 2px;
         border-width: fs.has-focus ? 2px : 0px;
-        border-color: Palette.accent-background;
+        border-color: Palette.accent-text;
     }
     TouchArea { clicked => { root.clicked(); } }
 }
@@ -2987,7 +2995,7 @@ component NavItem inherits Rectangle {
     Rectangle {
         border-radius: 2px;
         border-width: fs.has-focus ? 2px : 0px;
-        border-color: root.selected ? Palette.foreground : Palette.accent-background;
+        border-color: root.selected ? Palette.foreground : Palette.accent-text;
     }
     nta := TouchArea { enabled: root.enabled; clicked => { if (!Device.touch) { fs.focus(); } root.clicked(); } }
 }
@@ -3073,7 +3081,7 @@ component PageTitle inherits Text {
 
 component Heading inherits Text {
     // A section eyebrow: small spaced capitals in the accent colour, like the labels in the prototype.
-    color: Palette.accent-background;
+    color: Palette.accent-text;
     font-size: 12px * Scale.text-scale;
     font-weight: 500;
     letter-spacing: 2.4px;
@@ -3121,7 +3129,7 @@ component PullReveal inherits Rectangle {
             font-size: 11px * Scale.text-scale;
             font-weight: 500;
             letter-spacing: 2.4px;
-            color: Palette.accent-background;
+            color: Palette.accent-text;
             horizontal-alignment: center;
         }
         HorizontalLayout {
@@ -3491,6 +3499,9 @@ export component AppWindow inherits Window {
     in property <bool> following: false;
     callback toggle-follow();
     in property <[string]> fav-tabs;
+    /// Favourites: how many of `cards`, from the first, are watched; the rest are not. -1: no such sections.
+    in property <int> fav-watched: -1;
+    property <bool> fav-split: root.page == "grid" && root.fav-tabs.length > 0 && root.fav-watched >= 0;
     in-out property <int> fav-tab: 0;
     callback fav-tab-picked(int);
     in-out property <string> fav-query;
@@ -3675,6 +3686,8 @@ export component AppWindow inherits Window {
     in-out property <string> accent-hex: "#60CDFF";
     property <color> picked: Colors.hsv(root.pick-h, root.pick-s, root.pick-v, 1);
     callback set-accent-mode(int);
+    in-out property <bool> accent-exact: false;
+    callback set-accent-exact(bool);
     callback set-accent-rgb(color);
     callback accent-picked(color);
     callback set-accent-hex(string);
@@ -3732,6 +3745,9 @@ export component AppWindow inherits Window {
     // A phone held upright can't fit every player control in one row: the menus and buttons go on a second.
     out property <bool> two-row-bar: root.width < 760px;
     out property <length> bar-extra: root.two-row-bar ? 44px : 0px;
+    // How far up "Play next" and "Skip intro" start: clear of the control bar (150px + bar-extra), which takes taps
+    // over its whole height even where it looks empty.
+    out property <length> prompt-lift: 202px + root.bar-extra;
     callback pick-picture(int);
     callback picture-zoom-by(int);
     in-out property <length> audio-menu-x: 0px;
@@ -4558,7 +4574,7 @@ export component AppWindow inherits Window {
                                 Rectangle {
                                     x: 0px;
                                     width: parent.width * clamp(root.hero-card.progress, 0.0, 1.0);
-                                    background: Palette.accent-on-image;
+                                    background: Palette.exact ? Palette.accent-background : Palette.accent-on-image;
                                 }
                             }
                         }
@@ -4574,7 +4590,7 @@ export component AppWindow inherits Window {
                         }
                         Rectangle {
                             border-width: hero-fs.has-focus ? 3px : 0px;
-                            border-color: Palette.accent-background;
+                            border-color: Palette.accent-text;
                         }
                         hero-ta := TouchArea {
                             property <length> down-x;
@@ -4860,7 +4876,7 @@ export component AppWindow inherits Window {
                         // the white text); they are told apart by the accent border, the dot and the bolder title.
                         background: Palette.glass-body;
                         border-width: 1px;
-                        border-color: n.read ? Palette.glass-rim : Palette.accent-background;
+                        border-color: n.read ? Palette.glass-rim : Palette.accent-text;
                         Tap {
                             mouse-cursor: pointer;
                             clicked => { root.note-click(n.id, n.item); }
@@ -5148,7 +5164,7 @@ export component AppWindow inherits Window {
                             Rectangle {
                                 y: parent.height - 2px;
                                 height: i == root.fav-tab ? 2px : 1px;
-                                background: i == root.fav-tab ? Palette.accent-background : Palette.border;
+                                background: i == root.fav-tab ? Palette.accent-text : Palette.border;
                             }
                             Text {
                                 text: name;
@@ -5254,7 +5270,7 @@ export component AppWindow inherits Window {
                                 Rectangle {
                                     y: parent.height - 2px;
                                     height: i == root.fav-tab ? 2px : 1px;
-                                    background: i == root.fav-tab ? Palette.accent-background : Palette.border;
+                                    background: i == root.fav-tab ? Palette.accent-text : Palette.border;
                                 }
                                 Text {
                                     text: name;
@@ -5307,7 +5323,7 @@ export component AppWindow inherits Window {
                         color: Palette.foreground;
                         opacity: 0.6;
                     }
-                    GridLayout {
+                    if !root.fav-split: GridLayout {
                         spacing: 14px;
                         for c[i] in cards: CardView {
                             row: floor(i / root.grid-cols);
@@ -5317,6 +5333,52 @@ export component AppWindow inherits Window {
                             followable: true;
                             follow => { root.follow-card(c.id, c.title); }
                             clicked => { root.open-item(c.id, c.kind); }
+                        }
+                    }
+                    if root.fav-split && root.fav-watched > 0: VerticalLayout {
+                        spacing: 12px;
+                        padding-top: 4px;
+                        padding-bottom: 12px;
+                        Heading {
+                            text: "WATCHED";
+                            accessible-role: text;
+                            accessible-label: "Watched, \{root.fav-watched} titles";
+                        }
+                        GridLayout {
+                            spacing: 14px;
+                            for i in max(0, root.fav-watched): CardView {
+                                property <Card> c: root.cards[i];
+                                row: floor(i / root.grid-cols);
+                                col: mod(i, root.grid-cols);
+                                fit: root.grid-fit;
+                                card: self.c;
+                                followable: true;
+                                follow => { root.follow-card(self.c.id, self.c.title); }
+                                clicked => { root.open-item(self.c.id, self.c.kind); }
+                            }
+                        }
+                    }
+                    if root.fav-split && root.cards.length - root.fav-watched > 0: VerticalLayout {
+                        spacing: 12px;
+                        padding-top: 4px;
+                        padding-bottom: 12px;
+                        Heading {
+                            text: "UNWATCHED";
+                            accessible-role: text;
+                            accessible-label: "Unwatched, \{root.cards.length - root.fav-watched} titles";
+                        }
+                        GridLayout {
+                            spacing: 14px;
+                            for i in max(0, root.cards.length - root.fav-watched): CardView {
+                                property <Card> c: root.cards[root.fav-watched + i];
+                                row: floor(i / root.grid-cols);
+                                col: mod(i, root.grid-cols);
+                                fit: root.grid-fit;
+                                card: self.c;
+                                followable: true;
+                                follow => { root.follow-card(self.c.id, self.c.title); }
+                                clicked => { root.open-item(self.c.id, self.c.kind); }
+                            }
                         }
                     }
                                     if root.lib-can-more: HorizontalLayout {
@@ -5469,11 +5531,11 @@ export component AppWindow inherits Window {
                         }
                         if root.server-info.update: Text {
                             text: "A server update is available.";
-                            color: Palette.accent-background;
+                            color: Palette.accent-text;
                         }
                         if root.server-info.restart-pending: Text {
                             text: "A restart is pending.";
-                            color: Palette.accent-background;
+                            color: Palette.accent-text;
                         }
                         // Side by side when there is room; stacked on a phone, where three buttons are wider than the card.
                         if !root.narrow: HorizontalLayout {
@@ -6116,6 +6178,14 @@ export component AppWindow inherits Window {
                                 model: [Device.linux ? "Foyer brass" : Device.desktop ? "Match Windows" : (Device.touch ? "Material You" : "Match system"), "Pick a colour"];
                                 current-index <=> root.accent-mode;
                                 selected => { root.set-accent-mode(self.current-index); }
+                            }
+                        }
+                        SettingRow {
+                            title: "Use the exact colour";
+                            description: "Ticks, buttons, switches and progress bars use the accent colour exactly as picked. Otherwise it is softened to suit the theme. Small text and outlines stay readable either way; a very dark or very pale colour can be harder to see.";
+                            ToggleSwitch {
+                                checked <=> root.accent-exact;
+                                toggled(c) => { root.set-accent-exact(c); }
                             }
                         }
                         if root.accent-mode == 1 && SettingsUi.query == "": acc := Rectangle {
@@ -7547,7 +7617,7 @@ export component AppWindow inherits Window {
                                 spacing: 10px;
                                 Text {
                                     text: cm.who;
-                                    color: Palette.accent-background;
+                                    color: Palette.accent-text;
                                     font-weight: 700;
                                     font-size: 13px * Scale.text-scale;
                                 }
@@ -7945,7 +8015,7 @@ export component AppWindow inherits Window {
                                 clip: true;
                                 background: pta.has-hover ? Palette.control-background.brighter(0.25) : Palette.control-background;
                                 border-width: p.now ? 1px : 0px;
-                                border-color: Palette.accent-background;
+                                border-color: Palette.accent-text;
                                 VerticalLayout {
                                     padding: 6px;
                                     spacing: 2px;
@@ -8363,7 +8433,7 @@ export component AppWindow inherits Window {
                                     Text {
                                         text: r.label;
                                         width: 150px;
-                                        color: r.head ? Palette.accent-background : Palette.foreground;
+                                        color: r.head ? Palette.accent-text : Palette.foreground;
                                         opacity: r.head ? 1 : 0.6;
                                         font-weight: r.head ? 700 : 400;
                                         font-size: 13px * Scale.text-scale;
@@ -8501,7 +8571,7 @@ export component AppWindow inherits Window {
                                 }
                                 if ep.played: Text {
                                     text: "✓";
-                                    color: Palette.accent-background;
+                                    color: Palette.accent-text;
                                     vertical-alignment: center;
                                 }
                             }
@@ -8517,7 +8587,7 @@ export component AppWindow inherits Window {
                             Rectangle {
                                 border-radius: 2px;
                                 border-width: ep-fs.has-focus ? 3px : 0px;
-                                border-color: Palette.accent-background;
+                                border-color: Palette.accent-text;
                             }
                             if ep-row.can-queue: Rectangle {
                                 x: parent.width - (ep-row.stacked ? 52px : 100px);
@@ -8663,7 +8733,7 @@ export component AppWindow inherits Window {
                     text: "LIBRARIES";
                     font-size: 11px * Scale.text-scale;
                     letter-spacing: 2px;
-                    color: Palette.accent-background;
+                    color: Palette.accent-text;
                     font-weight: 500;
                     horizontal-alignment: left;
                     height: root.bottom-nav ? 30px : 26px;
@@ -8966,8 +9036,9 @@ export component AppWindow inherits Window {
             }
         }
 
-        // Touch: +30 beside the big play button.
-        if Device.touch && root.controls-op > 0 && root.player-started: Rectangle {
+        // Touch: +30 beside the big play button. Not while "Keep watching" would lie over it (a phone held sideways):
+        // a double-tap on the right still skips.
+        if Device.touch && root.controls-op > 0 && root.player-started && !(root.skip-kind == 2 && root.width < 1040px && root.height / 2 + 27px > root.height - root.prompt-lift): Rectangle {
             width: 54px;
             height: 54px;
             x: parent.width / 2 + (74px);
@@ -9059,7 +9130,7 @@ export component AppWindow inherits Window {
         if root.skip-kind == 2 && root.player-started && root.next-title != "": Text {
             width: min(420px, parent.width - 48px);
             x: parent.width - self.width - 24px;
-            y: parent.height - 190px - 28px;
+            y: parent.height - root.prompt-lift - 28px;
             text: "Next: " + root.next-title;
             color: white;
             opacity: 0.85;
@@ -9070,7 +9141,7 @@ export component AppWindow inherits Window {
         if root.skip-kind != 0 && root.player-started: HorizontalLayout {
             width: self.preferred-width;
             x: parent.width - self.width - 24px;
-            y: parent.height - 190px;
+            y: parent.height - root.prompt-lift;
             height: 44px;
             spacing: 10px;
             if root.skip-kind == 2: Rectangle {
@@ -9763,7 +9834,7 @@ export component AppWindow inherits Window {
             width: 20px;
             height: 20px;
             source: @image-url("icons/cast.svg");
-            colorize: Palette.accent-background;
+            colorize: Palette.accent-text;
         }
         Text {
             x: 46px;
