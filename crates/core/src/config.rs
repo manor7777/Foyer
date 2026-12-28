@@ -244,6 +244,9 @@ pub struct Config {
     pub desc_icon: bool,
     /// Take a title off the Seerr watchlist once it has been watched.
     pub watchlist_autoremove: bool,
+    /// Show when a series' next episode airs (asks TVmaze).
+    #[serde(default = "yes")]
+    pub next_air: bool,
     /// Last Emby server version we announced an update for.
     pub server_update_seen: String,
     /// Switch the screen to a refresh rate that suits the video while it plays full screen.
@@ -432,6 +435,7 @@ impl Default for Config {
             hide_spoilers: false,
             desc_icon: false,
             watchlist_autoremove: false,
+            next_air: true,
             server_update_seen: String::new(),
             match_refresh: false,
             cec: false,

@@ -140,6 +140,11 @@ fn main() {
         ui.set_sub_index(1);
         ui.set_version_options(slint::ModelRc::new(slint::VecModel::from(vec![slint::SharedString::from("Colour · 1080p"), slint::SharedString::from("Black & White · 1080p")])));
         ui.set_can_go_back(true);
+        // PREVIEW_AIR=1: when the next episode airs.
+        if std::env::var("PREVIEW_AIR").is_ok() {
+            ui.set_next_air("Next episode (S2:E4): Tue 5 Jan at 02:00, in 3 days".into());
+            ui.set_next_air_note("Your time. Airs Mon 4 Jan in the United States. Schedule from TVmaze".into());
+        }
         // PREVIEW_RELATED=1: an episode with no overview, cast or genres, so the page is shorter than the window.
         if std::env::var("PREVIEW_RELATED").is_ok() {
             let mut d = ui.get_detail();

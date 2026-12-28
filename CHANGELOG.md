@@ -2,6 +2,17 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.39.0
+
+**When the next episode airs** (Windows, Linux and Android)
+- The pages of a series, its seasons and its episodes always show when the next episode is due, in your own time. When that is a different day where the show is made, the original date is there too: "Tue 5 Jan at 02:00, in 3 days", "Airs Mon 4 Jan in the United States".
+- Some streaming services only announce a day. Foyer then says which country's date it is instead of guessing a time.
+- A series with nothing scheduled says so, and one that is over says it has ended.
+- The dates come from TVmaze (tvmaze.com). To look one up, Foyer sends TVmaze the series' public ID or its name, and no account or server details. Like any website, it sees your internet address. Switch it off in **Settings > Library > Next episode dates**.
+
+**Accessibility**
+- The date is plain text at AA contrast, follows the system text size and wraps on narrow screens.
+
 ## Foyer 0.38.4
 
 **Favourites in two sections** (Windows, Linux and Android)

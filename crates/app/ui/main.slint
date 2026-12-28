@@ -3471,6 +3471,11 @@ export component AppWindow inherits Window {
     callback set-desc-icon(bool);
     in-out property <bool> watchlist-auto: false;
     callback set-watchlist-auto(bool);
+    /// A series' pages: when its next episode airs, and whose date that is.
+    in property <string> next-air;
+    in property <string> next-air-note;
+    in-out property <bool> next-air-on: true;
+    callback set-next-air-on(bool);
     in-out property <string> lib-query;
     callback lib-search(string);
     in property <[string]> detail-genres;
@@ -6099,6 +6104,14 @@ export component AppWindow inherits Window {
                             }
                         }
                         SettingRow {
+                            title: "Next episode dates";
+                            description: "Shows when a series' next episode airs, in your own time. Foyer looks the series up on TVmaze (tvmaze.com). It gets the series' ID or name, and no account or server details.";
+                            ToggleSwitch {
+                                checked <=> root.next-air-on;
+                                toggled(c) => { root.set-next-air-on(c); }
+                            }
+                        }
+                        SettingRow {
                             title: "Description behind an info icon";
                             description: "Keeps title pages slim: the description is hidden until you tap the info icon (which also shows the media info).";
                             ToggleSwitch {
@@ -8191,6 +8204,19 @@ export component AppWindow inherits Window {
                             WrapText {
                                 text: detail.meta;
                                 text-opacity: 0.75;
+                            }
+                            if root.next-air != "" && detail.id != "": VerticalLayout {
+                                spacing: 2px;
+                                WrapText {
+                                    text: root.next-air;
+                                    font-size: 15px * Scale.text-scale;
+                                    font-weight: 600;
+                                }
+                                WrapText {
+                                    text: root.next-air-note;
+                                    font-size: 12px * Scale.text-scale;
+                                    text-opacity: 0.75;
+                                }
                             }
                             if root.detail-genres.length > 0: HorizontalLayout {
                                 alignment: start;

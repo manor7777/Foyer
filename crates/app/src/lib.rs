@@ -90,6 +90,7 @@ mod platform;
 mod update;
 mod seerr;
 mod notes;
+mod airing;
 mod alerts;
 mod hide;
 mod cardmenu;
@@ -2503,6 +2504,7 @@ impl Ctx {
         ui.set_hide_spoilers(s.cfg.hide_spoilers);
         ui.set_desc_icon(s.cfg.desc_icon);
         ui.set_watchlist_auto(s.cfg.watchlist_autoremove);
+        ui.set_next_air_on(s.cfg.next_air);
         ui.set_ui_scale_index(s.cfg.ui_scale.min(UI_SCALES.len() - 1) as i32);
         ui.set_card_scale_index(s.cfg.card_scale.min(CARD_SCALES.len() - 1) as i32);
         ui.global::<Scale>().set_base(CARD_SCALES[s.cfg.card_scale.min(CARD_SCALES.len() - 1)]);
@@ -2736,6 +2738,8 @@ impl Ctx {
         let my = self.begin();
         if let Some(ui) = self.ui.upgrade() {
             ui.set_detail(Detail::default());
+            ui.set_next_air("".into());
+            ui.set_next_air_note("".into());
             ui.set_seasons(ModelRc::new(VecModel::<SharedString>::default()));
             ui.set_episodes(ModelRc::new(VecModel::<Card>::default()));
             ui.set_season_cards(ModelRc::new(VecModel::<Card>::default()));
@@ -2781,6 +2785,7 @@ impl Ctx {
             if !item.genres.is_empty() {
                 meta.push(item.genres.join(", "));
             }
+            ctx.show_next_air(my, &client, &uid, &item);
             // Pressing Play soon after should not have to fetch the same things again first.
             *OPEN_ITEM.lock().unwrap() = Some((item.id.clone(), Instant::now(), item.clone()));
             if let (true, Some(series)) = (matches!(item.kind.as_str(), "Episode" | "Season"), item.series_id.clone()) {
@@ -6536,6 +6541,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
     ui.on_set_hide_spoilers(move |v| c.update_cfg(|cfg| cfg.hide_spoilers = v));
     let c = ctx.clone();
     ui.on_set_desc_icon(move |v| c.update_cfg(|cfg| cfg.desc_icon = v));
+    let c = ctx.clone();
+    ui.on_set_next_air_on(move |v| c.update_cfg(|cfg| cfg.next_air = v));
     let c = ctx.clone();
     ui.on_set_watchlist_auto(move |v| c.update_cfg(|cfg| cfg.watchlist_autoremove = v));
     let c = ctx.clone();
