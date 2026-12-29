@@ -18,9 +18,9 @@
     "semantic_hash": ""
   },
   "Cargo.toml": {
-    "mtime": 1798578589.9586732,
-    "seen": 1798580796.493694,
-    "ast_hash": "42b15b19de6ed42e251349e52ab3ac67",
+    "mtime": 1798580829.3134449,
+    "seen": 1798582865.5141954,
+    "ast_hash": "e3c6561bdf4cfebfae062a861aa757f9",
     "semantic_hash": ""
   },
   "crates/app/Cargo.toml": {
@@ -126,9 +126,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1798579458.089219,
-    "seen": 1798580796.494008,
-    "ast_hash": "973718fcf54269f35415c41b121eeafb",
+    "mtime": 1798582861.9220006,
+    "seen": 1798582865.5143838,
+    "ast_hash": "7c44a80746a175c4cb60b6cb3fdc7191",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
@@ -450,9 +450,9 @@
     "semantic_hash": ""
   },
   "crates/app/examples/preview.rs": {
-    "mtime": 1798571197.8999321,
-    "seen": 1798572502.2629652,
-    "ast_hash": "2cb9ccafb6141d76ae73dd52a8a0ac0f",
+    "mtime": 1798580829.2716079,
+    "seen": 1798582865.5142126,
+    "ast_hash": "ea1eabb32f9d3c2b141bcc2cd92be9de",
     "semantic_hash": ""
   },
   "crates/app/src/cardmenu.rs": {
@@ -462,9 +462,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/lib.rs": {
-    "mtime": 1798579458.0881073,
-    "seen": 1798580796.4937398,
-    "ast_hash": "6d9726cc870a65746236ae0bcdf13bc8",
+    "mtime": 1798581591.527835,
+    "seen": 1798582865.514226,
+    "ast_hash": "85701255bf1c16067d7cbdca08cc7fa5",
     "semantic_hash": ""
   },
   "crates/app/src/platform/android.rs": {
@@ -1845,6 +1845,18 @@
     "mtime": 1798554980.5413418,
     "seen": 1798566455.8630023,
     "ast_hash": "cf4587765baa429adcb36fee37553d7e",
+    "semantic_hash": ""
+  },
+  "crates/app/src/shuffle.rs": {
+    "mtime": 1798580829.2632513,
+    "seen": 1798582865.5142508,
+    "ast_hash": "948c7fd8450ea4e9647af395c9f19ca1",
+    "semantic_hash": ""
+  },
+  "crates/app/ui/icons/shuffle.svg": {
+    "mtime": 1798580829.2634144,
+    "seen": 1798582865.5144467,
+    "ast_hash": "5325307ddc060a738bf3e20a806851e1",
     "semantic_hash": ""
   }
 }

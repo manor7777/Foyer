@@ -11,11 +11,6 @@ Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publis
 - "Still watching?" still stops autoplay after 5 episodes in a row. Press Shuffle to start a new random order.
 - Shuffle needs your server, so the button is off while you are offline. Casting to a TV carries on in the normal order.
 
-**Accessibility**
-- The Shuffle button has a text label, shows the focus ring and works with a remote, a controller, the keyboard and touch.
-
-## Foyer 0.40.1
-
 **Fixes**
 - **TV mode closed Foyer as soon as you scrolled with the mouse wheel** (Windows and Linux). The same could happen on an Android TV with a mouse or touchpad. Remotes, controllers and arrow keys were not affected.
 - **A series or film page would not scroll all the way back up with a remote** (Android TV, TV mode, and controllers on Windows and Linux). It stopped at the first button, with the title still off the top. Reaching the first row now shows the top of the page.
@@ -24,6 +19,10 @@ Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publis
 **The server shows each device's own name** (Android)
 - Phones, tablets and TVs appear on your server's dashboard by maker and model, such as "samsung-SM-S921B" or "Google-Chromecast". They all used to be called "Emby Theater". Windows and Linux already used the computer's name. The app itself still identifies as Emby Theater, which the server needs for remote control.
 - With a Plex server, Android and Linux devices no longer appear as "Windows PC".
+
+**Accessibility**
+- The Shuffle button has a text label, shows the focus ring and works with a remote, a controller, the keyboard and touch.
+- With a remote, the name at the top of a page can be reached again, and the focus no longer jumps to other settings when a row moves.
 
 ## Foyer 0.40.0
 
