@@ -13,6 +13,11 @@ i-slint-backend-android-activity = { path = "vendor/i-slint-backend-android-acti
 edition = "2021"
 version = "0.40.0"
 
+# Full debugging information made compiling the app need about 10 GB, twice over for its tests, which is more than the build
+# machines have. This keeps file names and line numbers in crash reports.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.release]
 opt-level = 3
 lto = "thin"
