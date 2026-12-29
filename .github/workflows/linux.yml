@@ -42,7 +42,11 @@ jobs:
       - name: Test (including that the system's libmpv starts)
         env:
           FOYER_TEST_LIBMPV: "1"
-        run: cargo test --locked --workspace
+        # The app takes 8 to 9 GB to compile, and its tests as much again. Side by side they are more than the machine has, and it
+        # stops answering: the app comes first, then the tests one part at a time. Every test still runs.
+        run: |
+          cargo build --locked --workspace
+          cargo test --locked --workspace --jobs 1
 
       - name: Build
         run: cargo build --release --locked -p foyer
