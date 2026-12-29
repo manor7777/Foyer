@@ -1123,7 +1123,6 @@ fn moving_a_home_row_stays_in_the_library_settings() {
     let rig = tv_rig(0);
     let mut cfg = Config::default();
     rig.ui.set_home_rows(home_rows_model(&cfg));
-    rig.ui.global::<SettingsUi>().set_tab(1);
     rig.ui.set_page("settings".into());
     rig.wait(100);
     let order = Rc::new(RefCell::new(home_order(&cfg)));
@@ -1135,20 +1134,20 @@ fn moving_a_home_row_stays_in_the_library_settings() {
         cfg.row_order = o.clone();
         home_row_moved(&w.unwrap(), &cfg, dir);
     });
-    // To the first row's switch, below the other library settings; then its "down" button.
-    rig.focus_at((60.0, 140.0));
-    let mut down = None;
-    rig.press(Action::Right);
-    for _ in 0..12 {
-        let y = focused(&rig).1;
-        let row = tvnav::reachable(rig.ui.window()).into_iter().filter(|r| (r.1 + r.3 - focused(&rig).1 - focused(&rig).3).abs() < 12.0 && r.0 > 250.0).count();
-        if row == 2 {
-            down = Some(y);
-            break;
-        }
-        rig.press(Action::Down);
-    }
-    down.expect("the first row has no way up: a down button and a switch");
+    rig.focus_at((60.0, 90.0));
+    rig.press(Action::Down);
+    assert_eq!(rig.ui.global::<SettingsUi>().get_tab(), 1);
+    rig.wait(60);
+    // The first row has no way up; the second is the first with all three controls. So its "down" is the one above.
+    let all: Vec<_> = tvnav::reachable(rig.ui.window()).into_iter().filter(|r| r.0 > 250.0).collect();
+    let beside = |r: &(f32, f32, f32, f32, bool)| {
+        let mut row: Vec<_> = all.iter().filter(|o| (o.1 - r.1).abs() < 12.0).map(|o| (o.0, o.1)).collect();
+        row.sort_by(|a, b| a.0.total_cmp(&b.0));
+        row
+    };
+    let second = all.iter().map(beside).filter(|row| row.len() == 3).min_by(|a, b| a[1].1.total_cmp(&b[1].1)).unwrap_or_else(|| panic!("no row with up, down and a switch: {all:?}"));
+    let down = all.iter().filter(|r| (r.0 - second[1].0).abs() < 2.0 && r.1 < second[1].1 - 12.0).max_by(|a, b| a.1.total_cmp(&b.1)).expect("the first row's down");
+    rig.focus_at((down.0, down.1));
     let moved = order.borrow()[0].clone();
     for want in 1..4 {
         rig.press(Action::Select);
