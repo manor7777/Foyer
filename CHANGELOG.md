@@ -2,6 +2,14 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.41.1
+
+**Fixes** (Windows, Android and Linux, with Emby and Jellyfin)
+- **Pause, Stop and the other remote-control buttons could be missing for Foyer on the server's dashboard**, while everything else worked. The buttons need a connection that Foyer keeps open, and that connection tried only the first of the server's addresses. If that one led nowhere from where you are, it never got through. It now moves on to the next address after a moment.
+- If the server doesn't take Foyer's list of what it can do, for example while it is starting up, Foyer tries again instead of leaving the buttons off.
+- After a phone or laptop has been asleep, Foyer reconnects sooner.
+- If a device shows up twice on the dashboard, sign out of Foyer there and sign in again. That happens to sign-ins from around version 0.21, when Foyer had another name.
+
 ## Foyer 0.41.0
 
 **Shuffle a series or a season** (Windows, Android and Linux)
