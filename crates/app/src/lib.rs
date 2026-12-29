@@ -4368,6 +4368,7 @@ impl Ctx {
                 applog("play: progress reporter finished");
             }
             queue::clear();
+            let shuffled = shuffle::on();
             shuffle::end();
             queue::now_playing(&ctx.ui, None);
             let ctx2 = ctx.clone();
@@ -4418,7 +4419,11 @@ impl Ctx {
                 if still_watching {
                     ui.set_message_header("Still watching?".into());
                     ui.set_message_text(
-                        format!("{AUTOPLAY_STREAK_LIMIT} episodes have played in a row, so autoplay has stopped. Pick the next episode to keep going.").into(),
+                        format!(
+                            "{AUTOPLAY_STREAK_LIMIT} episodes have played in a row, so autoplay has stopped. {} to keep going.",
+                            if shuffled { "Press Shuffle" } else { "Pick the next episode" }
+                        )
+                        .into(),
                     );
                     ui.set_message_open(true);
                 }

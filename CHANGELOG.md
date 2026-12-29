@@ -8,6 +8,7 @@ Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publis
 - **A Shuffle button on every series and season page**, beside Play. On a series it plays episodes at random from all seasons (specials stay out). On a season it plays that season at random.
 - Every episode plays once. **Next, Previous, "Play next" and autoplay follow the shuffled order**, and the next episode's name shows as usual. It ends when you close the player or start something else, or when every episode has played.
 - It follows your autoplay setting: with autoplay off, press Next for another. A title you added with "Play next" plays first, and then the shuffle carries on.
+- "Still watching?" still stops autoplay after 5 episodes in a row. Press Shuffle to start a new random order.
 - Shuffle needs your server, so the button is off while you are offline. Casting to a TV carries on in the normal order.
 
 **Accessibility**
