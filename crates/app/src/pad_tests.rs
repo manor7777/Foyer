@@ -173,8 +173,9 @@ fn every_letter_can_be_picked() {
     }
 }
 
-fn dropdown(tv: bool) {
-    let rig = Rig::new(1280, 720, tv, 12);
+#[test]
+fn drop_downs_work_with_a_controller() {
+    let rig = Rig::new(1280, 720, false, 12);
     let picked = Rc::new(Cell::new(-1));
     let (p, w) = (picked.clone(), rig.ui.as_weak());
     rig.ui.on_lib_genre_changed(move |i| {
@@ -205,14 +206,33 @@ fn dropdown(tv: bool) {
     assert_eq!(picked.get(), 4);
 }
 
-#[test]
-fn drop_downs_work_with_a_controller() {
-    dropdown(false);
-}
-
+/// Settings > Appearance > Posters across.
 #[test]
 fn drop_downs_work_with_a_tv_remote() {
-    dropdown(true);
+    let rig = tv_rig(0);
+    let picked = Rc::new(Cell::new(-1));
+    let p = picked.clone();
+    rig.ui.on_set_tv_across(move |i| p.set(i));
+    rig.ui.global::<SettingsUi>().set_tab(2);
+    rig.ui.set_page("settings".into());
+    rig.wait(100);
+    rig.focus_at((700.0, 110.0));
+    rig.press(Action::Select);
+    rig.wait(60);
+    assert_eq!(tvnav::reachable(rig.ui.window()).len(), 3, "only the list can be reached");
+    rig.press(Action::Down);
+    rig.press(Action::Select);
+    assert_eq!(picked.get(), 2, "opens on the current choice and moves from there");
+    picked.set(-1);
+    rig.press(Action::Select);
+    rig.wait(60);
+    rig.press(Action::Back);
+    assert_eq!(picked.get(), -1, "Back leaves the choice alone");
+    rig.press(Action::Select);
+    rig.wait(60);
+    rig.press(Action::Up);
+    rig.press(Action::Select);
+    assert_eq!(picked.get(), 1);
 }
 
 #[test]
@@ -374,7 +394,8 @@ fn up_at_the_top_of_home_taps_the_wordmark_for_a_remote() {
     let t = taps.clone();
     rig.ui.global::<Roulette>().on_tapped_by_remote(move || t.set(t.get() + 1));
     home(&rig);
-    rig.focus_at((400.0, 200.0));
+    rig.focus_at((40.0, 70.0));
+    // The banner, then the bar, then nothing further up.
     for _ in 0..3 {
         rig.press(Action::Up);
     }
@@ -734,4 +755,262 @@ fn favourites_put_watched_first_and_keep_their_order() {
     assert_eq!((ids(&v).as_str(), n), ("bdac", 2));
     let (v, n) = split_watched(vec![item("a", "Person", false), item("b", "Movie", true)]);
     assert_eq!((ids(&v).as_str(), n), ("ab", -1), "people and channels can't be watched");
+}
+
+// ---- the TV layout
+
+fn lib(title: &str, kind: &str) -> Card {
+    Card { id: title.into(), title: title.into(), subtitle: kind.into(), ..Default::default() }
+}
+
+/// A TV (960 x 540, what a 4K Chromecast gives an app) with some libraries and an administrator signed in.
+fn tv_rig(cards: usize) -> Rig {
+    let rig = Rig::new(960, 540, true, cards);
+    show_libraries(&rig.ui, vec![lib("Live TV", "livetv"), lib("Films", "movies"), lib("Music", "music"), lib("Series", "tvshows")]);
+    rig.ui.set_is_admin(true);
+    rig.ui.set_current_lib("Films".into());
+    rig.ui.set_grid_title("Films".into());
+    rig.wait(60);
+    rig
+}
+
+fn focused(rig: &Rig) -> (f32, f32, f32, f32) {
+    let r = tvnav::reachable(rig.ui.window()).into_iter().find(|r| r.4).expect("something has the focus");
+    (r.0, r.1, r.2, r.3)
+}
+
+fn in_bar(rig: &Rig) -> bool {
+    let (_, y0, _, y1) = focused(rig);
+    rig.ui.global::<DpadNav>().get_in_nav() && y0 >= 0.0 && y1 <= tvnav::BAR
+}
+
+#[test]
+fn a_tv_has_a_bar_instead_of_a_menu() {
+    let rig = tv_rig(0);
+    home(&rig);
+    let titles = |m: ModelRc<Card>| m.iter().map(|c| c.title.to_string()).collect::<Vec<_>>();
+    assert_eq!(titles(rig.ui.get_tv_libs()), ["Series", "Films"]);
+    assert_eq!(titles(rig.ui.get_tv_more()), ["Live TV", "Music"]);
+    let bar: Vec<_> = tvnav::reachable(rig.ui.window()).into_iter().filter(|r| r.3 <= tvnav::BAR).collect();
+    // Search, Home, Series, Films, Favourites, More, Alerts, Settings
+    assert_eq!(bar.len(), 8, "{bar:?}");
+    assert!(bar.iter().all(|r| r.0 >= 0.0 && r.2 <= 960.0 && r.2 - r.0 >= 40.0 && r.3 - r.1 >= 44.0), "{bar:?}");
+    // The banner no longer traps the focus: Left changes the slide, Up is the bar, on the open page's button.
+    rig.focus_at((40.0, 70.0));
+    rig.press(Action::Left);
+    rig.press(Action::Up);
+    assert!(in_bar(&rig));
+    assert_eq!(rig.ui.get_tv_tab(), 1);
+    // One press, one button, in order.
+    for _ in 0..3 {
+        rig.press(Action::Left);
+    }
+    let mut at = focused(&rig).0;
+    for i in 1..8 {
+        rig.press(Action::Right);
+        assert_eq!(focused(&rig).0, bar[i].0, "button {i}");
+        assert!(focused(&rig).0 > at);
+        at = focused(&rig).0;
+    }
+    rig.press(Action::Right);
+    assert_eq!(focused(&rig).0, at, "the end of the bar is the end");
+    rig.press(Action::Down);
+    assert!(!in_bar(&rig), "Down goes into the page");
+}
+
+#[test]
+fn a_row_on_a_tv_is_entered_where_it_was_left() {
+    let rig = tv_rig(0);
+    let rows: Vec<Row> = (0..4).map(|i| Row { title: format!("Row {i}").into(), wide: false, cards: films(i * 20, i * 20 + 12) }).collect();
+    rig.ui.set_rows(ModelRc::new(VecModel::from(rows)));
+    rig.ui.set_hero_slides(ModelRc::new(VecModel::from(vec![HeroSlide { row: 0, label: "Next Up".into() }])));
+    rig.ui.set_page("home".into());
+    rig.wait(300);
+    rig.focus_at((40.0, 70.0));
+    rig.press(Action::Down);
+    assert_eq!(rig.film(), "0", "from the banner to the first film, not the one under its middle");
+    for want in ["1", "2", "3"] {
+        rig.press(Action::Right);
+        assert_eq!(rig.film(), want);
+    }
+    rig.press(Action::Down);
+    assert_eq!(rig.film(), "20");
+    rig.press(Action::Right);
+    rig.press(Action::Down);
+    assert_eq!(rig.film(), "40");
+    rig.press(Action::Up);
+    assert_eq!(rig.film(), "21");
+    rig.press(Action::Up);
+    assert_eq!(rig.film(), "3");
+}
+
+#[test]
+fn posters_on_a_tv_fit_across() {
+    let rig = tv_rig(30);
+    for across in [5, 6, 7] {
+        rig.ui.global::<PageScroll>().set_y(0.0);
+        rig.ui.global::<Scale>().set_across(across);
+        rig.wait(80);
+        let first: Vec<_> = tvnav::reachable(rig.ui.window()).into_iter().filter(|r| r.3 - r.1 > 150.0 && r.1 < 200.0).collect();
+        assert_eq!(first.len(), across as usize, "{first:?}");
+        assert!(first.iter().all(|r| r.0 >= 35.0 && r.2 <= 925.0), "{first:?}");
+        // Down keeps the column, all the way.
+        rig.focus_at((first[2].0 + 20.0, first[2].1 + 50.0));
+        rig.press(Action::Down);
+        assert_eq!(rig.film(), format!("{}", 2 + across));
+        rig.press(Action::Down);
+        assert_eq!(rig.film(), format!("{}", 2 + 2 * across));
+        let (_, y0, _, y1) = focused(&rig);
+        assert!(y0 >= 0.0 && y1 <= 540.0, "the whole poster is on screen: {y0} to {y1}");
+    }
+}
+
+#[test]
+fn back_on_a_tv_goes_to_the_bar_then_leaves() {
+    let rig = tv_rig(60);
+    let left = Rc::new(Cell::new(0));
+    let l = left.clone();
+    rig.ui.on_app_background(move || l.set(l.get() + 1));
+    rig.focus_at((100.0, 250.0));
+    for _ in 0..4 {
+        rig.press(Action::Down);
+    }
+    assert!(rig.scroll() < -300.0);
+    rig.press(Action::Back);
+    assert!(in_bar(&rig));
+    assert_eq!((rig.scroll(), left.get()), (0.0, 0));
+    assert_eq!(rig.ui.get_tv_tab(), 3);
+    rig.press(Action::Back);
+    assert_eq!(left.get(), 1);
+}
+
+#[test]
+fn a_page_opened_from_the_bar_takes_the_focus() {
+    let rig = tv_rig(30);
+    let opened = Rc::new(RefCell::new(String::new()));
+    let (o, w) = (opened.clone(), rig.ui.as_weak());
+    rig.ui.on_open_library(move |id, _| {
+        *o.borrow_mut() = id.to_string();
+        let ui = w.unwrap();
+        ui.set_busy(true);
+        ui.set_current_lib(id);
+        ui.set_cards(films(0, 0));
+    });
+    rig.focus_at((100.0, 250.0));
+    rig.press(Action::Back);
+    rig.press(Action::Left);
+    rig.press(Action::Select);
+    assert_eq!(*opened.borrow(), "Series");
+    let nav = Cell::new(true);
+    keep_focus(&rig.ui, &nav);
+    assert!(in_bar(&rig), "waits while it loads");
+    rig.ui.set_cards(films(0, 30));
+    rig.ui.set_busy(false);
+    rig.wait(40);
+    keep_focus(&rig.ui, &nav);
+    rig.wait(40);
+    assert!(!in_bar(&rig));
+    assert_eq!(rig.film(), "0");
+}
+
+#[test]
+fn a_tv_filters_a_library_in_one_panel() {
+    let rig = tv_rig(30);
+    let (sorts, letters) = (Rc::new(Cell::new(-1)), Rc::new(RefCell::new(String::new())));
+    let (s, l) = (sorts.clone(), letters.clone());
+    rig.ui.on_lib_sort_changed(move |i| s.set(i));
+    rig.ui.on_lib_letter_picked(move |x| *l.borrow_mut() = x.to_string());
+    let page = tvnav::reachable(rig.ui.window());
+    let button = *page.iter().filter(|r| r.1 >= tvnav::BAR && r.3 < 130.0).last().unwrap();
+    rig.focus_at((button.0 + 5.0, button.1 + 5.0));
+    rig.press(Action::Select);
+    rig.wait(200);
+    assert!(rig.ui.get_tv_filter());
+    let panel = tvnav::reachable(rig.ui.window());
+    assert_eq!(panel.len(), 6 + 28 + 30, "only the panel can be reached");
+    assert!(panel[0].4 && panel.iter().all(|r| r.3 - r.1 >= 44.0));
+    rig.press(Action::Right);
+    rig.press(Action::Down);
+    rig.press(Action::Select);
+    assert_eq!(sorts.get(), 3);
+    rig.press(Action::Down);
+    rig.press(Action::Down);
+    rig.press(Action::Right);
+    rig.press(Action::Right);
+    rig.press(Action::Select);
+    assert_eq!(*letters.borrow(), "A");
+    rig.press(Action::Back);
+    rig.wait(200);
+    assert!(!rig.ui.get_tv_filter());
+    assert_eq!(focused(&rig).1, button.1, "back on the button that opened it");
+}
+
+#[test]
+fn settings_on_a_tv_has_categories_beside_the_options() {
+    let rig = tv_rig(0);
+    rig.ui.set_page("settings".into());
+    rig.wait(100);
+    let tab = || rig.ui.global::<SettingsUi>().get_tab();
+    rig.focus_at((60.0, 90.0));
+    assert_eq!(tab(), 0);
+    for want in 1..8 {
+        rig.press(Action::Down);
+        assert_eq!(tab(), want, "one press, one category");
+    }
+    for _ in 0..5 {
+        rig.press(Action::Up);
+    }
+    assert_eq!(tab(), 2);
+    let list = focused(&rig);
+    rig.press(Action::Right);
+    assert!(focused(&rig).0 > 250.0, "Right goes to the options");
+    let first = focused(&rig);
+    let mut y = first.1;
+    for _ in 0..3 {
+        rig.press(Action::Down);
+        assert!(focused(&rig).1 > y || rig.scroll() < 0.0);
+        y = focused(&rig).1;
+    }
+    rig.press(Action::Left);
+    assert_eq!((focused(&rig).0, tab()), (list.0, 2), "Left goes back to the same category");
+    rig.press(Action::Right);
+    assert_eq!(focused(&rig).1, y, "and Right to the same option");
+    for _ in 0..12 {
+        if in_bar(&rig) {
+            break;
+        }
+        rig.press(Action::Up);
+    }
+    assert!(in_bar(&rig));
+    assert_eq!(rig.scroll(), 0.0);
+}
+
+#[test]
+fn a_tv_does_not_offer_downloads_but_a_computer_in_tv_mode_does() {
+    let rig = tv_rig(0);
+    rig.ui.global::<DownloadsUi>().set_allowed(true);
+    assert!(!rig.ui.global::<Device>().get_downloads() && !rig.ui.global::<Device>().get_desktop());
+    show_tv_mode(&rig.ui, true);
+    let d = rig.ui.global::<Device>();
+    assert!(d.get_downloads() && d.get_desktop() && d.get_tv() && d.get_windows());
+    show_tv_mode(&rig.ui, false);
+    assert!(d.get_downloads() && d.get_desktop() && !d.get_tv());
+}
+
+/// TV mode on a computer: whatever the window's size, the page has the room it has on a TV.
+#[test]
+fn tv_mode_scales_with_the_window() {
+    let rig = Rig::new(1920, 1080, false, 30);
+    show_tv_mode(&rig.ui, true);
+    let room = || (rig.ui.global::<Scale>().get_window_w(), rig.ui.global::<Scale>().get_window_h());
+    for (w, h, want) in [(1920, 1080, (960.0, 540.0)), (3840, 2160, (960.0, 540.0)), (2560, 1080, (1280.0, 540.0)), (1280, 720, (960.0, 540.0))] {
+        rig.window.set_size(slint::PhysicalSize::new(w, h));
+        fit_tv_mode(&rig.ui, 2);
+        rig.wait(60);
+        assert!((room().0 - want.0).abs() < 1.0 && (room().1 - want.1).abs() < 1.0, "{w}x{h}: {:?}", room());
+    }
+    show_tv_mode(&rig.ui, false);
+    fit_tv_mode(&rig.ui, 2);
+    rig.wait(60);
+    assert!((room().0 - 1280.0).abs() < 1.0, "off: as before");
 }

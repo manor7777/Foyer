@@ -42,14 +42,25 @@ fn main() {
     device.set_touch(kind == "touch");
     device.set_tv(kind == "tv");
     device.set_linux(kind == "linux");
+    // A computer with Settings > Appearance > TV mode on.
+    if kind == "tvmode" {
+        foyer::show_tv_mode(&ui, true);
+    }
+    // PREVIEW_ACROSS=<5, 6 or 7>: posters side by side on a TV.
+    if let Some(n) = std::env::var("PREVIEW_ACROSS").ok().and_then(|n| n.parse().ok()) {
+        ui.global::<foyer::Scale>().set_across(n);
+    }
     if let Ok(t) = std::env::var("PREVIEW_TEXT") {
         ui.global::<foyer::Scale>().set_text_scale(t.parse().unwrap_or(1.0));
     }
     if std::env::var("PREVIEW_MENU").is_ok() {
         let lib = |t: &str, k: &str| foyer::Card { id: t.into(), kind: "CollectionFolder".into(), title: t.into(), subtitle: k.into(), ..Default::default() };
-        ui.set_libraries(slint::ModelRc::new(slint::VecModel::from(vec![lib("TV shows", ""), lib("Movies", ""), lib("Collections", ""), lib("Live TV", "livetv"), lib("Playlists", "")])));
+        foyer::show_libraries(&ui, vec![lib("TV shows", "tvshows"), lib("Movies", "movies"), lib("Collections", ""), lib("Live TV", "livetv"), lib("Playlists", "")]);
         ui.set_is_admin(true);
-        ui.set_nav_open(true);
+        ui.set_nav_open(kind != "tv" && kind != "tvmode");
+        if page == "grid" && std::env::var("PREVIEW_FAVS").is_err() {
+            ui.set_current_lib("Movies".into());
+        }
     }
     if page == "home" {
         ui.set_hero_slides(slint::ModelRc::new(slint::VecModel::from(vec![foyer::HeroSlide { row: 1, label: "Continue Watching".into() }, foyer::HeroSlide { row: 2, label: "Newly added".into() }])));
@@ -421,6 +432,32 @@ fn main() {
         window.draw_if_needed(|r| {
             r.render(&mut buf, w as usize);
         });
+    }
+    // PREVIEW_PRESS=UDLRSB: a remote's Up, Down, Left, Right, Select and Back, one after the other.
+    if let Ok(keys) = std::env::var("PREVIEW_PRESS") {
+        use slint::platform::Key;
+        foyer::wire_dpad(&ui);
+        for k in keys.chars() {
+            let key = match k {
+                'U' => Key::UpArrow,
+                'D' => Key::DownArrow,
+                'L' => Key::LeftArrow,
+                'R' => Key::RightArrow,
+                'S' => Key::Return,
+                _ => Key::Back,
+            };
+            let text: slint::SharedString = key.into();
+            window.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+            window.dispatch_event(WindowEvent::KeyReleased { text });
+            for _ in 0..12 {
+                std::thread::sleep(std::time::Duration::from_millis(15));
+                slint::platform::update_timers_and_animations();
+            }
+            window.request_redraw();
+            window.draw_if_needed(|r| {
+                r.render(&mut buf, w as usize);
+            });
+        }
     }
     if let Some(secs) = std::env::var("PREVIEW_AT").ok().and_then(|s| s.parse::<f32>().ok()) {
         let until = std::time::Instant::now() + std::time::Duration::from_secs_f32(secs);

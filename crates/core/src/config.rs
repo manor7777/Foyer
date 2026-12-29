@@ -162,6 +162,12 @@ pub struct Config {
     /// Keep the sidebar expanded at any window size.
     #[serde(default)]
     pub nav_pinned: bool,
+    /// The TV layout, full screen, on a computer (Windows and Linux).
+    #[serde(default)]
+    pub tv_mode: bool,
+    /// Posters side by side in the TV layout (index into TV_ACROSS).
+    #[serde(default = "default_tv_across")]
+    pub tv_across: usize,
     /// Fade the background to a hovered poster's banner art.
     #[serde(default)]
     pub hover_backdrop: bool,
@@ -320,6 +326,23 @@ pub fn fitting_ui_scale(setting: usize, short_side: Option<f32>) -> f32 {
     short_side.map_or(scale, |w| scale.min((w / 340.0).max(1.0)))
 }
 
+/// The size the TV layout is drawn for, in logical pixels (what a 1080p or 4K TV gives an Android app).
+pub const TV_SCREEN: (f32, f32) = (960.0, 540.0);
+
+/// Posters side by side in the TV layout.
+pub const TV_ACROSS: [i32; 3] = [5, 6, 7];
+
+fn default_tv_across() -> usize {
+    1
+}
+
+/// A computer's TV mode: the interface scale that gives a window of `size` units the room of a TV, times the chosen
+/// interface size.
+pub fn tv_ui_scale(setting: usize, size: (f32, f32)) -> f32 {
+    let fit = (size.0 / TV_SCREEN.0).min(size.1 / TV_SCREEN.1);
+    (fit * UI_SCALES[setting.min(UI_SCALES.len() - 1)]).clamp(0.5, 8.0)
+}
+
 fn default_ui_scale() -> usize {
     2
 }
@@ -402,6 +425,8 @@ impl Default for Config {
             accent_rgb: default_accent_rgb(),
             accent_exact: false,
             nav_pinned: false,
+            tv_mode: false,
+            tv_across: default_tv_across(),
             hover_backdrop: false,
             download_dir: String::new(),
             library_sort: 0,

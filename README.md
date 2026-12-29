@@ -25,7 +25,7 @@ Foyer is a from-scratch replacement for the old Windows desktop theatre apps: on
 - **Looks like it belongs on Windows 11.** Fluent controls, Mica / Acrylic / solid backdrops, a floating glass sidebar that collapses smoothly, and an accent colour that follows Windows or your own pick.
 - **Home that you control.** Continue Watching, Next Up (the episode *after* the one you're on), My Media, Latest, and your requests. Hide any row, reorder them.
 - **Live TV guide and recording.** A time-grid guide with now-playing highlights; with the server's permission, record programmes and series and manage recordings.
-- **Couch friendly.** TV remotes, game controllers, HDMI-CEC on Windows (Pulse-Eight adapter) and optional refresh-rate matching.
+- **Couch friendly.** A layout made for the remote on TVs (and on a computer with **Settings > Appearance > TV mode**), TV remotes, game controllers, HDMI-CEC on Windows (Pulse-Eight adapter) and optional refresh-rate matching.
 - **Requests built in.** Native [Overseerr / Jellyseerr](https://docs.overseerr.dev/) screens: discover, search, request (with season picking), request status at a glance, issues, an admin view with user limits and permissions. No API key, just sign in. Hidden until you switch it on.
 - **Notifications.** New episodes the moment the *first one or two* are available (Seerr only tells you about whole seasons), new issues, replies, and system notifications, also while Foyer is closed (Android) or in the tray (Windows).
 - **Remote control.** Shows up in your Emby server's dashboard as a controllable player: pause, stop, send messages.

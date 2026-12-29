@@ -11,8 +11,12 @@ import "fonts/Inter-Medium.ttf";
 export global Device {
     in property <bool> touch: false;
     in property <bool> tv: false;
-    /// Mouse and keyboard (Windows and Linux): hover effects, window options.
-    out property <bool> desktop: !touch && !tv;
+    /// Settings > Appearance > TV mode: a computer showing the TV layout (`tv` is on as well).
+    in property <bool> tv-mode: false;
+    /// Windows and Linux, TV mode or not: window options, a mouse.
+    out property <bool> desktop: !touch && (!tv || tv-mode);
+    /// A TV or streaming stick has no room for downloads.
+    out property <bool> downloads: !tv || tv-mode;
     /// Linux, set from Rust: no tray, backdrops, refresh-rate switching or self-installing updates.
     in property <bool> linux: false;
     /// Settings that only the Windows build can act on.
@@ -29,8 +33,15 @@ export global DpadNav {
     callback menu-opened(int);
     /// "Load more" was pressed while it had the focus: move on to the first new entry once it is there.
     callback follow-more();
-    /// The focused control is in the navigation rail; set from Rust. On TV the rail opens with its labels then.
+    /// The focused control is in the navigation (the rail, or the TV layout's top bar); set from Rust.
     in-out property <bool> in-nav: false;
+    /// TV: a page was opened from the top bar; the focus moves into it once it is there.
+    callback enter-page();
+    /// TV: the middle of the focused control, measured from the top of the page's content. The settings row around it lights up.
+    in-out property <length> mark-x: -1px;
+    in-out property <length> mark-y: -1px;
+    /// Where Settings' content starts in the window: under the bar, which shows only at the top of the page.
+    out property <length> content-top: PageScroll.y + (PageScroll.y > -1px ? 64px : 0px);
 }
 
 /// Hovering a poster fades the window background to that title's banner art (Settings > Appearance).
@@ -118,7 +129,10 @@ export global Scale {
     in-out property <length> window-w: 1400px;
     in-out property <length> window-h: 900px;
     // Auto size shrinks cards (down to 70%) once the window is narrower than 1400px.
-    out property <float> factor: base * (auto ? clamp(window-w / 1400px, 0.7, 1.0) : 1.0) * (Device.tv ? 1.25 : 1.0);
+    /// TV: posters side by side, whatever the size of the screen (Settings > Appearance > Posters across).
+    in-out property <int> across: 6;
+    property <length> tv-card: max(60px, (window-w - 72px - 14px * (across - 1)) / across);
+    out property <float> factor: Device.tv ? tv-card / 150px : base * (auto ? clamp(window-w / 1400px, 0.7, 1.0) : 1.0) ;
 }
 
 export global Palette {
@@ -235,7 +249,7 @@ component LineEdit inherits FocusScope {
         if (Device.tv || DpadNav.pad) && e.text == Key.DownArrow { DpadNav.step(2); return accept; }
         // The remote's Select is Return: on an empty field it must not submit the form (it signed in with
         // a blank password); bring the keyboard back up instead.
-        if Device.tv && e.text == Key.Return && ti.text == "" { ti.clear-focus(); ti.focus(); return accept; }
+        if Device.tv && !Device.desktop && e.text == Key.Return && ti.text == "" { ti.clear-focus(); ti.focus(); return accept; }
         return reject;
     }
     Rectangle {
@@ -877,6 +891,15 @@ component SettingRow inherits Rectangle {
     // from the wrapped text's own height at the width it is given.
     property <length> text-w: root.stacked ? root.width - 2 * root.pad : root.width - 2 * root.pad - ctl.preferred-width - 16px;
     property <length> text-h: ttl.preferred-height + (root.description != "" ? 2px + dsc.preferred-height : 0px);
+    /// TV: one of this row's controls has the focus.
+    property <bool> marked: Device.tv && DpadNav.mark-y >= self.absolute-position.y - DpadNav.content-top && DpadNav.mark-y < self.absolute-position.y - DpadNav.content-top + self.height
+        && DpadNav.mark-x >= self.absolute-position.x && DpadNav.mark-x < self.absolute-position.x + self.width;
+    if root.marked: Rectangle {
+        background: Palette.control-hover;
+        border-width: 3px;
+        border-radius: 2px;
+        border-color: Palette.accent-text;
+    }
     min-height: root.hit ? max(60px, 20px + root.text-h + (root.stacked ? 8px + ctl.preferred-height : 0px)) : 0px;
     ttl := Text {
         x: root.pad;
@@ -1005,6 +1028,8 @@ export global DownloadsUi {
     /// Pause the queue: nothing new starts until resumed (files already downloading finish).
     in-out property <bool> paused;
     callback set-paused(bool);
+    /// A TV that still has downloads from before: delete them all.
+    callback remove-all();
     /// Space used by offline downloads, e.g. "3.2 GB of 10 GB".
     in-out property <string> usage;
 }
@@ -3000,6 +3025,185 @@ component NavItem inherits Rectangle {
     nta := TouchArea { enabled: root.enabled; clicked => { if (!Device.touch) { fs.focus(); } root.clicked(); } }
 }
 
+/// A button of the TV layout's top bar.
+component TvTab inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    /// Only the icon shows; the label is for screen readers.
+    in property <bool> bare: false;
+    in property <bool> selected: false;
+    in property <bool> enabled: true;
+    in property <int> badge: 0;
+    /// Longer labels are cut short with "…".
+    in property <length> longest: 200px;
+    out property <bool> focused: fs.has-focus;
+    callback clicked();
+    property <color> ink: root.selected ? Palette.accent-foreground : Palette.foreground;
+    accessible-role: button;
+    accessible-label: root.badge > 0 ? root.label + ", " + root.badge + " new" : root.label;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    height: 44px;
+    width: row.preferred-width;
+    opacity: root.enabled ? 1 : 0.45;
+    border-radius: 2px;
+    background: root.selected ? Palette.accent-background : (ta.has-hover ? Palette.foreground.with-alpha(0.10) : transparent);
+    row := HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        spacing: 7px;
+        if root.icon.width > 0: Image {
+            source: root.icon;
+            colorize: root.ink;
+            width: 20px;
+            height: 20px;
+            y: (parent.height - self.height) / 2;
+        }
+        if !root.bare: Text {
+            text: root.label;
+            color: root.ink;
+            font-size: 14px * Scale.bar;
+            font-weight: 500;
+            max-width: root.longest;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+    }
+    if root.badge > 0: Rectangle {
+        x: parent.width - 15px;
+        y: 7px;
+        width: 9px;
+        height: 9px;
+        border-radius: 4.5px;
+        background: root.selected ? Palette.accent-foreground : Palette.accent-background;
+    }
+    fs := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Return || e.text == " " { if root.enabled { root.clicked(); } return accept; }
+            return reject;
+        }
+    }
+    Rectangle {
+        border-radius: 2px;
+        border-width: fs.has-focus ? 3px : 0px;
+        border-color: root.selected ? Palette.foreground : Palette.accent-text;
+    }
+    ta := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+/// The end of the TV layout's top bar: the other libraries, the server, and downloads on a computer.
+component TvMore inherits Rectangle {
+    in property <[Card]> libs;
+    in property <bool> downloads;
+    in property <bool> server;
+    in property <bool> enabled: true;
+    in property <bool> selected;
+    callback open-lib(Card);
+    callback open-downloads();
+    callback open-server();
+    property <int> rows: root.libs.length + (root.downloads ? 1 : 0) + (root.server ? 1 : 0);
+    width: tab.width;
+    height: 44px;
+    tab := TvTab {
+        label: "More";
+        selected: root.selected;
+        // Asked before opening: the menu takes the focus away from the button.
+        clicked => { if self.focused { DpadNav.menu-opened(0); } pop.show(); }
+    }
+    pop := PopupWindow {
+        close-policy: close-on-click-outside;
+        x: root.width - self.width;
+        y: root.height + 4px;
+        width: 260px;
+        height: min(Scale.window-h - 80px, root.rows * 46px + 14px);
+        FocusScope {
+            focus-on-tab-navigation: false;
+            key-pressed(e) => {
+                if e.text == Key.UpArrow { DpadNav.step(0); return accept; }
+                if e.text == Key.RightArrow { DpadNav.step(1); return accept; }
+                if e.text == Key.DownArrow { DpadNav.step(2); return accept; }
+                if e.text == Key.LeftArrow { DpadNav.step(3); return accept; }
+                if e.text == Key.Back || e.text == Key.Escape || e.text == Key.Backspace { pop.close(); return accept; }
+                return reject;
+            }
+            Rectangle {
+                background: Palette.alternate-background;
+                border-radius: 2px;
+                border-width: 1px;
+                border-color: Palette.control-border;
+                ScrollView {
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 8px;
+                        spacing: 2px;
+                        for l in root.libs: CardMenuRow {
+                            height: 44px;
+                            label: l.title;
+                            enabled: root.enabled;
+                            icon: l.subtitle == "livetv" ? @image-url("icons/live-tv.svg") : @image-url("icons/library.svg");
+                            clicked => { root.open-lib(l); pop.close(); }
+                        }
+                        if root.downloads: CardMenuRow {
+                            height: 44px;
+                            label: "Downloads";
+                            icon: @image-url("icons/download.svg");
+                            clicked => { root.open-downloads(); pop.close(); }
+                        }
+                        if root.server: CardMenuRow {
+                            height: 44px;
+                            label: "Server";
+                            enabled: root.enabled;
+                            icon: @image-url("icons/server.svg");
+                            clicked => { root.open-server(); pop.close(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// One choice in the TV layout's Filter panel, or a category in its Settings.
+component TvChoice inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    /// A list entry: plain, its text at the left.
+    in property <bool> entry: false;
+    callback clicked();
+    callback focus-in();
+    accessible-role: button;
+    accessible-label: root.label + (root.selected ? ", selected" : "");
+    accessible-action-default => { root.clicked(); }
+    height: 44px;
+    border-radius: 2px;
+    border-width: root.entry ? 0px : 1px;
+    border-color: Palette.control-border;
+    background: root.selected ? (root.entry ? Palette.control-hover : Palette.accent-background) : (ta.has-hover ? Palette.control-hover : transparent);
+    Text {
+        x: root.entry ? 14px : 6px;
+        width: parent.width - 2 * self.x;
+        text: root.label;
+        color: !root.selected ? Palette.foreground : root.entry ? Palette.accent-text : Palette.accent-foreground;
+        font-size: (root.entry ? 14px : 13px) * Scale.ctl;
+        font-weight: 500;
+        horizontal-alignment: root.entry ? left : center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    fs := FocusScope {
+        changed has-focus => { if self.has-focus { root.focus-in(); } }
+        key-pressed(e) => {
+            if e.text == Key.Return || e.text == " " { root.clicked(); return accept; }
+            return reject;
+        }
+    }
+    Rectangle {
+        border-radius: 2px;
+        border-width: fs.has-focus ? 3px : 0px;
+        border-color: root.selected && !root.entry ? Palette.foreground : Palette.accent-text;
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
 /// The Foyer wordmark.
 component Wordmark inherits Text {
     text: "FOYER";
@@ -3157,8 +3361,8 @@ export component AppWindow inherits Window {
     icon: @image-url("icons/app.png");
     // Phones and TVs have a fixed window, so no desktop minimum there. The minimum stays the same on the screen
     // whatever the interface size.
-    min-width: (Device.touch || Device.tv) ? 0px : (root.pip ? 240px : 600px) / Scale.ui;
-    min-height: (Device.touch || Device.tv) ? 0px : (root.pip ? 135px : 380px) / Scale.ui;
+    min-width: !Device.desktop ? 0px : (root.pip ? 240px : 600px) / Scale.ui;
+    min-height: !Device.desktop ? 0px : (root.pip ? 135px : 380px) / Scale.ui;
     preferred-width: 1180px;
     preferred-height: 720px;
     // opaque while playing so resize frames (fullscreen toggle) don't flash the backdrop through
@@ -3174,8 +3378,7 @@ export component AppWindow inherits Window {
     // so it tracks the drag exactly and can't be left half-way during a live resize.
     property <float> width-t: root.nav-pinned ? 1.0 : clamp((root.width - 880px) / 220px, 0.0, 1.0);
     // The menu button opens it over the content on narrow windows (animated; no resize involved).
-    // TV: the rail opens with its labels while the remote's focus is in it, and folds away when it moves on.
-    property <float> open-t: (root.nav-open || (Device.tv && DpadNav.in-nav)) ? 1.0 : 0.0;
+    property <float> open-t: root.nav-open ? 1.0 : 0.0;
     animate open-t { duration: Scale.reduce-motion ? 0ms : 160ms; easing: ease-out; }
     property <float> nav-t: max(root.width-t, root.open-t);
     property <bool> wide-nav: root.width-t > 0.99;
@@ -3197,7 +3400,41 @@ export component AppWindow inherits Window {
     /// The detail page's text column is too narrow for its rows of buttons side by side: stack them.
     /// (The picture takes 320 px beside an episode's text, 180 px beside a film's; plus margins.)
     property <bool> stack-actions: root.narrow || (root.width - root.pane-width - 72px - (detail.kind == "Episode" ? 320px : 180px)) < 680px;
-    property <length> pane-width: root.bottom-nav ? 0px : 76px + 168px * root.width-t;
+    /// TV: a bar along the top instead of the sidebar. It scrolls away with the page; a title's own page has none (Back
+    /// leaves it).
+    property <bool> tv-title: root.can-go-back && (root.page == "detail" || root.page == "sr-detail" || root.page == "sr-person" || root.page == "sr-issue" || root.page == "sr-user");
+    out property <bool> tv-bar: Device.tv && !root.full-player && root.page != "login" && !root.tv-title;
+    property <length> tv-bar-h: root.tv-bar && PageScroll.y > -1px ? 64px : 0px;
+    /// The libraries with their own button in the bar, and the rest (under More). Set from Rust.
+    in property <[Card]> tv-libs;
+    in property <[Card]> tv-more;
+    /// Which button of the bar, from the left, belongs to the open page. The remote goes there first.
+    out property <int> tv-tab: (Device.desktop && root.can-go-back ? 1 : 0)
+        + (root.page == "search" ? 0 : root.page == "home" ? 1
+            : root.tv-libs.length > 0 && root.current-lib == root.tv-libs[0].id ? 2 : root.tv-libs.length > 1 && root.current-lib == root.tv-libs[1].id ? 3
+            : 2 + root.tv-libs.length + (root.page == "grid" && root.fav-tabs.length > 0 ? 0
+                : root.seerr-on && root.in-seerr ? 1
+                : (root.seerr-on ? 2 : 1) + (root.page == "notifications" || root.page == "manage-alerts" ? (root.tv-any-more ? 1 : 0)
+                    : root.page == "settings" ? (root.tv-any-more ? 2 : 1) : 0)));
+    property <bool> tv-downloads: Device.downloads && (DownloadsUi.allowed || DownloadsUi.any);
+    property <bool> tv-any-more: root.tv-more.length > 0 || root.is-admin || root.tv-downloads;
+    property <bool> tv-in-more: root.page == "server" || root.page == "downloads" || root.page == "livetv" || root.page == "recordings"
+        || (root.page == "grid" && root.fav-tabs.length == 0 && !(root.tv-libs.length > 0 && root.current-lib == root.tv-libs[0].id) && !(root.tv-libs.length > 1 && root.current-lib == root.tv-libs[1].id));
+    /// Forgets the way back: what the bar opens is a place of its own.
+    callback nav-fresh();
+    /// A button of the bar was pressed. On the open page: back to its top, then into it. True to go on and open the page.
+    function tv-open(here: bool) -> bool {
+        if here && (root.nav-top() || !root.can-go-back) { DpadNav.enter-page(); return false; }
+        root.nav-fresh();
+        DpadNav.enter-page();
+        return true;
+    }
+    /// The Filter panel of a library or Favourites.
+    in-out property <bool> tv-filter: false;
+    property <bool> tv-sorting: root.lib-controls && root.fav-tabs.length == 0;
+    property <[string]> sorts: ["Name A–Z", "Name Z–A", "Recently added", "Newest release", "Oldest release", "Highest rated"];
+    property <string> tv-letter: root.tv-sorting ? root.lib-letter : root.fav-letter;
+    property <length> pane-width: root.bottom-nav || Device.tv ? 0px : 76px + 168px * root.width-t;
 
     // state
     in-out property <string> page: "login"; // login | home | grid | detail
@@ -3286,9 +3523,10 @@ export component AppWindow inherits Window {
     in-out property <int> hero-i: 0;
     /// Poster grids (Library, Favourites, Search, Requests): phones in portrait always show three across, like the
     /// prototype; everything else fits as many fixed-size cards as the width allows.
-    property <length> grid-avail: root.width - root.pane-width - 48px;
+    property <length> grid-avail: root.width - root.pane-width - 2 * root.gutter;
+    property <length> gutter: Device.tv ? 36px : 24px;
     property <bool> grid-three: Device.touch && root.narrow;
-    property <int> grid-cols: root.grid-three ? 3 : max(1, floor(root.grid-avail / (150px * Scale.factor + 14px)));
+    property <int> grid-cols: Device.tv ? Scale.across : root.grid-three ? 3 : max(1, floor(root.grid-avail / (150px * Scale.factor + 14px)));
     property <float> grid-fit: root.grid-three ? ((root.grid-avail - 28px) / 3) / (150px * Scale.factor) : 1.0;
     property <int> hero-at: root.hero-slides.length == 0 ? 0 : clamp(root.hero-i, 0, root.hero-slides.length - 1);
     property <int> hero-row: root.hero-slides.length == 0 ? -1 : root.hero-slides[root.hero-at].row;
@@ -3429,7 +3667,7 @@ export component AppWindow inherits Window {
     /// Back with nowhere to go back to: hide the app instead of closing it (Android).
     callback app-background();
     /// Something is open over the page; on TV the remote's focus moves into it (dpad 5).
-    property <bool> any-modal: root.confirm-open || root.sr-report-open || root.sr-request-open || CastUi.open
+    out property <bool> any-modal: root.tv-filter || root.confirm-open || root.sr-report-open || root.sr-request-open || CastUi.open
         || (CastUi.sheet && CastUi.active != "") || root.play-error != "" || root.sub-dialog-open || DvrUi.sheet || Prefs.pin-for >= 0 || Prefs.pw-open || Prefs.playlist-for != "";
     changed any-modal => { if Device.tv || DpadNav.pad { root.dpad(5); } }
     /// Changing this puts the remote's focus on the player's play / pause button.
@@ -3501,6 +3739,10 @@ export component AppWindow inherits Window {
     callback set-card-auto(bool);
     changed width => { Scale.window-w = self.width; root.pip-resized(); }
     init => { Scale.window-h = self.height; }
+    in-out property <bool> tv-mode: false;
+    callback set-tv-mode(bool);
+    in-out property <int> tv-across-index: 1;
+    callback set-tv-across(int);
     in property <bool> following: false;
     callback toggle-follow();
     in property <[string]> fav-tabs;
@@ -3949,6 +4191,7 @@ export component AppWindow inherits Window {
     property <float> page-op: 1.0;
     animate page-op { duration: Scale.reduce-motion ? 0ms : 150ms; easing: ease-out; }
     changed page => {
+        root.tv-filter = false;
         // Pages that can be pulled down to refresh.
         root.sync-pull();
         if root.page != "settings" { SettingsUi.query = ""; } if Device.desktop { root.page-op = 0.2; page-fade.running = true; } }
@@ -3986,6 +4229,7 @@ export component AppWindow inherits Window {
             }
             // Back / Escape closes whatever is open over the page first (the remote has no other way out).
             if e.text == Key.Back || e.text == Key.Escape {
+                if root.tv-filter { root.tv-filter = false; return accept; }
                 if root.confirm-open { root.confirm-open = false; return accept; }
                 if Prefs.pin-for >= 0 { Prefs.pin-for = -1; return accept; }
                 if Prefs.pw-open { Prefs.pw-open = false; return accept; }
@@ -4026,7 +4270,7 @@ export component AppWindow inherits Window {
                 }
                 // transport keys go to the player
                 if e.text == "f" || e.text == Key.F11 { root.full-screen = !root.full-screen; }
-                else if e.text == Key.Escape && root.full-screen { root.full-screen = false; }
+                else if e.text == Key.Escape && root.full-screen && !Device.tv-mode { root.full-screen = false; }
                 else if e.text == Key.Escape && root.pip { root.pip = false; }
                 else if e.text == Key.Escape || e.text == Key.Backspace || e.text == Key.Back { root.player-key("quit"); }
                 else if e.text == " " || e.text == Key.Return { if root.skip-kind != 0 { root.player-key("skip"); } else { root.player-key("pause"); } }
@@ -4068,7 +4312,7 @@ export component AppWindow inherits Window {
                 if e.text == Key.DownArrow { root.dpad(2); return accept; }
                 if e.text == Key.LeftArrow { root.dpad(3); return accept; }
                 // Back on a top-level page: first to the navigation rail, then out of the app.
-                if Device.tv && e.text == Key.Back && !DpadNav.in-nav { root.dpad(4); return accept; }
+                if Device.tv && root.tv-bar && !DpadNav.in-nav && (e.text == Key.Back || e.text == Key.Escape || e.text == Key.Backspace) { root.dpad(4); return accept; }
             }
             // Nothing left to go back to, with a video in the mini player: back to the video.
             if e.text == Key.Back && root.mini-shown {
@@ -4076,7 +4320,7 @@ export component AppWindow inherits Window {
                 return accept;
             }
             // Nothing left to go back to: hide the app. Letting Android close it left it unable to reopen.
-            if e.text == Key.Back && !root.full-player {
+            if (e.text == Key.Back || (Device.tv-mode && e.text == Key.Escape)) && !root.full-player {
                 root.app-background();
                 return accept;
             }
@@ -4443,8 +4687,93 @@ export component AppWindow inherits Window {
                     active: root.pull-page;
                 }
             }
+            if Device.tv: Rectangle {
+                height: root.tv-bar-h;
+                clip: true;
+                HorizontalLayout {
+                    width: parent.width;
+                    height: 64px;
+                    padding-left: root.gutter;
+                    padding-right: root.gutter - 11px;
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    spacing: 3px;
+                    // A remote has a Back button; a mouse needs one here.
+                    if Device.desktop && root.can-go-back: TvTab {
+                        label: "Back";
+                        bare: true;
+                        icon: @image-url("icons/back.svg");
+                        clicked => { root.go-back(); }
+                    }
+                    if root.width > 900px && !(Device.desktop && root.can-go-back): Wordmark {
+                        font-size: 19px * Scale.bar;
+                        letter-spacing: 3.6px;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    TvTab {
+                        label: "Search";
+                        icon: @image-url("icons/search.svg");
+                        enabled: !root.offline;
+                        selected: root.page == "search";
+                        clicked => { if root.tv-open(self.selected) { root.open-search(); } }
+                    }
+                    TvTab {
+                        label: "Home";
+                        enabled: !root.offline;
+                        selected: root.page == "home";
+                        clicked => { if root.tv-open(self.selected) { root.go-home(); } }
+                    }
+                    for lib in root.tv-libs: TvTab {
+                        label: lib.title;
+                        longest: max(64px, min(130px, (root.width - 640px) / 2));
+                        enabled: !root.offline;
+                        selected: root.current-lib == lib.id;
+                        clicked => { if root.tv-open(self.selected) { root.open-library(lib.id, lib.title); } }
+                    }
+                    TvTab {
+                        label: "Favourites";
+                        enabled: !root.offline;
+                        selected: root.page == "grid" && root.fav-tabs.length > 0;
+                        clicked => { if root.tv-open(self.selected) { root.open-favorites(); } }
+                    }
+                    if root.seerr-on: TvTab {
+                        label: "Requests";
+                        enabled: !root.offline;
+                        selected: root.in-seerr;
+                        clicked => { if root.tv-open(self.selected) { root.open-seerr(); } }
+                    }
+                    if root.tv-any-more: TvMore {
+                        libs: root.tv-more;
+                        downloads: root.tv-downloads;
+                        server: root.is-admin;
+                        enabled: !root.offline;
+                        selected: root.tv-in-more;
+                        open-lib(l) => {
+                            root.tv-open(false);
+                            if l.subtitle == "livetv" { root.open-item(l.id, "LiveTvView"); } else { root.open-library(l.id, l.title); }
+                        }
+                        open-downloads => { root.tv-open(false); root.open-downloads(); }
+                        open-server => { root.tv-open(false); root.open-server(); }
+                    }
+                    TvTab {
+                        label: "Alerts";
+                        bare: true;
+                        icon: @image-url("icons/bell.svg");
+                        badge: root.unread-count;
+                        selected: root.page == "notifications" || root.page == "manage-alerts";
+                        clicked => { if root.tv-open(root.page == "notifications") { root.open-notifications(); } }
+                    }
+                    TvTab {
+                        label: "Settings";
+                        bare: true;
+                        icon: @image-url("icons/settings.svg");
+                        selected: root.page == "settings";
+                        clicked => { if root.tv-open(self.selected) { root.open-settings(); } }
+                    }
+                }
+            }
             // Back appears only where there is somewhere to go back to
-            Rectangle {
+            if !Device.tv || (Device.desktop && root.tv-title): Rectangle {
                 height: root.can-go-back && root.page != "home" && !(root.page == "detail" && root.narrow) ? 54px : 0px;
                 clip: root.pull-off < 0.5px;
                 animate height { duration: Scale.reduce-motion ? 0ms : 150ms; easing: ease-out; }
@@ -4473,11 +4802,11 @@ export component AppWindow inherits Window {
                 mouse-drag-pan-enabled: true;
                 VerticalLayout {
                     alignment: start;
-                    padding: 22px;
-                    padding-top: (Device.desktop ? 24px : 0px) + root.pull-hold;
+                    padding: Device.tv ? root.gutter : 22px;
+                    padding-top: (Device.tv ? 4px : Device.desktop ? 24px : 0px) + root.pull-hold;
                     spacing: 20px;
                     padding-bottom: 24px + root.under-bar;
-                    if !Device.desktop: HorizontalLayout {
+                    if Device.touch: HorizontalLayout {
                         padding-top: 24px;
                         Wordmark {
                             font-size: 26px * Scale.text-scale;
@@ -4501,7 +4830,7 @@ export component AppWindow inherits Window {
                     }
                     if root.hero-slides.length > 0 && root.hero-card.title != "": Rectangle {
                         // never taller than the screen has room for (a TV or a small window at a large interface size)
-                        height: Device.touch ? 290px : min(Device.tv ? 380px : 340px, max(200px, root.height - 130px));
+                        height: Device.touch ? 290px : Device.tv ? 214px : min(340px, max(200px, root.height - 130px));
                         border-radius: 2px;
                         border-width: 1px;
                         border-color: Palette.border;
@@ -4627,7 +4956,7 @@ export component AppWindow inherits Window {
                                 TouchArea { clicked => { if !Roulette.spinning { root.hero-i = i; } } }
                             }
                         }
-                        if root.hero-slides.length > 1 && !Device.touch: Rectangle {
+                        if root.hero-slides.length > 1 && !Device.touch && !Device.tv: Rectangle {
                             x: 8px;
                             y: (parent.height - 44px) / 2;
                             width: 44px;
@@ -4638,7 +4967,7 @@ export component AppWindow inherits Window {
                             Text { text: "‹"; color: white; font-size: 28px; horizontal-alignment: center; vertical-alignment: center; }
                             TouchArea { clicked => { root.hero-step(-1); } }
                         }
-                        if root.hero-slides.length > 1 && !Device.touch: Rectangle {
+                        if root.hero-slides.length > 1 && !Device.touch && !Device.tv: Rectangle {
                             x: parent.width - 52px;
                             y: (parent.height - 44px) / 2;
                             width: 44px;
@@ -4725,7 +5054,7 @@ export component AppWindow inherits Window {
                         }
                     }
                     if DownloadsUi.rows.length == 0: Text {
-                        text: "Nothing downloaded yet. Use a title's Options menu (or press and hold / right-click a poster) to download it for offline play or as a file.";
+                        text: !Device.downloads ? "Foyer doesn't download on TVs." : "Nothing downloaded yet. Use a title's Options menu (or press and hold / right-click a poster) to download it for offline play or as a file.";
                         color: Palette.foreground;
                         opacity: 0.6;
                         wrap: word-wrap;
@@ -5141,7 +5470,7 @@ export component AppWindow inherits Window {
             if page == "grid": Rectangle {
               VerticalLayout {
               // title and filters stay put; only the posters scroll
-              if !root.narrow: Rectangle {
+              if !root.narrow && !Device.tv: Rectangle {
                 vertical-stretch: 0;
                 height: grid-head.preferred-height;
                 // The header rides down with the pull exactly as far as the posters do, so the panel opens above everything.
@@ -5237,11 +5566,41 @@ export component AppWindow inherits Window {
                 gridcol := VerticalLayout {
                     property <length> inner: grid-sv.visible-width - 48px;
                     alignment: start;
-                    padding: 24px;
+                    padding: root.gutter;
                     padding-top: 4px + root.pull-hold;
                     spacing: 12px;
                     padding-bottom: 24px + root.under-bar;
-                    if root.narrow: VerticalLayout {
+                    if Device.tv: HorizontalLayout {
+                        spacing: 10px;
+                        padding-bottom: 4px;
+                        Text {
+                            text: root.grid-title;
+                            font-size: 26px * Scale.text-scale;
+                            font-weight: 300;
+                            color: Palette.foreground;
+                            overflow: elide;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        if root.lib-controls && root.lib-total > 0: Text {
+                            text: root.lib-total + (root.lib-total == 1 ? " title" : " titles");
+                            color: Palette.foreground.with-alpha(0.72);
+                            font-size: 13px * Scale.text-scale;
+                            vertical-alignment: center;
+                        }
+                        for name[i] in root.fav-tabs: TvTab {
+                            label: name;
+                            selected: i == root.fav-tab;
+                            clicked => { root.fav-tab-picked(i); }
+                        }
+                        if root.lib-controls || root.fav-tabs.length > 0: PillButton {
+                            text: "Filter" + (root.tv-sorting && root.lib-genre-index > 0 ? " · " + root.lib-genres[root.lib-genre-index] : "")
+                                + (root.tv-letter != "" ? " · " + root.tv-letter : "")
+                                + (root.tv-sorting && root.lib-sort-index > 0 ? " · " + root.sorts[root.lib-sort-index] : "");
+                            clicked => { root.tv-filter = true; }
+                        }
+                    }
+                    if root.narrow && !Device.tv: VerticalLayout {
                         spacing: 12px;
                         padding-top: 20px;
                         padding-bottom: 8px;
@@ -5783,7 +6142,29 @@ export component AppWindow inherits Window {
             }
 
             // ---- settings ----
+            if page == "settings" && Device.tv: ScrollView {
+                x: 0px;
+                width: 250px;
+                VerticalLayout {
+                    alignment: start;
+                    padding-left: root.gutter;
+                    padding-right: 10px;
+                    padding-top: 6px;
+                    padding-bottom: 16px;
+                    spacing: 4px;
+                    for name[i] in Device.desktop ? ["Playback", "Library", "Appearance", "Requests", "Alerts", "Accounts", "Advanced", "About", "Shortcuts"] : ["Playback", "Library", "Appearance", "Requests", "Alerts", "Accounts", "Advanced", "About"]: TvChoice {
+                        entry: true;
+                        label: name;
+                        selected: SettingsUi.tab == i;
+                        // The category shows as soon as the remote reaches it.
+                        focus-in => { if SettingsUi.tab != i { SettingsUi.tab = i; PageScroll.y = 0px; } }
+                        clicked => { if SettingsUi.tab == i { DpadNav.step(1); } else { SettingsUi.tab = i; PageScroll.y = 0px; } }
+                    }
+                }
+            }
             if page == "settings": ScrollView {
+                x: Device.tv ? 250px : 0px;
+                width: parent.width - self.x;
                 content-y <=> PageScroll.y;
                 changed content-height => { PageScroll.range = self.content-height - self.height; }
                 mouse-drag-pan-enabled: true;
@@ -5791,16 +6172,18 @@ export component AppWindow inherits Window {
                 content-width: self.visible-width;
                 VerticalLayout {
                     padding: Device.touch ? 24px : 28px;
-                    padding-top: 24px;
+                    padding-left: Device.tv ? 12px : Device.touch ? 24px : 28px;
+                    padding-right: Device.tv ? root.gutter : Device.touch ? 24px : 28px;
+                    padding-top: Device.tv ? 6px : 24px;
                     spacing: 8px;
                     alignment: start;
                     padding-bottom: (Device.touch ? 24px : 28px) + root.under-bar;
-                    PageTitle { text: "SETTINGS"; }
-                    LineEdit {
+                    if !Device.tv: PageTitle { text: "SETTINGS"; }
+                    if !Device.tv: LineEdit {
                         placeholder-text: "Search settings";
                         text <=> SettingsUi.query;
                     }
-                    if SettingsUi.query == "": Rectangle {
+                    if SettingsUi.query == "" && !Device.tv: Rectangle {
                       height: 44px;
                       tabs := Flickable {
                         height: 44px;
@@ -5825,6 +6208,23 @@ export component AppWindow inherits Window {
                     }
                     if SettingsUi.shows(0): SettingGroup {
                         label: "Playback";
+                        if !Device.downloads && DownloadsUi.any: old := SettingRow {
+                            property <bool> sure: false;
+                            title: "Old downloads on this TV";
+                            description: "Foyer no longer downloads on TVs. " + (DownloadsUi.usage != "" ? DownloadsUi.usage + " used. " : "") + "Your server is not touched.";
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: end;
+                                Button {
+                                    text: "Watch them";
+                                    clicked => { root.open-downloads(); }
+                                }
+                                Button {
+                                    text: old.sure ? "Press again to delete" : "Delete";
+                                    clicked => { if old.sure { DownloadsUi.remove-all(); } else { old.sure = true; } }
+                                }
+                            }
+                        }
                         SettingRow {
                             title: "Default quality";
                             description: "Used for every video until you change it. Original plays the file as-is; Auto switches to a lower quality only when your connection can't keep up.";
@@ -5913,7 +6313,7 @@ export component AppWindow inherits Window {
                                 selected => { Prefs.changed(); }
                             }
                         }
-                        SettingRow {
+                        if Device.downloads: SettingRow {
                             title: "Downloads at the same time";
                             description: "How many files download together, also within one season or series.";
                             Dropdown {
@@ -5923,7 +6323,7 @@ export component AppWindow inherits Window {
                                 selected => { Prefs.changed(); }
                             }
                         }
-                        SettingRow {
+                        if Device.downloads: SettingRow {
                             title: "Smart downloads";
                             description: "For a series you already keep offline, Foyer downloads the next unwatched episodes by itself (when Foyer starts and after you watch one).";
                             Dropdown {
@@ -5933,7 +6333,7 @@ export component AppWindow inherits Window {
                                 selected => { Prefs.changed(); }
                             }
                         }
-                        SettingRow {
+                        if Device.downloads: SettingRow {
                             title: "Delete watched downloads";
                             description: "Removes an offline episode from this device once you have watched it.";
                             ToggleSwitch {
@@ -5941,7 +6341,7 @@ export component AppWindow inherits Window {
                                 toggled(c) => { Prefs.changed(); }
                             }
                         }
-                        SettingRow {
+                        if Device.downloads: SettingRow {
                             title: "Offline storage limit";
                             description: "No new offline downloads start once the downloads kept on this device reach this size.";
                             Dropdown {
@@ -5951,7 +6351,7 @@ export component AppWindow inherits Window {
                                 selected => { Prefs.changed(); }
                             }
                         }
-                        if !Device.desktop: SettingRow {
+                        if !Device.desktop && Device.downloads: SettingRow {
                             title: "Download on Wi-Fi only";
                             description: "New downloads wait while the connection is metered (mobile data).";
                             ToggleSwitch {
@@ -6131,6 +6531,24 @@ export component AppWindow inherits Window {
                     }
                     if SettingsUi.shows(2): SettingGroup {
                         label: "Appearance";
+                        if Device.desktop: SettingRow {
+                            title: "TV mode";
+                            description: "For a computer connected to a TV: the TV layout with large text, full screen, for a remote, a controller or the arrow keys. A mouse still works. F11 leaves full screen.";
+                            ToggleSwitch {
+                                checked <=> root.tv-mode;
+                                toggled(c) => { root.set-tv-mode(c); }
+                            }
+                        }
+                        if Device.tv: SettingRow {
+                            title: "Posters across";
+                            description: "How many fit side by side on Home and in lists.";
+                            Dropdown {
+                                width: 200px;
+                                model: ["5", "6", "7"];
+                                current-index <=> root.tv-across-index;
+                                selected => { root.set-tv-across(self.current-index); }
+                            }
+                        }
                         if Seasonal.event != 0: SettingRow {
                             title: "Seasonal effects";
                             description: "Decorations on the logo, the seek bar and Home during UK holidays. This switch only appears during one, and your choice is kept for the rest.";
@@ -6139,7 +6557,7 @@ export component AppWindow inherits Window {
                                 toggled(c) => { Seasonal.set-on(c); }
                             }
                         }
-                        SettingRow {
+                        if !Device.tv: SettingRow {
                             title: "Keep sidebar open";
                             description: "Always show the sidebar with labels. Otherwise it grows and shrinks smoothly with the window width.";
                             ToggleSwitch {
@@ -6147,7 +6565,7 @@ export component AppWindow inherits Window {
                                 toggled(c) => { root.set-nav-pinned(c); }
                             }
                         }
-                        SettingRow {
+                        if !Device.tv: SettingRow {
                             title: "Banner on hover";
                             description: "Hovering a poster fades the background to that film or series' banner art (episodes use their series' banner).";
                             ToggleSwitch {
@@ -6165,7 +6583,7 @@ export component AppWindow inherits Window {
                                 selected => { root.set-ui-scale(self.current-index); }
                             }
                         }
-                        SettingRow {
+                        if !Device.tv: SettingRow {
                             title: "Poster size";
                             description: "Scales only the posters on the home screen and in lists, on top of the interface size.";
                             Dropdown {
@@ -6175,7 +6593,7 @@ export component AppWindow inherits Window {
                                 selected => { root.set-card-scale(self.current-index); }
                             }
                         }
-                        SettingRow {
+                        if !Device.tv: SettingRow {
                             title: "Auto-size posters";
                             description: "Shrink posters when the window is small. The size above becomes the maximum; posters never grow past it.";
                             ToggleSwitch {
@@ -6185,7 +6603,7 @@ export component AppWindow inherits Window {
                         }
                         SettingRow {
                             title: "Accent colour";
-                            description: Device.linux ? "The colour the whole app is built around. Keep Foyer's own, or pick yours." : Device.desktop ? "The colour the whole app is built around. Match your Windows accent colour, or pick your own." : "The colour the whole app is built around. Follow your phone's Material You colour (from your wallpaper), or pick your own.";
+                            description: Device.linux ? "The colour the whole app is built around. Keep Foyer's own, or pick yours." : Device.desktop ? "The colour the whole app is built around. Match your Windows accent colour, or pick your own." : Device.tv ? "The colour the whole app is built around. Follow the system's, or pick your own." : "The colour the whole app is built around. Follow your phone's Material You colour (from your wallpaper), or pick your own.";
                             Dropdown {
                                 width: min(230px, Scale.window-w - 80px);
                                 model: [Device.linux ? "Foyer brass" : Device.desktop ? "Match Windows" : (Device.touch ? "Material You" : "Match system"), "Pick a colour"];
@@ -6510,7 +6928,7 @@ export component AppWindow inherits Window {
                         label: "Servers";
                         SettingRow {
                             title: "Multiple servers";
-                            description: "Keep several servers signed in and switch between them from the sidebar.";
+                            description: Device.tv ? "Keep several servers signed in and switch between them here." : "Keep several servers signed in and switch between them from the sidebar.";
                             divider: root.multi-server;
                             ToggleSwitch {
                                 checked <=> root.multi-server;
@@ -6534,6 +6952,11 @@ export component AppWindow inherits Window {
                             for name[i] in root.server-list: SettingRow {
                                 title: name;
                                 description: i == root.active-server ? "In use" : "";
+                                // Elsewhere the sidebar has a list for this.
+                                if Device.tv && i != root.active-server: Button {
+                                    text: "Use";
+                                    clicked => { root.switch-to-server(i); }
+                                }
                                 Button {
                                     text: "Remove";
                                     clicked => { root.remove-server(i); }
@@ -8129,7 +8552,7 @@ export component AppWindow inherits Window {
                             // The dissolving still is drawn in 8px slices (whole device pixels at the usual Android densities).
                             property <int> slices: max(1, round(min(self.width * detail.poster.height / max(1, detail.poster.width), 280px) / 8px));
                             x: self.banner ? 0px : 24px;
-                            y: self.banner ? 0px : (root.narrow ? 66px : 60px);
+                            y: self.banner ? 0px : (root.narrow ? 66px : Device.tv ? 36px : 60px);
                             width: self.banner ? parent.width : (root.narrow ? 124px : (detail.kind == "Episode" ? 320px : 180px));
                             height: self.banner ? self.slices * 8px : (root.narrow ? self.width * 1.5 : (detail.kind == "Episode" ? 180px : 270px));
                             border-radius: self.banner ? 0px : 2px;
@@ -8671,7 +9094,7 @@ export component AppWindow inherits Window {
             clicked => { root.nav-open = false; }
         }
         GlassSurface {
-            visible: !root.bottom-nav || root.nav-open;
+            visible: !Device.tv && (!root.bottom-nav || root.nav-open);
             // Phones: the menu is a full page above the bottom bar. Elsewhere it is a rail that expands over the content.
             x: 0px;
             y: 0px;
@@ -10071,6 +10494,68 @@ export component AppWindow inherits Window {
         }
     }
 
+    // ---------------- TV: sort, genre and first letter of a library ----------------
+    if root.tv-filter: Rectangle {
+        background: #000000b0;
+        TouchArea { clicked => { root.tv-filter = false; } }
+        Rectangle {
+            x: parent.width - self.width;
+            width: min(440px, parent.width);
+            background: Palette.alternate-background;
+            TouchArea { }
+            Rectangle { x: 0px; width: 1px; background: Palette.control-border; }
+            ScrollView {
+                mouse-drag-pan-enabled: true;
+                content-width: self.visible-width;
+                VerticalLayout {
+                    alignment: start;
+                    padding: 24px;
+                    padding-top: 16px;
+                    spacing: 8px;
+                    Text {
+                        text: "Filter";
+                        font-size: 22px * Scale.text-scale;
+                        font-weight: 300;
+                        color: Palette.foreground;
+                    }
+                    if root.tv-sorting: Heading { text: "SORT BY"; }
+                    if root.tv-sorting: GridLayout {
+                        spacing: 8px;
+                        for name[i] in root.sorts: TvChoice {
+                            row: floor(i / 2);
+                            col: mod(i, 2);
+                            label: name;
+                            selected: root.lib-sort-index == i;
+                            clicked => { root.lib-sort-index = i; root.lib-sort-changed(i); }
+                        }
+                    }
+                    Heading { text: "STARTS WITH"; }
+                    GridLayout {
+                        spacing: 6px;
+                        for l[i] in ["All", "#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"]: TvChoice {
+                            row: floor(i / 7);
+                            col: mod(i, 7);
+                            label: l;
+                            selected: l == "All" ? root.tv-letter == "" : root.tv-letter == l;
+                            clicked => { if root.tv-sorting { root.lib-letter-picked(l); } else { root.fav-letter-picked(l); } }
+                        }
+                    }
+                    if root.tv-sorting && root.lib-genres.length > 1: Heading { text: "GENRE"; }
+                    if root.tv-sorting && root.lib-genres.length > 1: GridLayout {
+                        spacing: 8px;
+                        for name[i] in root.lib-genres: TvChoice {
+                            row: floor(i / 2);
+                            col: mod(i, 2);
+                            label: name;
+                            selected: root.lib-genre-index == i;
+                            clicked => { root.lib-genre-index = i; root.lib-genre-changed(i); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // ---------------- offline banner ----------------
     if root.offline && root.page != "login": Rectangle {
         y: root.height - self.height - (root.bottom-nav ? 108px : 16px) - root.inset-bottom - root.mini-lift;
@@ -10093,7 +10578,7 @@ export component AppWindow inherits Window {
             x: 46px;
             width: parent.width - 46px - 110px;
             height: parent.height;
-            text: "You're offline. Showing your downloads.";
+            text: Device.downloads || DownloadsUi.any ? "You're offline. Showing your downloads." : "Can't reach your server.";
             color: Palette.accent-foreground;
             font-size: 13px * Scale.text-scale;
             vertical-alignment: center;

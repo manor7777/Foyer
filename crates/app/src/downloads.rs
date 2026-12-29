@@ -278,9 +278,17 @@ async fn fetch_one(client: &Client, uid: &str, id: &str, offline: bool, ctx: &Ct
     Ok(())
 }
 
+/// A TV or streaming stick has a few GB for everything: nothing is downloaded there. A computer in TV mode still can.
+pub fn no_downloads() -> bool {
+    platform::form_factor() == platform::FormFactor::Tv
+}
+
 impl Ctx {
     /// Queues `id` (an item, season or series). Called from the menus and the detail page.
     pub fn dl_start(&self, id: String, offline: bool) {
+        if no_downloads() {
+            return;
+        }
         // The server answers a blank id with something that isn't a title, which then fails with a 404.
         if id.is_empty() {
             return self.dl_toast("Couldn't start the download: no title was chosen.".into());
@@ -326,6 +334,9 @@ impl Ctx {
 
     /// Picks up downloads that were under way when Foyer last closed; the part already fetched is kept.
     pub fn dl_resume(&self) {
+        if no_downloads() {
+            return;
+        }
         let Some((client, uid)) = self.session() else { return };
         let mut queued: [Vec<(String, String)>; 2] = Default::default();
         for e in LIST.lock().unwrap().iter_mut().filter(|e| e.state == 3 && e.error == INTERRUPTED && (e.server.is_empty() || e.server == client.base())) {
@@ -501,6 +512,14 @@ impl Ctx {
         self.dl_sync_ui();
     }
 
+    /// Settings on a TV: everything downloaded before Foyer stopped downloading there.
+    pub fn dl_remove_all(&self) {
+        let all: Vec<(String, bool)> = LIST.lock().unwrap().iter().map(|e| (e.id.clone(), e.offline)).collect();
+        for (id, offline) in all {
+            self.dl_remove(id, offline);
+        }
+    }
+
     pub fn dl_set_paused(&self, on: bool) {
         PAUSED.store(on, Ordering::SeqCst);
         self.dl_sync_ui();
@@ -515,6 +534,9 @@ impl Ctx {
     /// this device (up to the chosen count), and deletes watched copies if asked. Runs at start and after
     /// each playback. Needs the server; with no connection it does nothing.
     pub fn dl_smart_sync(&self) {
+        if no_downloads() {
+            return;
+        }
         let (n, remove) = {
             let s = self.st.lock().unwrap();
             (foyer_core::SMART_EPISODES[s.cfg.smart_downloads.min(foyer_core::SMART_EPISODES.len() - 1)], s.cfg.smart_remove_watched)

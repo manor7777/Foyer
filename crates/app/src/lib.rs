@@ -969,6 +969,48 @@ fn apply_ui_scale(ui: &AppWindow, scale: f32) {
     }
 }
 
+/// Settings > Appearance > TV mode on a computer: the interface as large as on a TV, whatever the window's size.
+/// Called now and then, as the window can be resized or moved to another screen.
+fn fit_tv_mode(ui: &AppWindow, setting: usize) {
+    let w = ui.window();
+    let scale = if ui.get_tv_mode() && !ui.get_pip() {
+        let size = w.size().to_logical(system_scale(w));
+        if size.width < 1.0 || size.height < 1.0 {
+            return;
+        }
+        foyer_core::tv_ui_scale(setting, (size.width, size.height))
+    } else {
+        fitting_ui_scale(setting, platform::short_side())
+    };
+    if (scale / i_slint_core::api::ui_scale() - 1.0).abs() > 0.005 {
+        apply_ui_scale(ui, scale);
+    }
+}
+
+/// Turns the TV layout on or off on a computer.
+pub fn show_tv_mode(ui: &AppWindow, on: bool) {
+    let device = ui.global::<Device>();
+    device.set_tv_mode(on);
+    device.set_tv(on);
+    ui.set_tv_mode(on);
+}
+
+/// The libraries, for the sidebar and for the TV layout's bar: shows and films (else the first two that are not live TV)
+/// get a button, the rest go under More.
+pub fn show_libraries(ui: &AppWindow, libs: Vec<Card>) {
+    let kind = |k: &str| libs.iter().position(|l| l.subtitle == k);
+    let mut bar: Vec<usize> = [kind("tvshows"), kind("movies")].into_iter().flatten().collect();
+    for (i, _) in libs.iter().enumerate().filter(|(_, l)| l.subtitle != "livetv") {
+        if bar.len() < 2 && !bar.contains(&i) {
+            bar.push(i);
+        }
+    }
+    let more: Vec<Card> = libs.iter().enumerate().filter(|(i, _)| !bar.contains(i)).map(|(_, l)| l.clone()).collect();
+    ui.set_tv_libs(ModelRc::new(VecModel::from(bar.iter().map(|i| libs[*i].clone()).collect::<Vec<_>>())));
+    ui.set_tv_more(ModelRc::new(VecModel::from(more)));
+    ui.set_libraries(ModelRc::new(VecModel::from(libs)));
+}
+
 impl Ctx {
     fn new(ui: Weak<AppWindow>, rt: Handle, surface: player::Surface, cfg: Config, headless: bool) -> Ctx {
         Ctx {
@@ -1128,6 +1170,7 @@ impl Ctx {
         self.sync_servers(ui);
         self.st.lock().unwrap().nav.clear();
         self.navigate(Page::Downloads, true);
+        enter_page();
     }
 
     /// A client for playing downloaded files when there is no session.
@@ -1733,7 +1776,7 @@ impl Ctx {
                         c
                     })
                     .collect();
-                ctx.post(my, move |ui| ui.set_libraries(cards_model(&libs)));
+                ctx.post(my, move |ui| show_libraries(ui, libs.iter().map(to_card).collect()));
             }
             let hidden = ctx.st.lock().unwrap().cfg.hidden_rows.clone();
             let shown = |name: &str| !hidden.iter().any(|h| h == name);
@@ -2475,6 +2518,9 @@ impl Ctx {
         ui.set_sub_lang_index(s.cfg.sub_lang as i32);
         ui.set_material_index(s.cfg.material as i32);
         ui.set_nav_pinned(s.cfg.nav_pinned);
+        let across = s.cfg.tv_across.min(foyer_core::TV_ACROSS.len() - 1);
+        ui.set_tv_across_index(across as i32);
+        ui.global::<Scale>().set_across(foyer_core::TV_ACROSS[across]);
         ui.set_hover_backdrop(s.cfg.hover_backdrop);
         ui.set_match_refresh(s.cfg.match_refresh);
         ui.set_cec_on(s.cfg.cec);
@@ -3224,12 +3270,13 @@ impl Ctx {
         offline_sync::flush(self);
         self.dl_smart_sync();
         ui.set_offline(false);
-        ui.global::<DownloadsUi>().set_allowed(user.can_download());
+        ui.global::<DownloadsUi>().set_allowed(user.can_download() && !downloads::no_downloads());
         ui.set_is_admin(user.is_admin());
         ui.set_user_name(user.name.into());
         ui.set_login_error("".into());
         self.sync_servers(ui);
         self.go_home();
+        enter_page();
     }
 
     /// Emby Connect: sign in to the emby.media account, then pick one of its servers.
@@ -3826,6 +3873,9 @@ impl Ctx {
             if max {
                 w.set_maximized(true);
             }
+            if ui.get_tv_mode() {
+                w.set_fullscreen(true);
+            }
         }
     }
 
@@ -4348,7 +4398,7 @@ impl Ctx {
                     });
                 }
                 // Leave full screen with the player, otherwise the browse pages have no window controls.
-                if ui.window().is_fullscreen() {
+                if ui.window().is_fullscreen() && !ui.get_tv_mode() {
                     ui.window().set_fullscreen(false);
                 }
                 if let Some((id, m)) = error {
@@ -5754,23 +5804,85 @@ pub(crate) fn background_check() {
 
 // ---------------------------------------------------------------- main
 
+thread_local! {
+    /// TV: a page was opened from the bar; until then, wait for it and move the focus into it.
+    static ENTER: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+}
+
+fn enter_page() {
+    ENTER.with(|e| e.set(Some(Instant::now() + Duration::from_secs(15))));
+}
+
+/// Tells the focus code which layout is on screen. Dialogs and the player have no bar.
+fn nav_layout(ui: &AppWindow) {
+    let bar = ui.get_tv_bar() && !ui.get_any_modal();
+    tvnav::set_layout(ui.global::<Device>().get_tv(), bar.then(|| ui.get_tv_tab().max(0) as usize));
+}
+
+/// After the focus may have moved: whether it is in the navigation, and which settings row it is on.
+fn nav_note(ui: &AppWindow) {
+    let nav = ui.global::<DpadNav>();
+    nav.set_in_nav(tvnav::focus_in_nav(ui.window()));
+    let (x, y) = if ui.global::<Device>().get_tv() { tvnav::mark(ui.window()) } else { None }.map_or((-1.0, -100_000.0), |(x, y)| (x, y - nav.get_content_top()));
+    nav.set_mark_x(x);
+    nav.set_mark_y(y);
+}
+
+/// To the TV layout's bar, which shows at the top of a page only.
+fn to_bar(ui: &AppWindow) {
+    ui.global::<PageScroll>().set_y(0.0);
+    tvnav::focus_start(ui.window(), true);
+}
+
+/// TV: there is no pointer, so focus must always be somewhere or the remote does nothing. Slint drops the focus when the
+/// focused control goes away (the sign-in form after signing in, a page that was left): put it back where the remote was,
+/// in the navigation or the page. Run every 250 ms.
+fn keep_focus(ui: &AppWindow, was_in_nav: &std::cell::Cell<bool>) {
+    // While a page is being put back, or more entries load, the focus is about to be set.
+    if !ui.global::<Device>().get_tv() || ui.get_full_player() || RESTORE.with(|r| r.borrow().is_some()) || FOLLOW.with(|f| f.borrow().is_some()) {
+        return;
+    }
+    nav_layout(ui);
+    let w = ui.window();
+    if let Some(until) = ENTER.with(|e| e.get()) {
+        let ready = !ui.get_busy() && !ui.get_any_modal();
+        if (ready && tvnav::focus_page(w, false)) || Instant::now() > until {
+            ENTER.with(|e| e.set(None));
+        }
+    }
+    if tvnav::has_focus(w) {
+        was_in_nav.set(tvnav::focus_in_nav(w));
+    } else {
+        tvnav::focus_start(w, was_in_nav.get());
+    }
+    nav_note(ui);
+}
+
 /// TV remote: arrows move focus to the nearest control that way (tvnav.rs); 4 = to the navigation
 /// rail; 5 = into a dialog that just opened. Run after the current key event has finished, not from inside its handler.
-fn wire_dpad(ui: &AppWindow) {
+pub fn wire_dpad(ui: &AppWindow) {
     let step = |weak: Weak<AppWindow>, dir: i32| {
         // A dialog that just opened is only built on the next frame; give it a moment.
         slint::Timer::single_shot(Duration::from_millis(if dir == 5 { 120 } else { 0 }), move || {
             let Some(ui) = weak.upgrade() else { return };
             let w = ui.window();
+            nav_layout(&ui);
+            if dir < 5 {
+                ENTER.with(|e| e.set(None));
+            }
             if dir == 4 {
-                tvnav::focus_start(w, true);
+                to_bar(&ui);
             } else if dir == 5 {
                 tvnav::settle(w);
-            } else if !tvnav::step(w, dir) && dir == tvnav::UP && ui.get_page() == "home" {
-                // Nothing further up: the wordmark is there, which only a pointer can tap.
-                ui.global::<Roulette>().invoke_tapped_by_remote();
+            } else if !tvnav::step(w, dir) && dir == tvnav::UP {
+                if ui.get_tv_bar() && !ui.get_any_modal() && !tvnav::focus_in_nav(w) {
+                    to_bar(&ui);
+                } else if ui.get_page() == "home" {
+                    // Nothing further up: the wordmark is there, which only a pointer can tap.
+                    ui.global::<Roulette>().invoke_tapped_by_remote();
+                }
             }
-            ui.global::<DpadNav>().set_in_nav(tvnav::focus_in_nav(w));
+            nav_note(&ui);
         });
     };
     let weak = ui.as_weak();
@@ -5796,7 +5908,13 @@ fn wire_dpad(ui: &AppWindow) {
             follow_more(&ui);
         }
     });
-    ui.on_app_background(platform::move_to_back);
+    ui.global::<DpadNav>().on_enter_page(enter_page);
+    let weak = ui.as_weak();
+    ui.on_app_background(move || match weak.upgrade() {
+        // A computer in TV mode: Back leaves full screen, where the window can be closed or minimised.
+        Some(ui) if ui.get_tv_mode() => ui.window().set_fullscreen(false),
+        _ => platform::move_to_back(),
+    });
 }
 
 /// Starts the app. Shared by the desktop `main` and the Android activity entry point.
@@ -5838,28 +5956,6 @@ pub fn run() -> Result<(), slint::PlatformError> {
         ui.on_playing_changed(platform::set_landscape);
     }
     wire_dpad(&ui);
-    // TV: there is no pointer, so focus must always be somewhere or the remote does nothing. Slint drops
-    // the focus when the focused control goes away (the sign-in form after signing in, a page that was
-    // left); put it back: on the navigation rail at start, else where the remote was (rail or page).
-    let tv_focus = slint::Timer::default();
-    if platform::form_factor() == platform::FormFactor::Tv {
-        let weak = ui.as_weak();
-        let last_in_nav = std::cell::Cell::new(true);
-        tv_focus.start(slint::TimerMode::Repeated, Duration::from_millis(250), move || {
-            let Some(ui) = weak.upgrade() else { return };
-            // While a page is being put back, or more entries load, the focus is about to be set.
-            if ui.get_full_player() || RESTORE.with(|r| r.borrow().is_some()) || FOLLOW.with(|f| f.borrow().is_some()) {
-                return;
-            }
-            let w = ui.window();
-            if tvnav::has_focus(w) {
-                last_in_nav.set(tvnav::focus_in_nav(w));
-            } else {
-                tvnav::focus_start(w, last_in_nav.get());
-            }
-            ui.global::<DpadNav>().set_in_nav(tvnav::focus_in_nav(w));
-        });
-    }
     notes::serve_instance(instance_lock, ui.as_weak());
 
     player::set_log(applog);
@@ -5944,10 +6040,62 @@ pub fn run() -> Result<(), slint::PlatformError> {
     *PICTURES.lock().unwrap() = cfg.pictures.clone();
     *VERSIONS.lock().unwrap() = cfg.versions.clone();
     // Before the window opens, so its first frame already has the chosen size.
+    let tv_mode = cfg.tv_mode && platform::form_factor() == platform::FormFactor::Desktop;
+    if tv_mode {
+        show_tv_mode(&ui, true);
+    }
     let ui_scale = fitting_ui_scale(cfg.ui_scale, platform::short_side());
     i_slint_core::api::init_ui_scale(ui_scale);
     ui.global::<Scale>().set_ui(ui_scale);
     let ctx = Ctx::new(ui.as_weak(), rt.handle().clone(), surface, cfg, false);
+    // The TV layout: keeps the focus somewhere, and on a computer keeps the interface as large as on a TV.
+    let tv_timer = slint::Timer::default();
+    // TV mode opens full screen, once there is a window (it can start hidden in the tray).
+    let go_full = std::rc::Rc::new(std::cell::Cell::new(tv_mode));
+    {
+        let (c, go_full, was_in_nav) = (ctx.clone(), go_full.clone(), std::cell::Cell::new(false));
+        tv_timer.start(slint::TimerMode::Repeated, Duration::from_millis(250), move || {
+            let Some(ui) = c.ui.upgrade() else { return };
+            if ui.get_tv_mode() && ui.window().is_visible() {
+                if go_full.take() {
+                    ui.window().set_fullscreen(true);
+                }
+                let setting = c.st.lock().unwrap().cfg.ui_scale;
+                fit_tv_mode(&ui, setting);
+            }
+            keep_focus(&ui, &was_in_nav);
+        });
+    }
+    let c = ctx.clone();
+    ui.on_nav_fresh(move || {
+        let mut s = c.st.lock().unwrap();
+        s.nav.clear();
+        s.nav_left.clear();
+    });
+    let c = ctx.clone();
+    ui.on_set_tv_mode(move |on| {
+        c.update_cfg(|cfg| cfg.tv_mode = on);
+        let (c, go_full) = (c.clone(), go_full.clone());
+        // Once this event is done with: everything on screen changes.
+        slint::Timer::single_shot(Duration::ZERO, move || {
+            let Some(ui) = c.ui.upgrade() else { return };
+            show_tv_mode(&ui, on);
+            go_full.set(on);
+            if !on {
+                ui.window().set_fullscreen(false);
+                let setting = c.st.lock().unwrap().cfg.ui_scale;
+                fit_tv_mode(&ui, setting);
+            }
+        });
+    });
+    let c = ctx.clone();
+    ui.on_set_tv_across(move |i| {
+        let i = (i.max(0) as usize).min(foyer_core::TV_ACROSS.len() - 1);
+        c.update_cfg(|cfg| cfg.tv_across = i);
+        if let Some(ui) = c.ui.upgrade() {
+            ui.global::<Scale>().set_across(foyer_core::TV_ACROSS[i]);
+        }
+    });
     #[cfg(target_os = "android")]
     {
         *LIVE.lock().unwrap() = Some(ctx.clone());
@@ -6127,6 +6275,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
         d.on_remove(move |id, offline| c3.dl_remove(id.to_string(), offline));
         let c4 = c.clone();
         d.on_play(move |id| c4.play(id.to_string(), true, false));
+        let c5 = c.clone();
+        d.on_remove_all(move || c5.dl_remove_all());
         let cr = c.clone();
         d.on_retry(move |id, offline| cr.dl_retry(id.to_string(), offline));
         let cp = c.clone();
@@ -6518,7 +6668,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         // Once the drop-down has closed and this event is done with: everything on screen moves.
         slint::Timer::single_shot(Duration::ZERO, move || {
             if let Some(ui) = ui.upgrade() {
-                apply_ui_scale(&ui, fitting_ui_scale(i, platform::short_side()));
+                fit_tv_mode(&ui, i);
             }
         });
     });

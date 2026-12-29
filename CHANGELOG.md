@@ -2,6 +2,28 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.40.0
+
+**A layout made for TVs** (Android TV and Google TV, and Windows and Linux with TV mode on)
+- **A bar along the top replaces the side menu**: Search, Home, your TV shows and films, Favourites, Requests, then More for other libraries, Live TV and the server. It scrolls away with the page. **Back** goes to it from anywhere on a page, and Back again leaves Foyer.
+- **More fits on the screen.** Six posters side by side instead of three, on Home and in lists. Choose 5, 6 or 7 in **Settings > Appearance > Posters across**, which replaces Poster size there. The Home banner is shorter, so the first row shows below it.
+- **The remote goes where you expect.** Down enters a row at its first poster, or at the one you were last on. The Home banner no longer holds on to the remote: Up is the bar, Down is the first row.
+- **Library and Favourites pages have one Filter button** instead of a search box, two lists and a strip of letters. Search is in the bar.
+- **Settings has its categories down the left** and the options beside them. Right goes into the options and Left comes back. The whole row you are on lights up.
+
+**TV mode on a computer** (Windows and Linux)
+- **Settings > Appearance > TV mode** gives a computer connected to a TV the same layout, full screen and at TV size. It works with a remote, a controller, the arrow keys or a mouse. F11 leaves full screen, and Foyer opens in TV mode until you switch it off. It is off to begin with.
+- Downloads still work in TV mode. They are under More.
+
+**No downloads on TVs** (Android TV and Google TV)
+- TVs and streaming sticks have very little storage, so downloading is gone there, including smart downloads. If a TV still has old downloads, watch or delete them in **Settings > Playback**.
+
+Phones and tablets keep their layout.
+
+**Accessibility** (the TV layout)
+- Every button in the bar, the Filter panel and the list of settings categories is at least 44 px high, has a visible focus ring and has a name for screen readers, including the buttons that show only an icon.
+- The bar and the Filter panel appear without sliding, whatever the reduced-motion setting.
+
 ## Foyer 0.39.0
 
 **When the next episode airs** (Windows, Linux and Android)
