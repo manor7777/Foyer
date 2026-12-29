@@ -186,6 +186,16 @@ fn main() {
                 .collect();
             ui.set_episodes(slint::ModelRc::new(slint::VecModel::from(eps)));
         }
+        // The buttons of a season's page, or with PREVIEW_SERIES=1 of a series'.
+        ui.set_season_play(0);
+        ui.set_season_play_label("Play S1:E1".into());
+        if std::env::var("PREVIEW_SERIES").is_ok() {
+            let mut d = ui.get_detail();
+            (d.kind, d.title, d.subtitle, d.playable) = ("Series".into(), "Star Trek: Discovery".into(), "".into(), false);
+            ui.set_detail(d);
+            ui.set_series_play_id("e1".into());
+            ui.set_series_play_label("Resume S12:E10".into());
+        }
         // PREVIEW_PEOPLE=1: a cast.
         if std::env::var("PREVIEW_PEOPLE").is_ok() {
             let cast: Vec<foyer::Card> = (1..=9).map(|i| foyer::Card { id: format!("p{i}").into(), kind: "Person".into(), title: format!("Actor {i}").into(), subtitle: "Role".into(), ..Default::default() }).collect();

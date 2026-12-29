@@ -4071,6 +4071,7 @@ export component AppWindow inherits Window {
     callback go-home();
     callback search(string);
     callback play(string, bool, bool); // id, resume, transcode
+    callback shuffle(string, string, string); // id, kind (Series or Season), series id
     callback select-season(int);
     callback sign-out();
     callback switch-server();
@@ -8731,6 +8732,12 @@ export component AppWindow inherits Window {
                                     primary: true;
                                     focus-on-show: true;
                                     clicked => { root.play(root.episodes[root.season-play].id, root.episodes[root.season-play].progress > 0, false); }
+                                }
+                                if (detail.kind == "Series" && root.series-play-id != "") || (detail.kind == "Season" && root.season-play >= 0): PillButton {
+                                    text: "Shuffle";
+                                    icon: @image-url("icons/shuffle.svg");
+                                    enabled: !root.full-player && !root.offline;
+                                    clicked => { root.shuffle(detail.id, detail.kind, detail.series-id); }
                                 }
                                 if !root.stack-actions: DetailMenu {
                                     can-follow: detail.kind == "Series";

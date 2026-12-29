@@ -102,6 +102,7 @@ mod prefs;
 mod queue;
 mod roulette;
 mod season;
+mod shuffle;
 #[doc(hidden)]
 pub use roulette::sample_art as roulette_sample;
 pub use season::show as show_season;
@@ -361,6 +362,11 @@ struct ChanData {
     name: String,
     number: String,
     progs: Vec<ProgData>,
+}
+
+/// An episode in the player: "South Park S1:E4 Big Gay Al's Big Gay Boat Ride". `series` is for one that doesn't say.
+fn episode_title(e: &Item, series: &str) -> String {
+    format!("{} {} {}", e.series_name.as_deref().unwrap_or(series), episode_tag(e), e.name).trim().to_string()
 }
 
 fn episode_tag(i: &Item) -> String {
@@ -4293,6 +4299,7 @@ impl Ctx {
         std::thread::spawn(move || {
             let env = PlayEnv { controls: rx, surface: ctx.surface.clone(), ui: ctx.ui.clone(), now: ctx.now.clone(), bandwidth: ctx.bandwidth.clone(), restart: ctx.restart.clone(), hw_decode, hw_mode, auto_skip_intro, audio_level, autoplay, tx };
             let mut source = source;
+            shuffle::begin(source.id());
             // Where playback started, to land on the episode you actually finished on (autoplay may have moved on).
             let first_id = source.id().to_string();
             let mut error: Option<(String, String)> = None; // (item id, message)
@@ -4361,6 +4368,7 @@ impl Ctx {
                 applog("play: progress reporter finished");
             }
             queue::clear();
+            shuffle::end();
             queue::now_playing(&ctx.ui, None);
             let ctx2 = ctx.clone();
             applog("play: play thread finished, handing back to the UI");
@@ -5219,7 +5227,7 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
                     dlog(&format!("play: server offered {} for an unanalysed file", if server_url.is_some() { "a stream URL" } else { "no stream URL" }));
                 }
             }
-            if let (true, false, Some(series)) = (item.kind == "Episode", OFFLINE.load(Ordering::SeqCst), item.series_id.clone()) {
+            if let (true, false, Some(series)) = (item.kind == "Episode" && !shuffle::on(), OFFLINE.load(Ordering::SeqCst), item.series_id.clone()) {
                 let (c, u) = (client.clone(), uid.to_string());
                 episodes_task = Some(rt.spawn(async move { cached_series(&c, &u, &series).await }));
             }
@@ -5302,8 +5310,11 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
         .as_ref()
         .filter(|i| i.kind == "Episode" && !OFFLINE.load(Ordering::SeqCst))
         .and_then(|_| rt.block_on(episodes_task.take()?).ok().flatten())
-        .map(|eps| eps.iter().map(|e| (e.id.clone(), format!("{} {} {}", e.series_name.clone().unwrap_or_else(|| series_name.clone()), episode_tag(e), e.name))).collect())
+        .map(|eps| eps.iter().map(|e| (e.id.clone(), episode_title(e, &series_name))).collect())
         .unwrap_or_default();
+    if let Some(order) = item.as_ref().and_then(|i| shuffle::order_at(&i.id, &title)) {
+        series = order;
+    }
     let here = item.as_ref().and_then(|i| series.iter().position(|e| e.0 == i.id));
     if here.is_none() {
         series.clear();
@@ -6284,6 +6295,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
     });
     let c = ctx.clone();
     ui.on_play(move |id, resume, transcode| c.play(id.to_string(), resume, transcode));
+    let c = ctx.clone();
+    ui.on_shuffle(move |id, kind, series| c.shuffle(id.to_string(), kind.to_string(), series.to_string()));
     let c = ctx.clone();
     ui.on_select_season(move |i| c.select_season(i));
     let c = ctx.clone();

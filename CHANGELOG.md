@@ -2,6 +2,17 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.41.0
+
+**Shuffle a series or a season** (Windows, Android and Linux)
+- **A Shuffle button on every series and season page**, beside Play. On a series it plays episodes at random from all seasons (specials stay out). On a season it plays that season at random.
+- Every episode plays once. **Next, Previous, "Play next" and autoplay follow the shuffled order**, and the next episode's name shows as usual. It ends when you close the player or start something else, or when every episode has played.
+- It follows your autoplay setting: with autoplay off, press Next for another. A title you added with "Play next" plays first, and then the shuffle carries on.
+- Shuffle needs your server, so the button is off while you are offline. Casting to a TV carries on in the normal order.
+
+**Accessibility**
+- The Shuffle button has a text label, shows the focus ring and works with a remote, a controller, the keyboard and touch.
+
 ## Foyer 0.40.1
 
 **Fixes**
