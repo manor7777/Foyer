@@ -5830,7 +5830,9 @@ fn nav_note(ui: &AppWindow) {
 
 /// To the TV layout's bar, which shows at the top of a page only.
 fn to_bar(ui: &AppWindow) {
-    ui.global::<PageScroll>().set_y(0.0);
+    let scroll = ui.global::<PageScroll>();
+    scroll.set_y(0.0);
+    scroll.set_at_top(true);
     tvnav::focus_start(ui.window(), true);
 }
 

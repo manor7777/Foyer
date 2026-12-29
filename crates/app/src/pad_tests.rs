@@ -1044,3 +1044,53 @@ fn episodes_and_seasons_come_before_the_cast() {
     assert_eq!(order("Season", 0, 3), [2, 3, 4]);
     assert_eq!(order("Episode", 0, 0), [4, 3]);
 }
+
+fn wheel(rig: &Rig, notches: usize, dy: f32) {
+    use slint::platform::WindowEvent;
+    let position = slint::LogicalPosition::new(600.0, 400.0);
+    rig.window.dispatch_event(WindowEvent::PointerMoved { position });
+    for _ in 0..notches {
+        rig.window.dispatch_event(WindowEvent::PointerScrolled { position, delta_x: 0.0, delta_y: dy });
+        rig.wait(30);
+    }
+    rig.wait(400);
+}
+
+/// The bar changes the page's height as it comes and goes: with the wheel that was a crash.
+#[test]
+fn the_wheel_scrolls_every_page_in_tv_mode() {
+    let rig = tv_rig(60);
+    show_tv_mode(&rig.ui, true);
+    let bar = || tvnav::reachable(rig.ui.window()).into_iter().filter(|r| r.1 >= 0.0 && r.3 <= tvnav::BAR && r.3 - r.1 == 44.0).count();
+    let there_and_back = |page: &str| {
+        rig.wait(200);
+        wheel(&rig, 5, -60.0);
+        assert!(rig.scroll() < -60.0, "{page} scrolls: {}", rig.scroll());
+        assert!(!rig.ui.global::<PageScroll>().get_at_top(), "{page}: the bar goes");
+        wheel(&rig, 14, 60.0);
+        assert_eq!(rig.scroll(), 0.0, "{page}");
+        assert!(rig.ui.global::<PageScroll>().get_at_top() && bar() >= 8, "{page}: the bar comes back");
+    };
+    there_and_back("grid");
+    home(&rig);
+    there_and_back("home");
+    rig.ui.set_page("settings".into());
+    there_and_back("settings");
+    rig.ui.set_detail(Detail { id: "d".into(), kind: "Season".into(), title: "Season 1".into(), ..Default::default() });
+    rig.ui.set_episodes(films(0, 12));
+    rig.ui.set_page("detail".into());
+    there_and_back("detail");
+}
+
+/// A page only a little longer than the screen can be scrolled to its end, and keeps the bar.
+#[test]
+fn a_page_that_hardly_scrolls_keeps_the_bar() {
+    let rig = tv_rig(12);
+    show_tv_mode(&rig.ui, true);
+    rig.wait(100);
+    let range = rig.ui.global::<PageScroll>().get_range();
+    assert!(range > 10.0 && range < 140.0, "{range}");
+    wheel(&rig, 5, -60.0);
+    assert!((rig.scroll() + range).abs() < 2.0, "{} of {range}", rig.scroll());
+    assert!(rig.ui.global::<PageScroll>().get_at_top());
+}

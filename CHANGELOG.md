@@ -2,6 +2,11 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.40.1
+
+**Fixes**
+- **TV mode closed Foyer as soon as you scrolled with the mouse wheel** (Windows and Linux). The same could happen on an Android TV with a mouse or touchpad. Remotes, controllers and arrow keys were not affected.
+
 ## Foyer 0.40.0
 
 **A layout made for TVs** (Android TV and Google TV, and Windows and Linux with TV mode on)

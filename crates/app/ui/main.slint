@@ -41,7 +41,7 @@ export global DpadNav {
     in-out property <length> mark-x: -1px;
     in-out property <length> mark-y: -1px;
     /// Where Settings' content starts in the window: under the bar, which shows only at the top of the page.
-    out property <length> content-top: PageScroll.y + (PageScroll.y > -1px ? 64px : 0px);
+    out property <length> content-top: PageScroll.y + (PageScroll.at-top ? 64px : 0px);
 }
 
 /// Hovering a poster fades the window background to that title's banner art (Settings > Appearance).
@@ -57,6 +57,9 @@ export global PageScroll {
     in-out property <length> y;
     /// How far the current page can scroll (content height minus the visible height).
     in-out property <length> range;
+    /// TV: the page is at its top, so the bar shows. A plain value, updated after the page has scrolled: the bar changes
+    /// the page's height, and scrolling works from that height, so a formula on `y` here goes round in a circle (a crash).
+    in-out property <bool> at-top: true;
 }
 
 /// A light vibration on touch phones (Android); the other platforms ignore it. 0 tick, 1 confirm, 2 heavy,
@@ -3427,7 +3430,10 @@ export component AppWindow inherits Window {
     /// leaves it).
     property <bool> tv-title: root.can-go-back && (root.page == "detail" || root.page == "sr-detail" || root.page == "sr-person" || root.page == "sr-issue" || root.page == "sr-user");
     out property <bool> tv-bar: Device.tv && !root.full-player && root.page != "login" && !root.tv-title;
-    property <length> tv-bar-h: root.tv-bar && PageScroll.y > -1px ? 64px : 0px;
+    property <length> tv-bar-h: root.tv-bar && PageScroll.at-top ? 64px : 0px;
+    property <length> page-y: PageScroll.y;
+    // A page that hardly scrolls keeps the bar: without it everything would fit, and the page would jump back.
+    changed page-y => { PageScroll.at-top = root.page-y > -1px || (PageScroll.at-top && PageScroll.range < 140px); }
     /// The libraries with their own button in the bar, and the rest (under More). Set from Rust.
     in property <[Card]> tv-libs;
     in property <[Card]> tv-more;
