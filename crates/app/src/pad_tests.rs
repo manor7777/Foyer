@@ -1014,3 +1014,33 @@ fn tv_mode_scales_with_the_window() {
     rig.wait(60);
     assert!((room().0 - 1280.0).abs() < 1.0, "off: as before");
 }
+
+/// Down a title's page: what there is to watch, then the people in it, then similar titles.
+#[test]
+fn episodes_and_seasons_come_before_the_cast() {
+    let rig = tv_rig(0);
+    let order = |kind: &str, seasons: usize, episodes: usize| {
+        rig.ui.set_detail(Detail { id: "d".into(), kind: kind.into(), title: "Title".into(), ..Default::default() });
+        rig.ui.set_season_cards(films(100, 100 + seasons));
+        rig.ui.set_episodes(films(200, 200 + episodes));
+        rig.ui.set_detail_cast(films(300, 303));
+        rig.ui.set_related(films(400, 403));
+        rig.ui.set_page("detail".into());
+        rig.ui.global::<PageScroll>().set_y(0.0);
+        rig.wait(100);
+        let mut seen: Vec<usize> = Vec::new();
+        tvnav::focus_start(rig.ui.window(), false);
+        for _ in 0..14 {
+            if let Ok(n) = rig.film().parse::<usize>() {
+                if seen.last() != Some(&(n / 100)) {
+                    seen.push(n / 100);
+                }
+            }
+            rig.press(Action::Down);
+        }
+        seen
+    };
+    assert_eq!(order("Series", 3, 0), [1, 3, 4]);
+    assert_eq!(order("Season", 0, 3), [2, 3, 4]);
+    assert_eq!(order("Episode", 0, 0), [4, 3]);
+}

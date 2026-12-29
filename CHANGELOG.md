@@ -18,7 +18,10 @@ Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publis
 **No downloads on TVs** (Android TV and Google TV)
 - TVs and streaming sticks have very little storage, so downloading is gone there, including smart downloads. If a TV still has old downloads, watch or delete them in **Settings > Playback**.
 
-Phones and tablets keep their layout.
+**Episodes come before the cast** (Windows, Linux and Android)
+- A season's page lists its episodes first, with the cast and "More like this" underneath. A series lists its seasons first in the same way, and an episode's page shows the rest of the season above the cast.
+
+Otherwise phones and tablets keep their layout.
 
 **Accessibility** (the TV layout)
 - Every button in the bar, the Filter panel and the list of settings categories is at least 44 px high, has a visible focus ring and has a name for screen readers, including the buttons that show only an icon.

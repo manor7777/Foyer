@@ -186,6 +186,11 @@ fn main() {
                 .collect();
             ui.set_episodes(slint::ModelRc::new(slint::VecModel::from(eps)));
         }
+        // PREVIEW_PEOPLE=1: a cast.
+        if std::env::var("PREVIEW_PEOPLE").is_ok() {
+            let cast: Vec<foyer::Card> = (1..=9).map(|i| foyer::Card { id: format!("p{i}").into(), kind: "Person".into(), title: format!("Actor {i}").into(), subtitle: "Role".into(), ..Default::default() }).collect();
+            ui.set_detail_cast(slint::ModelRc::new(slint::VecModel::from(cast)));
+        }
     }
     // PREVIEW_MINI=<titles queued>: a film playing in the mini player over the page (use PREVIEW_AT=1, for its animation).
     if let Some(n) = std::env::var("PREVIEW_MINI").ok().and_then(|n| n.parse().ok()) {

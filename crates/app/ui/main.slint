@@ -3291,6 +3291,29 @@ component Heading inherits Text {
     letter-spacing: 2.4px;
 }
 
+/// The cast of a title, side by side.
+component CastRow inherits Rectangle {
+    in property <[Card]> cast;
+    callback open(Card);
+    VerticalLayout {
+        padding-left: 24px;
+        padding-right: 24px;
+        spacing: 8px;
+        Heading { text: "CAST & CREW"; }
+        HScroll {
+            height: 225px * Scale.factor * 0.6 + 64px;
+            HorizontalLayout {
+                spacing: 12px;
+                for p in root.cast: CardView {
+                    fit: 0.6;
+                    card: p;
+                    clicked => { root.open(p); }
+                }
+            }
+        }
+    }
+}
+
 /// The panel a pulled page uncovers: the wordmark opens up as you pull, a line draws across, and the status
 /// reads PULL TO REFRESH, RELEASE, REFRESHING and then the result.
 component PullReveal inherits Rectangle {
@@ -8915,42 +8938,8 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
-                    if detail-cast.length > 0: VerticalLayout {
-                        padding-left: 24px;
-                        padding-right: 24px;
-                        spacing: 8px;
-                        Heading { text: "CAST & CREW"; }
-                        HScroll {
-                            height: 225px * Scale.factor * 0.6 + 64px;
-                            HorizontalLayout {
-                                spacing: 12px;
-                                for p in detail-cast: CardView {
-                                    fit: 0.6;
-                                    card: p;
-                                    clicked => { root.open-item(p.id, p.kind); }
-                                }
-                            }
-                        }
-                    }
-                    if related.length > 0: VerticalLayout {
-                        padding-left: 24px;
-                        padding-right: 24px;
-                        padding-top: 8px;
-                        spacing: 8px;
-                        Heading { text: root.related-title.to-uppercase(); }
-                        HScroll {
-                            height: (root.related-wide ? 135px : 225px) * Scale.factor + 64px;
-                            start-offset: root.related-offset;
-                            HorizontalLayout {
-                                spacing: 14px;
-                                for c in related: CardView {
-                                    wide: root.related-wide;
-                                    card: c;
-                                    clicked => { root.open-item(c.id, c.kind); }
-                                }
-                            }
-                        }
-                    }
+                    // What there is to watch comes before the people in it: seasons, then episodes (on an episode's own page, the rest
+                    // of its season), then the cast.
                     if episodes.length > 0: VerticalLayout {
                         padding: 24px;
                         spacing: 10px;
@@ -9071,6 +9060,33 @@ export component AppWindow inherits Window {
                                 clicked => { root.play(ep.id, ep.progress > 0, false); }
                             }
                         }
+                    }
+                    if detail-cast.length > 0 && detail.kind != "Episode": CastRow {
+                        cast: detail-cast;
+                        open(p) => { root.open-item(p.id, p.kind); }
+                    }
+                    if related.length > 0: VerticalLayout {
+                        padding-left: 24px;
+                        padding-right: 24px;
+                        padding-top: 8px;
+                        spacing: 8px;
+                        Heading { text: root.related-title.to-uppercase(); }
+                        HScroll {
+                            height: (root.related-wide ? 135px : 225px) * Scale.factor + 64px;
+                            start-offset: root.related-offset;
+                            HorizontalLayout {
+                                spacing: 14px;
+                                for c in related: CardView {
+                                    wide: root.related-wide;
+                                    card: c;
+                                    clicked => { root.open-item(c.id, c.kind); }
+                                }
+                            }
+                        }
+                    }
+                    if detail-cast.length > 0 && detail.kind == "Episode": CastRow {
+                        cast: detail-cast;
+                        open(p) => { root.open-item(p.id, p.kind); }
                     }
                 }
             }
