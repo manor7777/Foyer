@@ -1094,3 +1094,74 @@ fn a_page_that_hardly_scrolls_keeps_the_bar() {
     assert!((rig.scroll() + range).abs() < 2.0, "{} of {range}", rig.scroll());
     assert!(rig.ui.global::<PageScroll>().get_at_top());
 }
+
+/// Nothing on a title's page can be selected above its genres, but the name and poster are up there.
+#[test]
+fn up_shows_the_very_top_of_a_series() {
+    let rig = tv_rig(0);
+    rig.ui.set_can_go_back(true);
+    rig.ui.set_detail(Detail { id: "d".into(), kind: "Series".into(), title: "Series".into(), meta: "1997".into(), overview: "Four boys in a small town. ".repeat(12).into(), ..Default::default() });
+    rig.ui.set_detail_genres(ModelRc::new(VecModel::from(vec![SharedString::from("Comedy"), SharedString::from("Animation")])));
+    rig.ui.set_season_cards(films(0, 9));
+    rig.ui.set_detail_cast(films(300, 309));
+    rig.ui.set_page("detail".into());
+    rig.wait(100);
+    tvnav::focus_start(rig.ui.window(), false);
+    for _ in 0..8 {
+        rig.press(Action::Down);
+    }
+    assert!(rig.scroll() < -200.0, "{}", rig.scroll());
+    for _ in 0..8 {
+        rig.press(Action::Up);
+    }
+    assert_eq!(rig.scroll(), 0.0);
+}
+
+/// Settings > Library > Home screen: the remote stays with the row it moves, in the same settings.
+#[test]
+fn moving_a_home_row_stays_in_the_library_settings() {
+    let rig = tv_rig(0);
+    let mut cfg = Config::default();
+    rig.ui.set_home_rows(home_rows_model(&cfg));
+    rig.ui.global::<SettingsUi>().set_tab(1);
+    rig.ui.set_page("settings".into());
+    rig.wait(100);
+    let order = Rc::new(RefCell::new(home_order(&cfg)));
+    let (o, w) = (order.clone(), rig.ui.as_weak());
+    rig.ui.on_move_home_row(move |key, dir| {
+        let mut o = o.borrow_mut();
+        let i = o.iter().position(|k| k == key.as_str()).unwrap();
+        o.swap(i, (i as i32 + dir) as usize);
+        cfg.row_order = o.clone();
+        home_row_moved(&w.unwrap(), &cfg, dir);
+    });
+    // To the first row's switch, below the other library settings; then its "down" button.
+    rig.focus_at((60.0, 140.0));
+    let mut down = None;
+    rig.press(Action::Right);
+    for _ in 0..12 {
+        let y = focused(&rig).1;
+        let row = tvnav::reachable(rig.ui.window()).into_iter().filter(|r| (r.1 + r.3 - focused(&rig).1 - focused(&rig).3).abs() < 12.0 && r.0 > 250.0).count();
+        if row == 2 {
+            down = Some(y);
+            break;
+        }
+        rig.press(Action::Down);
+    }
+    down.expect("the first row has no way up: a down button and a switch");
+    let moved = order.borrow()[0].clone();
+    for want in 1..4 {
+        rig.press(Action::Select);
+        rig.wait(60);
+        assert_eq!(order.borrow().iter().position(|k| *k == moved), Some(want), "the same row moves on");
+        assert_eq!(rig.ui.global::<SettingsUi>().get_tab(), 1);
+    }
+    // Even when the whole list is made anew.
+    let at = focused(&rig);
+    rig.ui.set_home_rows(home_rows_model(&Config::default()));
+    rig.wait(60);
+    keep_focus(&rig.ui, &Cell::new(false));
+    rig.wait(60);
+    assert_eq!(rig.ui.global::<SettingsUi>().get_tab(), 1);
+    assert!((focused(&rig).0 - at.0).abs() < 2.0 && (focused(&rig).1 - at.1).abs() < 2.0, "{:?} {at:?}", focused(&rig));
+}

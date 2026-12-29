@@ -14,6 +14,11 @@ pub fn data_base() -> PathBuf {
         .unwrap_or_else(std::env::temp_dir)
 }
 
+/// None: computers have a name of their own, which emby-api looks up.
+pub fn device_name() -> Option<String> {
+    None
+}
+
 pub fn os_version() -> String {
     String::new()
 }

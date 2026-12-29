@@ -14,6 +14,11 @@ pub fn data_base() -> PathBuf {
     std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir)
 }
 
+/// None: computers have a name of their own, which emby-api looks up.
+pub fn device_name() -> Option<String> {
+    None
+}
+
 pub fn os_version() -> String {
     use std::os::windows::process::CommandExt;
     std::process::Command::new("cmd")

@@ -100,6 +100,19 @@ pub fn os_version() -> String {
     .unwrap_or_else(|_| "Android".into())
 }
 
+/// The maker and model, as the server's dashboard shows this device.
+pub fn device_name() -> Option<String> {
+    with_env(|env, _| {
+        let mut field = |name: &str| -> jni::errors::Result<String> {
+            let v = env.get_static_field("android/os/Build", name, "Ljava/lang/String;")?.l()?;
+            Ok(env.get_string(&jni::objects::JString::from(v))?.into())
+        };
+        Ok(emby_api::model_name(&field("MANUFACTURER")?, &field("MODEL")?))
+    })
+    .ok()
+    .filter(|n| !n.is_empty())
+}
+
 /// MediaCodec does the decoding, so there is no GPU choice to make.
 pub fn gpu_names() -> Vec<String> {
     Vec::new()

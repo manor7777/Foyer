@@ -612,11 +612,36 @@ pub struct LiveStream {
 
 pub const TICKS_PER_SEC: i64 = 10_000_000;
 
-/// Reported to the server in the auth header (shown on its dashboard).
 /// What this device is called on the server's dashboard (set once at start-up where the OS knows, e.g. the phone's model).
 pub static DEVICE_NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+/// Reported to the server in the auth header (shown on its dashboard).
 pub const CLIENT_NAME: &str = "Emby Theater"; // the server only offers remote control to clients it recognises; "Foyer" broke it (0.21.0)
 pub const CLIENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// This device's own name: `DEVICE_NAME`, the computer's name, or a plain description.
+fn device_name() -> String {
+    // Linux has no COMPUTERNAME; its name is in /etc/hostname.
+    let hostname = || std::fs::read_to_string("/etc/hostname").ok().filter(|_| cfg!(target_os = "linux"));
+    let own = DEVICE_NAME.get().cloned().or_else(|| std::env::var("COMPUTERNAME").ok()).or_else(hostname).map(|n| header_safe(&n)).unwrap_or_default();
+    if !own.is_empty() {
+        return own;
+    }
+    if cfg!(target_os = "android") { "Android device" } else if cfg!(target_os = "linux") { "Linux PC" } else { "Windows PC" }.into()
+}
+
+/// The name goes inside quotes in a request header, which takes plain characters only: any other would make every
+/// request fail.
+fn header_safe(name: &str) -> String {
+    name.chars().filter(|c| (c.is_ascii_graphic() || *c == ' ') && !matches!(c, '"' | '\\' | ',')).collect::<String>().trim().to_string()
+}
+
+/// A phone's or TV's name from its maker and model: "samsung-SM-S921B", "Google-Chromecast".
+pub fn model_name(maker: &str, model: &str) -> String {
+    let (maker, model) = (maker.trim(), model.trim());
+    let named = model.to_lowercase().starts_with(&maker.to_lowercase());
+    let name = if maker.is_empty() || named { model.to_string() } else { format!("{maker}-{model}") };
+    name.split_whitespace().collect::<Vec<_>>().join("-").trim_matches('-').to_string()
+}
 
 /// How to sort/filter a library listing.
 #[derive(Debug, Clone, Default)]
@@ -713,11 +738,7 @@ impl Client {
     }
 
     fn auth_header(&self) -> String {
-        // Linux has no COMPUTERNAME; its name is in /etc/hostname.
-        let hostname = || std::fs::read_to_string("/etc/hostname").ok().map(|n| n.trim().to_string()).filter(|n| !n.is_empty() && cfg!(target_os = "linux"));
-        let device = DEVICE_NAME.get().cloned().or_else(|| std::env::var("COMPUTERNAME").ok()).or_else(hostname).unwrap_or_else(|| {
-            if cfg!(target_os = "android") { "Android device" } else if cfg!(target_os = "linux") { "Linux PC" } else { "Windows PC" }.into()
-        });
+        let device = device_name();
         let mut h = format!(
             "MediaBrowser Client=\"{CLIENT_NAME}\", Device=\"{device}\", DeviceId=\"{}\", Version=\"{CLIENT_VERSION}\"",
             self.device_id
@@ -1851,6 +1872,18 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn devices_go_by_their_own_name() {
+        assert_eq!(model_name("samsung", "SM-S921B"), "samsung-SM-S921B");
+        assert_eq!(model_name("Google", "Chromecast"), "Google-Chromecast");
+        assert_eq!(model_name("Google", "Pixel 9 Pro"), "Google-Pixel-9-Pro");
+        assert_eq!(model_name("OnePlus", "OnePlus 12"), "OnePlus-12");
+        assert_eq!(model_name("", ""), "");
+        assert_eq!(header_safe("Zoë's \"PC\",\n"), "Zo's PC");
+        let h = Client::new("http://nas:8096", "dev").auth_header();
+        assert!(h.starts_with("MediaBrowser Client=\"Emby Theater\", Device=\"") && !h.contains("Device=\"\""), "{h}");
+    }
 
     #[test]
     fn token_only_goes_to_our_own_server() {

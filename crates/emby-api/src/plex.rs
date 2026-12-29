@@ -142,7 +142,7 @@ impl Client {
     // ---- plumbing
 
     fn preq(&self, m: reqwest::Method, url: String) -> reqwest::RequestBuilder {
-        let device = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Windows PC".into());
+        let device = device_name();
         let mut r = self
             .http
             .request(m, url)

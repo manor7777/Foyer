@@ -6,6 +6,12 @@ Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publis
 
 **Fixes**
 - **TV mode closed Foyer as soon as you scrolled with the mouse wheel** (Windows and Linux). The same could happen on an Android TV with a mouse or touchpad. Remotes, controllers and arrow keys were not affected.
+- **A series or film page would not scroll all the way back up with a remote** (Android TV, TV mode, and controllers on Windows and Linux). It stopped at the first button, with the title still off the top. Reaching the first row now shows the top of the page.
+- **Moving a row in Settings > Library > Home screen jumped back to the Playback settings** (Android TV and TV mode). You now stay where you are, and the remote follows the row so you can move it again. The same goes for anything else that disappears when you select it, such as unhiding a title.
+
+**The server shows each device's own name** (Android)
+- Phones, tablets and TVs appear on your server's dashboard by maker and model, such as "samsung-SM-S921B" or "Google-Chromecast". They all used to be called "Emby Theater". Windows and Linux already used the computer's name. The app itself still identifies as Emby Theater, which the server needs for remote control.
+- With a Plex server, Android and Linux devices no longer appear as "Windows PC".
 
 ## Foyer 0.40.0
 

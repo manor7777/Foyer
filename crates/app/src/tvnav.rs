@@ -235,6 +235,20 @@ pub fn mark(window: &slint::Window) -> Option<(f32, f32)> {
     current(window).map(|(_, r)| (r.cx(), r.cy()))
 }
 
+/// The focus is on the first row of its page, and that row still shows with the page scrolled to its top. There may be
+/// more above it that cannot be selected, such as a title, so the page should go all the way up.
+pub fn at_first_row(window: &slint::Window, scroll: f32) -> bool {
+    let win = WindowInner::from_pub(window);
+    if !win.active_popups().is_empty() {
+        return false;
+    }
+    let Some((item, r)) = current(window) else { return false };
+    let Some(page) = scrollers(&item).pop() else { return false };
+    let size = window_size(window);
+    let above = candidates(win, size).iter().any(|(i, c)| ahead(&r, c, UP) && scrollers(i).last() == Some(&page));
+    !above && r.y1 - scroll <= size.1 - BAR
+}
+
 /// True when the focused control sits in the navigation (the rail, or the bar of the TV layout).
 pub fn focus_in_nav(window: &slint::Window) -> bool {
     current(window).is_some_and(|(i, r)| in_nav(&i, &r))

@@ -5772,6 +5772,7 @@ static LIVE: Mutex<Option<Ctx>> = Mutex::new(None);
 /// One round of notification checks for Android's scheduled job, with or without the app running.
 #[cfg(target_os = "android")]
 pub(crate) fn background_check() {
+    name_device();
     let live = LIVE.lock().unwrap().clone();
     if let Some(ctx) = live {
         ctx.rt.block_on(ctx.check_now());
@@ -5807,6 +5808,8 @@ pub(crate) fn background_check() {
 thread_local! {
     /// TV: a page was opened from the bar; until then, wait for it and move the focus into it.
     static ENTER: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+    /// The page the focus was last in, and where on the screen.
+    static LAST_AT: std::cell::RefCell<Option<(String, (f32, f32))>> = const { std::cell::RefCell::new(None) };
 }
 
 fn enter_page() {
@@ -5824,8 +5827,25 @@ fn nav_note(ui: &AppWindow) {
     let nav = ui.global::<DpadNav>();
     nav.set_in_nav(tvnav::focus_in_nav(ui.window()));
     let (x, y) = if ui.global::<Device>().get_tv() { tvnav::mark(ui.window()) } else { None }.map_or((-1.0, -100_000.0), |(x, y)| (x, y - nav.get_content_top()));
+    if let Some(at) = tvnav::anchor(ui.window()).filter(|_| !nav.get_in_nav() && !ui.get_any_modal()) {
+        LAST_AT.with(|l| *l.borrow_mut() = Some((place(ui), at)));
+    }
     nav.set_mark_x(x);
     nav.set_mark_y(y);
+}
+
+/// What is open, for `LAST_AT`: a place on one title's page means nothing on another's.
+fn place(ui: &AppWindow) -> String {
+    format!("{}|{}|{}|{}", ui.get_page(), ui.get_detail().id, ui.get_current_lib(), ui.get_grid_title())
+}
+
+/// The focused control has gone, because the list it was in was made anew or its entry was removed. Carry on beside
+/// where it was; on another page, at the start.
+fn refocus(ui: &AppWindow) {
+    let at = LAST_AT.with(|l| l.borrow().clone()).filter(|(p, _)| *p == place(ui) && !ui.get_any_modal());
+    if !at.is_some_and(|(_, at)| tvnav::focus_at(ui.window(), at, true)) {
+        tvnav::focus_start(ui.window(), false);
+    }
 }
 
 /// To the TV layout's bar, which shows at the top of a page only.
@@ -5854,8 +5874,10 @@ fn keep_focus(ui: &AppWindow, was_in_nav: &std::cell::Cell<bool>) {
     }
     if tvnav::has_focus(w) {
         was_in_nav.set(tvnav::focus_in_nav(w));
+    } else if was_in_nav.get() {
+        tvnav::focus_start(w, true);
     } else {
-        tvnav::focus_start(w, was_in_nav.get());
+        refocus(ui);
     }
     nav_note(ui);
 }
@@ -5872,6 +5894,9 @@ pub fn wire_dpad(ui: &AppWindow) {
             if dir < 5 {
                 ENTER.with(|e| e.set(None));
             }
+            if dir < 4 && !tvnav::has_focus(w) {
+                refocus(&ui);
+            }
             if dir == 4 {
                 to_bar(&ui);
             } else if dir == 5 {
@@ -5883,6 +5908,11 @@ pub fn wire_dpad(ui: &AppWindow) {
                     // Nothing further up: the wordmark is there, which only a pointer can tap.
                     ui.global::<Roulette>().invoke_tapped_by_remote();
                 }
+            }
+            // Going up, the first row brings the top of the page with it: what is above cannot be selected.
+            let scroll = ui.global::<PageScroll>();
+            if dir == tvnav::UP && scroll.get_y() < 0.0 && !ui.get_full_player() && !ui.get_any_modal() && tvnav::at_first_row(w, scroll.get_y()) {
+                scroll.set_y(0.0);
             }
             nav_note(&ui);
         });
@@ -5919,10 +5949,18 @@ pub fn wire_dpad(ui: &AppWindow) {
     });
 }
 
+/// Before anything talks to a server: the name its dashboard shows for this device.
+fn name_device() {
+    if let Some(name) = platform::device_name() {
+        let _ = emby_api::DEVICE_NAME.set(name);
+    }
+}
+
 /// Starts the app. Shared by the desktop `main` and the Android activity entry point.
 pub fn run() -> Result<(), slint::PlatformError> {
     foyer_core::set_data_base(platform::data_base());
     foyer_core::set_secret_sealer(platform::seal_secret, platform::open_secret);
+    name_device();
     platform::register_app_identity();
     // Android: new installs follow Material You when the phone has it (Windows keeps its own default).
     // The beta ships its brass accent instead, so the redesign is seen as designed; Settings can still pick "system".
@@ -6760,7 +6798,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
             cfg.row_order = o;
         });
         if let Some(ui) = c.ui.upgrade() {
-            ui.set_home_rows(home_rows_model(&c.st.lock().unwrap().cfg));
+            let cfg = c.st.lock().unwrap().cfg.clone();
+            home_row_moved(&ui, &cfg, dir);
         }
     });
 
@@ -7229,11 +7268,6 @@ Place libmpv-2.dll (or mpv-1.dll) next to foyer.exe and restart."));
             }
         }
     });
-    // The server's dashboard only offered remote control for the Windows build ("Windows PC"), not for "Android device",
-    // so the phone presents itself as the player the server knows.
-    if cfg!(target_os = "android") {
-        let _ = emby_api::DEVICE_NAME.set("Emby Theater".into());
-    }
     let hide_timer = slint::Timer::default();
     {
         let c = ctx.clone();
@@ -7388,6 +7422,19 @@ Place libmpv-2.dll (or mpv-1.dll) next to foyer.exe and restart."));
 
 
 
+
+/// Settings > Library > Home screen, after a row moved up or down. The list is changed in place, so its buttons stay,
+/// and the remote goes along with the row, ready to move it again.
+fn home_row_moved(ui: &AppWindow, cfg: &Config, dir: i32) {
+    let (now, shown) = (home_rows_model(cfg), ui.get_home_rows());
+    if now.row_count() != shown.row_count() {
+        return ui.set_home_rows(now);
+    }
+    now.iter().enumerate().for_each(|(i, r)| shown.set_row_data(i, r));
+    if dpad_in_use(ui) && tvnav::has_focus(ui.window()) {
+        ui.invoke_dpad(if dir < 0 { tvnav::UP } else { tvnav::DOWN });
+    }
+}
 
 fn home_rows_model(cfg: &Config) -> ModelRc<HomeRowCfg> {
     let rows: Vec<HomeRowCfg> = home_order(cfg)
