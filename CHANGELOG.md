@@ -2,6 +2,12 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.41.2-beta.1
+
+**Remote control from the server** (Windows, Android and Linux, with Emby and Jellyfin)
+- **Settings > Advanced shows how that connection is doing**: whether Foyer is connected, and what the server says about this device. It is there to find out why the dashboard's Pause and Stop buttons are missing on some Android devices.
+- If the server says this device can't be controlled, Foyer tells it again what it can do.
+
 ## Foyer 0.41.1
 
 **Fixes** (Windows, Android and Linux, with Emby and Jellyfin)

@@ -1099,6 +1099,11 @@ impl Client {
         self.get("/Sessions", &[("ActiveWithinSeconds", "960")]).await
     }
 
+    /// This device as the server knows it (more than once if it signed in under another app name).
+    pub(crate) async fn own_sessions(&self) -> Result<Vec<Session>> {
+        self.get("/Sessions", &[("DeviceId", &self.device_id)]).await
+    }
+
     /// command: Pause | Unpause | Stop
     pub async fn session_playstate(&self, session: &str, command: &str) -> Result<()> {
         if self.kind == Kind::Plex {

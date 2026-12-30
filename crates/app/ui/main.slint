@@ -829,6 +829,9 @@ export global SettingsUi {
     in-out property <int> tab: 0;
     pure callback matches(string, string) -> bool;
     public pure function shows(t: int) -> bool { return self.query != "" || self.tab == t; }
+    /// The remote-control connection: what happened to it last.
+    in-out property <string> remote-status;
+    callback ask-remote-status();
 }
 
 export global Prefs {
@@ -6925,6 +6928,16 @@ export component AppWindow inherits Window {
                             ToggleSwitch {
                                 checked <=> root.cec-on;
                                 toggled(c) => { root.set-cec(c); }
+                            }
+                        }
+                        SettingRow {
+                            title: "Remote control from the server";
+                            description: SettingsUi.remote-status == "" ? "Not connected. Emby and Jellyfin only." : SettingsUi.remote-status;
+                            init => { SettingsUi.ask-remote-status(); }
+                            Timer {
+                                interval: 2s;
+                                running: true;
+                                triggered => { SettingsUi.ask-remote-status(); }
                             }
                         }
                         SettingRow {

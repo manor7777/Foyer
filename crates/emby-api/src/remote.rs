@@ -4,7 +4,7 @@
 use crate::Client;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::net::SocketAddr;
 use std::time::{Duration, SystemTime};
 use tokio::net::TcpStream;
@@ -48,12 +48,47 @@ pub enum PlayMode {
     Last,
 }
 
+/// The last few things that happened to the connection, newest last, for Settings > Advanced.
+static RECENT: Mutex<Vec<(tokio::time::Instant, String)>> = Mutex::new(Vec::new());
+
+fn note(what: String) {
+    crate::log(&format!("remote control: {what}"));
+    let mut r = RECENT.lock().unwrap();
+    // The same thing over and over says no more than once, with its latest time.
+    if r.last().is_some_and(|l| l.1 == what) {
+        r.pop();
+    }
+    r.push((tokio::time::Instant::now(), what));
+    let extra = r.len().saturating_sub(6);
+    r.drain(..extra);
+}
+
+/// What `RECENT` holds, one line each: "12 s ago: connected". Empty before the first connection.
+pub fn recent() -> String {
+    let ago = |t: u64| if t < 120 { format!("{t} s ago") } else { format!("{} min ago", t / 60) };
+    RECENT.lock().unwrap().iter().map(|(at, what)| format!("{}: {what}", ago(at.elapsed().as_secs()))).collect::<Vec<_>>().join("\n")
+}
+
+/// What the server makes of this device: whether it offers the buttons, and as what it knows it.
+fn verdict(sessions: &[crate::Session], device: &str) -> (bool, String) {
+    let own: Vec<_> = sessions.iter().filter(|s| s.device_id.as_deref() == Some(device)).collect();
+    if own.is_empty() {
+        return (false, "the server does not list this device".into());
+    }
+    let ok = own.iter().any(|s| s.client.as_deref() == Some(crate::CLIENT_NAME) && s.supports_remote_control);
+    let list: Vec<_> = own
+        .iter()
+        .map(|s| format!("{} on {}: {}", s.client.as_deref().unwrap_or("?"), s.device_name.as_deref().unwrap_or("?"), if s.supports_remote_control { "can be controlled" } else { "can NOT be controlled" }))
+        .collect();
+    (ok, format!("server says {}", list.join("; ")))
+}
+
 /// Runs until the task is aborted; reconnects on failure.
 pub async fn run(client: Client, on_event: Arc<dyn Fn(RemoteEvent) + Send + Sync>) {
     loop {
-        crate::log("remote control: connecting");
+        note("connecting".into());
         let r = session(&client, &on_event).await;
-        crate::log(&format!("remote control: disconnected ({})", r.map(|_| "closed".to_string()).unwrap_or_else(|e| e.to_string())));
+        note(format!("disconnected ({})", r.map(|_| "closed".to_string()).unwrap_or_else(|e| e.to_string())));
         tokio::time::sleep(Duration::from_secs(5)).await;
     }
 }
@@ -91,7 +126,7 @@ async fn session(client: &Client, on_event: &Arc<dyn Fn(RemoteEvent) + Send + Sy
         Ok::<_, Box<dyn std::error::Error>>(tokio_tungstenite::client_async_tls(url, stream).await?.0)
     };
     let ws = tokio::time::timeout(Duration::from_secs(15), connecting).await.map_err(|_| "connecting timed out")??;
-    crate::log("remote control: connected");
+    note("connected".into());
     let (mut tx, mut rx) = ws.split();
     let mut keepalive = tokio::time::interval(Duration::from_secs(30));
     // A connection that silently died (a laptop that slept, a network switch) is noticed by the missing answers to
@@ -100,6 +135,8 @@ async fn session(client: &Client, on_event: &Arc<dyn Fn(RemoteEvent) + Send + Sy
     let mut ticked = SystemTime::now();
     // The server offers the buttons once it has both this connection and what Foyer can do, so keep at it until it has.
     let mut announced = false;
+    // Ticks until the next look at what the server makes of this device.
+    let mut look_in = 0u32;
     loop {
         tokio::select! {
             _ = keepalive.tick() => {
@@ -110,8 +147,22 @@ async fn session(client: &Client, on_event: &Arc<dyn Fn(RemoteEvent) + Send + Sy
                 if !announced {
                     match tokio::time::timeout(Duration::from_secs(15), client.post_capabilities()).await {
                         Ok(Ok(())) => announced = true,
-                        Ok(Err(e)) => crate::log(&format!("remote control: the server did not take what Foyer can do ({e})")),
-                        Err(_) => crate::log("remote control: the server did not take what Foyer can do in time"),
+                        Ok(Err(e)) => note(format!("the server did not take what Foyer can do ({e})")),
+                        Err(_) => note("the server did not take what Foyer can do in time".into()),
+                    }
+                }
+                if look_in > 0 {
+                    look_in -= 1;
+                } else if announced {
+                    match tokio::time::timeout(Duration::from_secs(15), client.own_sessions()).await {
+                        Ok(Ok(s)) => {
+                            let (ok, text) = verdict(&s, &client.device_id);
+                            note(text);
+                            // Not offered: say again what Foyer can do, and look again next time.
+                            (announced, look_in) = (ok, if ok { 10 } else { 0 });
+                        }
+                        Ok(Err(e)) => note(format!("could not ask the server about this device ({e})")),
+                        Err(_) => note("could not ask the server about this device in time".into()),
                     }
                 }
                 if heard.elapsed() > Duration::from_secs(95) {
@@ -224,6 +275,16 @@ mod tests {
         let got = tokio::time::timeout(Duration::from_secs(5), dial(vec![nowhere, there])).await.expect("in time").unwrap();
         assert_eq!(got.peer_addr().unwrap(), there);
         assert!(dial(vec![]).await.is_err());
+    }
+
+    #[test]
+    fn reads_what_the_server_makes_of_this_device() {
+        let s = |device: &str, client: &str, ok: bool| crate::Session { device_id: Some(device.into()), client: Some(client.into()), device_name: Some("Phone".into()), supports_remote_control: ok, ..Default::default() };
+        assert!(verdict(&[s("me", crate::CLIENT_NAME, true)], "me").0);
+        assert!(!verdict(&[s("other", crate::CLIENT_NAME, true)], "me").0, "another device's buttons are not ours");
+        // Signed in under another name: the connection belongs to that one, and playback to ours.
+        let (ok, text) = verdict(&[s("me", crate::CLIENT_NAME, false), s("me", "Foyer", true)], "me");
+        assert!(!ok && text.contains("Foyer on Phone: can be controlled"), "{text}");
     }
 
     #[test]

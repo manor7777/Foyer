@@ -6372,6 +6372,12 @@ pub fn run() -> Result<(), slint::PlatformError> {
         let c7 = c.clone();
         ui.on_retry_online(move || c7.try_saved_login());
     }
+    let weak = ui.as_weak();
+    ui.global::<SettingsUi>().on_ask_remote_status(move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.global::<SettingsUi>().set_remote_status(emby_api::remote::recent().into());
+        }
+    });
     ui.global::<SettingsUi>().on_matches(|q, hay| fuzzy_match(q.as_str(), hay.as_str()));
     let c = ctx.clone();
     ui.on_switch_server(move || c.switch_server());
