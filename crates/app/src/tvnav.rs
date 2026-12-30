@@ -94,6 +94,11 @@ fn rect(item: &ItemRc) -> R {
     R { x0: p.x, y0: p.y, x1: p.x + g.size.width, y1: p.y + g.size.height }
 }
 
+/// A popup menu is open.
+pub fn menu_open(w: &slint::Window) -> bool {
+    !WindowInner::from_pub(w).active_popups().is_empty()
+}
+
 /// Root of what the remote can reach: the topmost open popup menu, else the window.
 fn root(win: &WindowInner) -> Option<ItemRc> {
     if let Some(p) = win.active_popups().last() {

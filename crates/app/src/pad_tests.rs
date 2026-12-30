@@ -1164,3 +1164,55 @@ fn moving_a_home_row_stays_in_the_library_settings() {
     assert_eq!(rig.ui.global::<SettingsUi>().get_tab(), 1);
     assert!((focused(&rig).0 - at.0).abs() < 2.0 && (focused(&rig).1 - at.1).abs() < 2.0, "{:?} {at:?}", focused(&rig));
 }
+
+/// A player with everything a film offers.
+fn player(rig: &Rig) {
+    rig.ui.set_playing(true);
+    rig.ui.set_player_started(true);
+    rig.ui.set_player_dur(1000.0);
+    rig.ui.set_quality_rows(ModelRc::new(VecModel::from(quality_rows(Quality::Direct, ""))));
+    rig.wait(60);
+}
+
+/// Back out of a player menu: the controls may hide again (they used to stay up for good).
+#[test]
+fn a_menu_closed_with_back_lets_the_controls_hide() {
+    let rig = tv_rig(0);
+    player(&rig);
+    rig.press(Action::Up);
+    // Along the row until a button opens a menu.
+    for _ in 0..12 {
+        rig.press(Action::Right);
+        rig.press(Action::Select);
+        if rig.ui.get_menu_hold() {
+            break;
+        }
+    }
+    rig.wait(60);
+    assert!(rig.ui.get_menu_hold() && tvnav::menu_open(rig.ui.window()), "a menu is open");
+    assert!(!release_menu_hold(&rig.ui) && rig.ui.get_menu_hold(), "the controls stay while it is");
+    rig.press(Action::Back);
+    rig.wait(60);
+    assert!(!tvnav::menu_open(rig.ui.window()) && rig.ui.get_playing(), "Back closed only the menu");
+    assert!(release_menu_hold(&rig.ui) && !rig.ui.get_menu_hold(), "and the controls may hide");
+}
+
+/// A TV's own remote does the volume, and a TV is what others cast to. A computer in TV mode keeps both.
+#[test]
+fn a_tv_player_has_no_cast_or_volume() {
+    let rig = tv_rig(0);
+    player(&rig);
+    rig.press(Action::Up);
+    let on_tv = tvnav::reachable(rig.ui.window()).len();
+    let d = rig.ui.global::<Device>();
+    assert!(!d.get_cast_and_volume());
+    d.set_tv(false);
+    d.set_touch(true);
+    rig.wait(60);
+    assert!(d.get_cast_and_volume());
+    d.set_touch(false);
+    d.set_tv(true);
+    d.set_tv_mode(true);
+    rig.wait(60);
+    assert!(d.get_cast_and_volume() && tvnav::reachable(rig.ui.window()).len() >= on_tv + 2);
+}

@@ -5661,6 +5661,16 @@ fn background_minutes(cfg: &Config) -> u64 {
 
 // ---------------------------------------------------------------- game controllers, CEC remotes, refresh rate
 
+/// The player's controls stay up while one of its menus is open. A menu closed without choosing anything (Back on a
+/// remote, a tap beside it) tells nobody, so look: true when one has just gone and the controls may hide again.
+fn release_menu_hold(ui: &AppWindow) -> bool {
+    let gone = ui.get_menu_hold() && !tvnav::menu_open(ui.window());
+    if gone {
+        ui.set_menu_hold(false);
+    }
+    gone
+}
+
 /// A press from a game controller or a CEC remote, delivered as the key it stands for.
 fn remote_action(ui: &AppWindow, action: Action) {
     use slint::platform::{Key, WindowEvent};
@@ -7311,6 +7321,9 @@ Place libmpv-2.dll (or mpv-1.dll) next to foyer.exe and restart."));
             // The controls' three seconds count from when the picture appears. After a slow start they used to vanish at
             // once, under the finger.
             if ui.get_playing() && !ui.get_player_started() {
+                c.mouse_moved();
+            }
+            if release_menu_hold(&ui) {
                 c.mouse_moved();
             }
             // Follow the system's "reduce motion" setting (looked up now and then; it can be a process call).

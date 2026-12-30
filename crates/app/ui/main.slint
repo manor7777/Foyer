@@ -17,6 +17,8 @@ export global Device {
     out property <bool> desktop: !touch && (!tv || tv-mode);
     /// A TV or streaming stick has no room for downloads.
     out property <bool> downloads: !tv || tv-mode;
+    /// A TV is where things are cast to, and its own remote does the volume. A computer in TV mode keeps both.
+    out property <bool> cast-and-volume: !tv || tv-mode;
     /// Linux, set from Rust: no tray, backdrops, refresh-rate switching or self-installing updates.
     in property <bool> linux: false;
     /// Settings that only the Windows build can act on.
@@ -8777,7 +8779,7 @@ export component AppWindow inherits Window {
                                     active: detail.favorite;
                                     clicked => { root.toggle-favorite(); }
                                 }
-                                if !root.stack-actions && detail.playable: RoundIcon {
+                                if !root.stack-actions && detail.playable && Device.cast-and-volume: RoundIcon {
                                     icon: @image-url("icons/cast.svg");
                                     clicked => { CastUi.request(detail.id, 0.0); }
                                 }
@@ -8831,7 +8833,7 @@ export component AppWindow inherits Window {
                                     active: detail.favorite;
                                     clicked => { root.toggle-favorite(); }
                                 }
-                                if detail.playable: RoundIcon {
+                                if detail.playable && Device.cast-and-volume: RoundIcon {
                                     icon: @image-url("icons/cast.svg");
                                     clicked => { CastUi.request(detail.id, 0.0); }
                                 }
@@ -9702,7 +9704,7 @@ export component AppWindow inherits Window {
                 }
                 // Room for the clock (drawn separately, so it can stay on screen when this bar fades).
                 if root.show-clock: Rectangle { width: 96px; }
-                if !root.player-live: IconButton {
+                if !root.player-live && Device.cast-and-volume: IconButton {
                     label: "Cast";
                     icon: @image-url("icons/cast.svg");
                     clicked => { CastUi.request-current(); }
@@ -9873,9 +9875,10 @@ export component AppWindow inherits Window {
                         icon: @image-url("icons/skip-next.svg");
                         clicked => { root.player-key("next"); }
                     }
-                    Rectangle {
+                    if Device.cast-and-volume: Rectangle {
                         width: 40px;
                         mute-btn := IconButton {
+                            label: root.player-muted ? "Unmute" : "Mute";
                             icon: root.player-muted ? @image-url("icons/volume-off.svg") : @image-url("icons/volume-up.svg");
                             clicked => { root.player-key("mute"); }
                         }
@@ -9919,7 +9922,7 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
-                    Rectangle {
+                    if Device.cast-and-volume: Rectangle {
                         visible: root.width >= 900px;
                         width: root.width >= 900px ? 92px : 0px;
                         Rectangle {
