@@ -1236,7 +1236,7 @@ fn one_press_opens_an_episode(touch: bool) {
         assert_eq!(*rig.opened.borrow(), format!("e{}", i + 1), "one press opens it");
     }
     // The keyboard and a remote still reach the rows.
-    rig.focus_at(((rows[1].0 + rows[1].2) / 2.0, (rows[1].1 + rows[1].3) / 2.0));
+    rig.focus_at((rows[1].0, rows[1].1));
     assert_eq!(rig.film(), "e2");
 }
 
