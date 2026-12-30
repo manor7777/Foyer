@@ -9453,7 +9453,7 @@ export component AppWindow inherits Window {
             height: max(40px, self.fs * 1.5);
             y: 14px;
             // 14 px bar padding, then (on desktop) two 40 px buttons and the 12 px gaps around them
-            x: parent.width - self.width - (root.controls-op > 0 ? (Device.desktop ? 170px : 118px + (Device.touch ? 52px : 0px)) : 16px);
+            x: parent.width - self.width - (root.controls-op > 0 ? (Device.desktop ? 170px : 118px + (Device.touch ? 52px : 0px) - (Device.cast-and-volume ? 0px : 52px)) : 16px);
             animate x { duration: Scale.reduce-motion ? 0ms : 160ms; easing: ease-out; }
         }
 
