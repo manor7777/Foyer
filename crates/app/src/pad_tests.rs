@@ -1216,3 +1216,36 @@ fn a_tv_player_has_no_cast_or_volume() {
     rig.wait(60);
     assert!(d.get_cast_and_volume() && tvnav::reachable(rig.ui.window()).len() >= on_tv + 2);
 }
+
+/// One tap or click on an episode opens it (the first used to do nothing but focus the row).
+fn one_press_opens_an_episode(touch: bool) {
+    let rig = Rig::new(800, 720, false, 0);
+    rig.ui.global::<Device>().set_touch(touch);
+    rig.ui.global::<DpadNav>().set_pad(false);
+    rig.ui.set_page("detail".into());
+    rig.ui.set_detail(Detail { id: "s".into(), kind: "Season".into(), title: "Season 1".into(), ..Default::default() });
+    let episode = |i: usize| Card { id: format!("e{i}").into(), kind: "Episode".into(), title: format!("Episode {i}").into(), ..Default::default() };
+    rig.ui.set_episodes(ModelRc::new(VecModel::from((1..4).map(episode).collect::<Vec<_>>())));
+    rig.wait(400);
+    let rows: Vec<_> = tvnav::reachable(rig.ui.window()).into_iter().filter(|r| (r.3 - r.1 - 64.0).abs() < 1.0 && r.2 - r.0 > 400.0).collect();
+    assert_eq!(rows.len(), 3, "the episodes' rows");
+    for (i, r) in rows.iter().enumerate() {
+        rig.opened.borrow_mut().clear();
+        click(&rig, r.0 + 200.0, (r.1 + r.3) / 2.0);
+        rig.wait(200);
+        assert_eq!(*rig.opened.borrow(), format!("e{}", i + 1), "one press opens it");
+    }
+    // The keyboard and a remote still reach the rows.
+    rig.focus_at(((rows[1].0 + rows[1].2) / 2.0, (rows[1].1 + rows[1].3) / 2.0));
+    assert_eq!(rig.film(), "e2");
+}
+
+#[test]
+fn one_tap_opens_an_episode() {
+    one_press_opens_an_episode(true);
+}
+
+#[test]
+fn one_click_opens_an_episode() {
+    one_press_opens_an_episode(false);
+}

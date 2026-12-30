@@ -2,6 +2,11 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.41.3
+
+**Fixes** (Windows, Android and Linux)
+- **One tap or click on an episode opens it.** In a season's list of episodes the first press only put an outline around the row, so it often took several to open one. Remotes, controllers and keyboards were not affected.
+
 ## Foyer 0.41.2
 
 **Player**

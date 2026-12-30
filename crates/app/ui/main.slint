@@ -9045,6 +9045,8 @@ export component AppWindow inherits Window {
                                 clicked => { root.open-item(ep.id, ep.kind); }
                             }
                             ep-fs := FocusScope {
+                                // It lies over the touch area: a press must go through to it.
+                                focus-on-click: false;
                                 key-pressed(e) => {
                                     if e.text == Key.Return || e.text == " " { root.open-item(ep.id, ep.kind); return accept; }
                                     return reject;
