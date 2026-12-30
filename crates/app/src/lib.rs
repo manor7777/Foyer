@@ -637,10 +637,29 @@ fn set_hero_row(ui: &AppWindow, done: bool) {
         }
     }
     let ok = slides.len() as i32 > ui.get_hero_i();
-    ui.set_hero_slides(ModelRc::new(VecModel::from(slides)));
+    if let Some(m) = in_place(&ui.get_hero_slides(), slides) {
+        ui.set_hero_slides(m);
+    }
     if !ok {
         ui.set_hero_i(0);
     }
+}
+
+/// Puts `fresh` into a list already on screen, changing only the entries that differ: a list made anew drops the focus
+/// and whatever is moving in it. Gives back a new list for the page if this one cannot be changed.
+fn in_place<T: Clone + PartialEq + 'static>(list: &ModelRc<T>, fresh: Vec<T>) -> Option<ModelRc<T>> {
+    let Some(model) = list.as_any().downcast_ref::<VecModel<T>>() else { return Some(ModelRc::new(VecModel::from(fresh))) };
+    while model.row_count() > fresh.len() {
+        model.remove(model.row_count() - 1);
+    }
+    for (i, row) in fresh.into_iter().enumerate() {
+        match model.row_data(i) {
+            Some(old) if old == row => {}
+            Some(_) => model.set_row_data(i, row),
+            None => model.push(row),
+        }
+    }
+    None
 }
 
 fn merge_rows(model: &VecModel<Row>, fresh: Vec<Row>) {
@@ -2763,9 +2782,16 @@ impl Ctx {
                 }
                 let jobs = fetch.into_iter().filter_map(|i| session_images[i].clone().map(|u| (Slot::Session(i), u))).collect();
                 ctx2.spawn_images(&client2, my, jobs);
-                ui.set_tasks(ModelRc::new(VecModel::from(task_rows)));
-                ui.set_folders(ModelRc::new(VecModel::from(folder_rows)));
-                ui.set_activity(ModelRc::new(VecModel::from(activity_rows)));
+                // In place, as this runs every few seconds: the focus stays on the task or folder it is on.
+                if let Some(m) = in_place(&ui.get_tasks(), task_rows) {
+                    ui.set_tasks(m);
+                }
+                if let Some(m) = in_place(&ui.get_folders(), folder_rows) {
+                    ui.set_folders(m);
+                }
+                if let Some(m) = in_place(&ui.get_activity(), activity_rows) {
+                    ui.set_activity(m);
+                }
             });
         });
     }
@@ -5900,6 +5926,14 @@ fn keep_focus(ui: &AppWindow, was_in_nav: &std::cell::Cell<bool>) {
     }
     if tvnav::has_focus(w) {
         was_in_nav.set(tvnav::focus_in_nav(w));
+    } else if ui.global::<PageScroll>().get_y() < -1.0 && !ui.get_any_modal() && !tvnav::menu_open(w) {
+        // Further down a page, perhaps with a mouse: carry on from what is on screen. Going back to where the focus
+        // was would pull the page away from under the person, all the way up if that was the bar.
+        let scroll = ui.global::<PageScroll>();
+        let y = scroll.get_y();
+        let at = LAST_AT.with(|l| l.borrow().clone()).filter(|(p, _)| *p == place(ui)).map_or((0.0, 0.0), |(_, at)| at);
+        tvnav::focus_in_view(w, at, y);
+        scroll.set_y(y);
     } else if was_in_nav.get() {
         tvnav::focus_start(w, true);
     } else {

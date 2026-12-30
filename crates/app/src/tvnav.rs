@@ -467,6 +467,25 @@ pub fn focus_at(window: &slint::Window, at: (f32, f32), nearest: bool) -> bool {
     }
 }
 
+/// Focuses the page's control nearest to `at` among those on screen, without scrolling anything. False if none is.
+/// `scroll` is the page's position: a list beside it that did not scroll (Settings' categories, which open as the focus
+/// reaches them) is left alone.
+pub fn focus_in_view(window: &slint::Window, at: (f32, f32), scroll: f32) -> bool {
+    let (w, h) = window_size(window);
+    let at = (at.0.clamp(0.0, w), at.1.clamp(0.0, h));
+    let off = |r: &R| (r.x0 - at.0).abs() + (r.y0 - at.1).abs();
+    let all = candidates(WindowInner::from_pub(window), (w, h));
+    let with_page = |i: &ItemRc| {
+        let page = scrollers(i).pop();
+        page.and_then(|p| p.downcast::<Flickable>()).is_some_and(|f| (Flickable::FIELD_OFFSETS.content_y().apply_pin(f.as_pin_ref()).get().0 - scroll).abs() < 1.0)
+    };
+    let seen = all.iter().filter(|(i, r)| !in_nav(i, r) && with_page(i) && r.x0 >= 0.0 && r.y0 >= 0.0 && r.x1 <= w && r.y1 <= h && i.is_visible());
+    let Some((item, _)) = seen.min_by(|a, b| off(&a.1).total_cmp(&off(&b.1))) else { return false };
+    remember(item);
+    WindowInner::from_pub(window).set_focus_item(item, true, FocusReason::TabNavigation);
+    true
+}
+
 /// Focuses the `n`-th control of what is on top (the rows of a menu that just opened).
 pub fn focus_nth(window: &slint::Window, n: usize) {
     let all = candidates(WindowInner::from_pub(window), window_size(window));

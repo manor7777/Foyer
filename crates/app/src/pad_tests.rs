@@ -1249,3 +1249,154 @@ fn one_tap_opens_an_episode() {
 fn one_click_opens_an_episode() {
     one_press_opens_an_episode(false);
 }
+
+/// Runs what the app runs every 250 ms in the TV layout.
+fn keeper(rig: &Rig) -> slint::Timer {
+    let (weak, was_in_nav) = (rig.ui.as_weak(), Cell::new(false));
+    let t = slint::Timer::default();
+    t.start(slint::TimerMode::Repeated, Duration::from_millis(250), move || {
+        if let Some(ui) = weak.upgrade() {
+            fit_tv_mode(&ui, 2);
+            keep_focus(&ui, &was_in_nav);
+        }
+    });
+    t
+}
+
+/// Scrolled down with the wheel, a page stays there, wherever the focus was and whatever happens to it.
+#[test]
+fn tv_mode_stays_where_the_wheel_left_it() {
+    let rig = tv_rig(60);
+    show_tv_mode(&rig.ui, true);
+    let _keep = keeper(&rig);
+    let bad = RefCell::new(Vec::new());
+    let check = |what: &str, from: f32| {
+        rig.wait(700);
+        println!("{what}: {from} -> {}", rig.scroll());
+        if from > -60.0 || (rig.scroll() - from).abs() > 1.0 {
+            bad.borrow_mut().push(format!("{what}: {from} -> {}", rig.scroll()));
+        }
+    };
+    let top = |bar: bool| {
+        rig.ui.global::<PageScroll>().set_y(0.0);
+        rig.wait(100);
+        tvnav::focus_start(rig.ui.window(), bar);
+        rig.ui.global::<PageScroll>().set_y(0.0);
+        rig.wait(400);
+    };
+    rig.wait(400);
+    for page in ["grid", "home", "settings"] {
+        if page == "home" {
+            home(&rig);
+        } else {
+            rig.ui.set_page(page.into());
+        }
+        rig.wait(300);
+        for bar in [false, true] {
+            top(bar);
+            // Never back up on the way down.
+            let mut at = rig.scroll();
+            for n in 0..6 {
+                wheel(&rig, 1, -60.0);
+                if rig.scroll() > at + 1.0 {
+                    bad.borrow_mut().push(format!("{page}, bar {bar}, notch {n}: {at} -> {}", rig.scroll()));
+                }
+                at = rig.scroll();
+            }
+            check(&format!("{page}, bar {bar}"), at);
+            // The focused control goes away, as when a list is made anew.
+            let w = i_slint_core::window::WindowInner::from_pub(rig.ui.window());
+            let had = w.focus_item.borrow().upgrade();
+            if let Some(i) = had {
+                w.set_focus_item(&i, false, i_slint_core::items::FocusReason::Programmatic);
+            }
+            assert!(!tvnav::has_focus(rig.ui.window()));
+            check(&format!("{page}, bar {bar}, focus lost"), at);
+            assert!(page == "settings" || tvnav::has_focus(rig.ui.window()), "{page}: a remote still has somewhere to go on from");
+        }
+    }
+    assert!(bad.borrow().is_empty(), "{:#?}", bad.borrow());
+}
+
+/// The Server page asks again every 5 s. With the focus on a task's button and the page scrolled away from it, that
+/// must not move the page or the focus.
+#[test]
+fn the_server_page_stays_put_while_it_refreshes() {
+    let rig = tv_rig(0);
+    show_tv_mode(&rig.ui, true);
+    let _keep = keeper(&rig);
+    let tasks = |step: usize| (0..12).map(|i| TaskRow { id: format!("{i}").into(), name: format!("Task {i}").into(), status: format!("Running {step}%").into(), progress: 0.1, running: i == 0 }).collect::<Vec<_>>();
+    rig.ui.set_tasks(ModelRc::new(VecModel::from(tasks(0))));
+    rig.ui.set_page("server".into());
+    rig.wait(500);
+    tvnav::focus_start(rig.ui.window(), false);
+    for _ in 0..3 {
+        rig.press(Action::Down);
+    }
+    wheel(&rig, 6, -60.0);
+    let (at, had) = (rig.scroll(), tvnav::anchor(rig.ui.window()));
+    assert!(at < -60.0 && had.is_some(), "{at} {had:?}");
+    for step in 1..4 {
+        assert!(in_place(&rig.ui.get_tasks(), tasks(step)).is_none());
+        rig.wait(350);
+        assert_eq!((rig.scroll(), tvnav::anchor(rig.ui.window())), (at, had));
+    }
+    // Even a list made anew, which takes the focus with it, leaves the page where it is.
+    rig.ui.set_tasks(ModelRc::new(VecModel::from(tasks(9))));
+    rig.wait(700);
+    assert_eq!(rig.scroll(), at);
+    assert!(tvnav::has_focus(rig.ui.window()));
+}
+
+#[test]
+fn a_list_is_changed_in_place() {
+    let list = ModelRc::new(VecModel::from(vec![1, 2, 3]));
+    let now = |m: &ModelRc<i32>| m.iter().collect::<Vec<_>>();
+    for want in [vec![1, 5], vec![4, 5, 6, 7], vec![], vec![8]] {
+        assert!(in_place(&list, want.clone()).is_none());
+        assert_eq!(now(&list), want);
+    }
+    assert_eq!(in_place(&ModelRc::default(), vec![1]).map(|m| now(&m)), Some(vec![1]));
+}
+
+/// The banner's slides fade into each other; with less motion asked for they change at once.
+#[test]
+fn the_banner_fades_between_slides() {
+    let rig = Rig::new(400, 300, false, 0);
+    rig.ui.global::<Device>().set_touch(true);
+    let flat = |r, g, b| {
+        let mut buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(8, 8);
+        buf.make_mut_slice().fill(slint::Rgba8Pixel { r, g, b, a: 255 });
+        Image::from_rgba8(buf)
+    };
+    let row = |i: usize, image: Image| Row { title: format!("Row {i}").into(), wide: false, cards: ModelRc::new(VecModel::from(vec![Card { image, ..film(i) }])) };
+    rig.ui.set_rows(ModelRc::new(VecModel::from(vec![row(0, flat(255, 0, 0)), row(1, flat(0, 0, 255))])));
+    rig.ui.set_hero_slides(ModelRc::new(VecModel::from(vec![HeroSlide { row: 0, label: "A".into() }, HeroSlide { row: 1, label: "B".into() }])));
+    rig.ui.set_page("home".into());
+    rig.wait(900);
+    let look = || {
+        let p = rig.ui.window().take_snapshot().unwrap();
+        let c = p.as_slice()[(130 * p.width() + 200) as usize];
+        (c.r, c.b)
+    };
+    let red = look();
+    assert!(red.0 > 150 && red.1 < 40, "{red:?}");
+    rig.ui.set_hero_i(1);
+    let until = Instant::now() + Duration::from_secs(5);
+    let mut mixed = false;
+    loop {
+        rig.wait(16);
+        let c = look();
+        mixed |= c.0 > 30 && c.1 > 30;
+        if (c.0 < 10 && c.1 > 150) || Instant::now() > until {
+            break;
+        }
+    }
+    let blue = look();
+    assert!(mixed && blue.1 > 150 && blue.0 < 10, "{mixed} {blue:?}");
+    rig.ui.global::<Scale>().set_reduce_motion(true);
+    rig.ui.set_hero_i(0);
+    rig.wait(16);
+    let red = look();
+    assert!(red.0 > 150 && red.1 < 10, "at once: {red:?}");
+}

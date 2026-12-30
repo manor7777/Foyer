@@ -4,8 +4,16 @@ Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publis
 
 ## Foyer 0.41.3
 
+**Home banner** (Windows, Android and Linux)
+- **The banner fades from one title to the next** instead of switching at once, and a picture that is still loading fades in when it arrives.
+
 **Fixes** (Windows, Android and Linux)
+- **TV mode no longer jumps back to the top while you scroll** (Windows and Linux with TV mode on, and Android TV with a mouse or touchpad). When the selected button went away, because the top bar hid or a list was refreshed, Foyer scrolled to another one. It now stays where you are. The Server page, which refreshes every 5 seconds, also keeps your place in its lists.
 - **One tap or click on an episode opens it.** In a season's list of episodes the first press only put an outline around the row, so it often took several to open one. Remotes, controllers and keyboards were not affected.
+
+**Accessibility**
+- With the system's reduced-motion setting on, the banner still changes without a fade, and only when you change it.
+- With a remote, the selected task on the Server page stays selected when the page refreshes.
 
 ## Foyer 0.41.2
 

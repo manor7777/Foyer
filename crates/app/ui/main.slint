@@ -3565,7 +3565,13 @@ export component AppWindow inherits Window {
     property <int> hero-at: root.hero-slides.length == 0 ? 0 : clamp(root.hero-i, 0, root.hero-slides.length - 1);
     property <int> hero-row: root.hero-slides.length == 0 ? -1 : root.hero-slides[root.hero-at].row;
     property <bool> hero-roulette: root.hero-row == -2;
-    property <Card> hero-card: root.hero-roulette ? { title: "Lucky dip", subtitle: Roulette.spinning ? "Spinning…" : "Spin for something to watch", image: Roulette.wall } : root.hero-row >= 0 && root.hero-row < root.rows.length && root.rows[root.hero-row].cards.length > 0 ? root.rows[root.hero-row].cards[0] : { title: "" };
+    property <Card> hero-card: root.hero-of(root.hero-row);
+    /// What a slide shows: the first title of its row, or the roulette.
+    pure function hero-of(row: int) -> Card {
+        return row == -2 ? { title: "Lucky dip", subtitle: Roulette.spinning ? "Spinning…" : "Spin for something to watch", image: Roulette.wall } : row >= 0 && row < root.rows.length && root.rows[row].cards.length > 0 ? root.rows[row].cards[0] : { title: "" };
+    }
+    /// How tall the roulette slide's words are; the wheel sits above them on a narrow screen.
+    property <length> hero-text-h;
     function hero-step(d: int) {
         if root.hero-slides.length > 1 && !Roulette.spinning { root.hero-i = mod(root.hero-at + d + root.hero-slides.length, root.hero-slides.length); }
     }
@@ -4871,19 +4877,28 @@ export component AppWindow inherits Window {
                         border-color: Palette.border;
                         clip: true;
                         background: @linear-gradient(165deg, Palette.accent-background.with-alpha(0.26) 0%, Palette.background 100%);
-                        Image {
+                        // One picture per slide, so that they fade into each other, and in when they arrive.
+                        for sl[i] in root.hero-slides: Image {
+                            property <bool> on: i == root.hero-at && self.source.width > 0;
                             width: parent.width;
                             height: parent.height;
-                            source: root.hero-card.image;
+                            source: root.hero-of(sl.row).image;
                             image-fit: cover;
+                            opacity: self.on ? 1 : 0;
+                            visible: self.opacity > 0;
+                            animate opacity { duration: Scale.reduce-motion ? 0ms : 600ms; easing: ease-in-out; }
                         }
                         if Seasonal.kind != 0 && Seasonal.motion != 0 && Seasonal.live && !root.playing && !Scale.reduce-motion: SeasonSky {
                             on-image: true;
                             bursts: 2;
                         }
-                        if root.hero-roulette: Rectangle {
+                        // The roulette is always the last slide.
+                        if root.hero-slides.length > 0 && root.hero-slides[root.hero-slides.length - 1].row == -2: Rectangle {
+                            opacity: root.hero-roulette ? 1 : 0;
+                            visible: self.opacity > 0;
+                            animate opacity { duration: Scale.reduce-motion ? 0ms : 600ms; easing: ease-in-out; }
                             // Clear of the slide dots, and on a narrow screen between them and the text.
-                            width: root.narrow ? max(80px, parent.height - hero-copy.preferred-height - 16px) : parent.height * 0.92;
+                            width: root.narrow ? max(80px, parent.height - root.hero-text-h - 16px) : parent.height * 0.92;
                             height: self.width;
                             x: root.narrow ? parent.width - self.width - 20px : max(min(260px * Scale.text-scale, parent.width - self.width - 20px), parent.width - self.width - 24px - root.hero-slides.length * 44px);
                             y: root.narrow ? 36px : (parent.height - self.height) / 2;
@@ -4911,18 +4926,33 @@ export component AppWindow inherits Window {
                             }
                         }
                         Rectangle { background: @linear-gradient(180deg, #00000000 30%, #000000dd 100%); }
-                        hero-copy := VerticalLayout {
+                        // The old words go before the new ones come, so that they are never on top of each other.
+                        for sl[i] in root.hero-slides: VerticalLayout {
+                            property <bool> on: i == root.hero-at;
+                            property <Card> card: root.hero-of(sl.row);
+                            property <length> tall: self.preferred-height;
+                            changed tall => { if sl.row == -2 { root.hero-text-h = self.tall; } }
+                            init => { if sl.row == -2 { root.hero-text-h = self.tall; } }
+                            width: parent.width;
+                            height: parent.height;
+                            opacity: self.on ? 1 : 0;
+                            visible: self.opacity > 0;
+                            animate opacity {
+                                duration: Scale.reduce-motion ? 0ms : self.on ? 350ms : 200ms;
+                                delay: self.on && !Scale.reduce-motion ? 200ms : 0ms;
+                                easing: ease-in-out;
+                            }
                             alignment: end;
                             padding: 20px;
                             spacing: 6px;
                             Text {
-                                text: root.hero-slides[root.hero-at].label.to-uppercase();
+                                text: sl.label.to-uppercase();
                                 font-size: 11px * Scale.text-scale;
                                 letter-spacing: 2px;
                                 color: Palette.accent-on-image;
                             }
                             Text {
-                                text: root.hero-card.title;
+                                text: card.title;
                                 font-size: 34px * Scale.text-scale;
                                 font-weight: 300;
                                 letter-spacing: -0.6px;
@@ -4932,17 +4962,17 @@ export component AppWindow inherits Window {
                                 max-height: 84px;
                             }
                             Text {
-                                text: root.hero-card.subtitle;
+                                text: card.subtitle;
                                 font-size: 13px * Scale.text-scale;
                                 color: Palette.on-image.with-alpha(0.7);
                                 overflow: elide;
                             }
-                            if root.hero-card.progress > 0: Rectangle {
+                            if card.progress > 0: Rectangle {
                                 height: 2px;
                                 background: Palette.on-image.with-alpha(0.2);
                                 Rectangle {
                                     x: 0px;
-                                    width: parent.width * clamp(root.hero-card.progress, 0.0, 1.0);
+                                    width: parent.width * clamp(card.progress, 0.0, 1.0);
                                     background: Palette.exact ? Palette.accent-background : Palette.accent-on-image;
                                 }
                             }
