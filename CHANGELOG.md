@@ -5,7 +5,7 @@ Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publis
 ## Foyer 0.41.5
 
 **TV layout** (Android TV and Google TV, and Windows and Linux with TV mode on)
-- **A "Now playing" strip under the top bar while a video is in the mini player.** Select it to go back to the player, instead of going down to the mini player's buttons. From anywhere on a page: Back, Down, Select.
+- **A "Now playing" strip under the top bar while a video is in the mini player.** Select it to go back to the player, instead of going down to the mini player's buttons. On pages with the top bar, that is Back, Down, Select from wherever you are. On a film or series page, go up to the top.
 - **TVs no longer show the screenshot button in the player** (Android TV). Phones, tablets and computers keep it, TV mode on a computer included.
 
 **Accessibility**
