@@ -11,8 +11,9 @@ use ring::{digest, hkdf};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-/// Where the set-up page lives, without a slash at the end. Empty: not on the web yet, so no code is offered.
-const SETUP_URL: &str = "";
+/// Where the set-up page lives, without a slash at the end. Installed copies go on asking there, so keep it working. (Empty: no
+/// code is offered.)
+const SETUP_URL: &str = "https://foyer-setup.admin-f13.workers.dev";
 
 /// How long a code works. The page's server forgets it after the same time.
 pub const LIFE: Duration = Duration::from_secs(10 * 60);
