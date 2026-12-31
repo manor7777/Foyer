@@ -5868,6 +5868,8 @@ pub(crate) fn background_check() {
 thread_local! {
     /// TV: a page was opened from the bar; until then, wait for it and move the focus into it.
     static ENTER: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+    /// For `keep_focus`: the place, how far it was scrolled at the last look, and when it scrolled without a focus.
+    static SCROLLED: std::cell::RefCell<Option<(String, f32, Option<Instant>)>> = const { std::cell::RefCell::new(None) };
     /// The page the focus was last in, and where on the screen.
     static LAST_AT: std::cell::RefCell<Option<(String, (f32, f32))>> = const { std::cell::RefCell::new(None) };
 }
@@ -5932,16 +5934,35 @@ fn keep_focus(ui: &AppWindow, was_in_nav: &std::cell::Cell<bool>) {
             ENTER.with(|e| e.set(None));
         }
     }
+    let scroll = ui.global::<PageScroll>();
+    let y = scroll.get_y();
+    let here = place(ui);
+    // When the page last scrolled without a focus: only a wheel, a touchpad or a finger does that.
+    let scrolled = SCROLLED.with(|s| {
+        let mut s = s.borrow_mut();
+        let when = match &*s {
+            _ if tvnav::has_focus(w) => None,
+            Some((p, at, _)) if *p == here && (at - y).abs() > 1.0 => Some(Instant::now()),
+            Some((p, _, when)) if *p == here => *when,
+            _ => None,
+        };
+        *s = Some((here, y, when));
+        when
+    });
+    let in_page = !ui.get_any_modal() && !tvnav::menu_open(w);
     if tvnav::has_focus(w) {
         was_in_nav.set(tvnav::focus_in_nav(w));
-    } else if ui.global::<PageScroll>().get_y() < -1.0 && !ui.get_any_modal() && !tvnav::menu_open(w) {
-        // Further down a page, perhaps with a mouse: carry on from what is on screen. Going back to where the focus
-        // was would pull the page away from under the person, all the way up if that was the bar.
-        let scroll = ui.global::<PageScroll>();
-        let y = scroll.get_y();
+    } else if in_page && scrolled.is_some_and(|t| t.elapsed() < Duration::from_millis(400)) {
+        // Still scrolling. A focus now would only jump along and get in the way.
+    } else if in_page && (y < -1.0 || scrolled.is_some()) {
+        // Scrolled there with a mouse: carry on from what is on screen, at the top of the page too. Going back to where
+        // the focus was would pull the page away from under the person.
         let at = LAST_AT.with(|l| l.borrow().clone()).filter(|(p, _)| *p == place(ui)).map_or((0.0, 0.0), |(_, at)| at);
-        tvnav::focus_in_view(w, at, y);
+        let found = tvnav::focus_in_view(w, at, y);
         scroll.set_y(y);
+        if !found && y >= -1.0 {
+            tvnav::focus_start(w, false);
+        }
     } else if was_in_nav.get() {
         tvnav::focus_start(w, true);
     } else {

@@ -1223,56 +1223,59 @@ fn a_tv_player_has_no_cast_volume_or_screenshot() {
     assert_eq!(tvnav::reachable(rig.ui.window()).len(), tv_mode + 1, "only the window has a pin");
 }
 
-/// The code for signing in from a phone: beside the form where there is room, behind a button where there is not.
+/// The sign-in screen, and how often it asked for a code (10 more for a fresh one) and for news from the phone.
+fn sign_in(w: u32, h: u32, on: bool) -> (Rig, Rc<Cell<(i32, i32)>>) {
+    let rig = Rig::new(w, h, w > 900, 0);
+    let g = rig.ui.global::<SetupUi>();
+    let asked = Rc::new(Cell::new((0, 0)));
+    let a = asked.clone();
+    g.on_start(move |fresh| a.set((a.get().0 + 1 + fresh as i32 * 10, a.get().1)));
+    let a = asked.clone();
+    g.on_poll(move || a.set((a.get().0, a.get().1 + 1)));
+    g.set_on(on);
+    rig.ui.set_page("login".into());
+    rig.wait(3700);
+    (rig, asked)
+}
+
 #[test]
-fn the_sign_in_screen_offers_a_code_for_the_phone() {
-    let sign_in = |w: u32, h: u32, on: bool| {
-        let rig = Rig::new(w, h, w > 900, 0);
-        let g = rig.ui.global::<SetupUi>();
-        let polls = Rc::new(Cell::new((0, 0)));
-        let p = polls.clone();
-        g.on_start(move |fresh| p.set((p.get().0 + 1 + fresh as i32 * 10, p.get().1)));
-        let p = polls.clone();
-        g.on_poll(move || p.set((p.get().0, p.get().1 + 1)));
-        g.set_on(on);
-        rig.ui.set_page("login".into());
-        rig.wait(200);
-        (rig, polls)
-    };
+fn the_sign_in_screen_shows_a_code_beside_the_form() {
     // Without a page on the web there is nothing to show or ask.
-    let (rig, polls) = sign_in(960, 540, false);
-    rig.wait(3500);
-    assert_eq!(polls.get(), (0, 0));
+    let (rig, asked) = sign_in(960, 540, false);
+    assert_eq!(asked.get(), (0, 0));
     let plain = tvnav::reachable(rig.ui.window()).len();
-    drop(rig);
-    let (rig, polls) = sign_in(960, 540, true);
+    let g = rig.ui.global::<SetupUi>();
+    g.set_on(true);
     rig.wait(3500);
-    assert_eq!(polls.get(), (1, 1));
-    // Run out: the asking stops, and the remote can reach the button for a new code.
-    rig.ui.global::<SetupUi>().set_state(2);
+    assert_eq!(asked.get(), (1, 1));
+    // Run out: the asking stops, and a remote can reach the button for a new code.
+    g.set_state(2);
     rig.wait(3500);
-    assert_eq!(polls.get(), (1, 1));
+    assert_eq!(asked.get(), (1, 1));
     let all = tvnav::reachable(rig.ui.window());
     assert_eq!(all.len(), plain + 1);
     let new = all.iter().max_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
     assert!(new.3 - new.1 >= 44.0);
     click(&rig, (new.0 + new.2) / 2.0, (new.1 + new.3) / 2.0);
-    assert_eq!(polls.get().0, 12);
+    assert_eq!(asked.get().0, 12);
     // Signed in: nothing more is asked.
-    rig.ui.global::<SetupUi>().set_state(0);
+    g.set_state(0);
     rig.ui.set_page("home".into());
-    let before = polls.get().1;
+    rig.wait(100);
+    let before = asked.get().1;
     rig.wait(3500);
-    assert_eq!(polls.get().1, before);
-    drop(rig);
-    // A phone held upright: only once asked for, in place of the form.
-    let (rig, polls) = sign_in(400, 800, true);
-    rig.wait(3500);
-    assert_eq!(polls.get(), (0, 0));
+    assert_eq!(asked.get().1, before);
+}
+
+/// A phone held upright has no room beside the form: the code comes in its place, once asked for.
+#[test]
+fn a_phone_shows_the_code_only_when_asked() {
+    let (rig, asked) = sign_in(400, 800, true);
+    assert_eq!(asked.get(), (0, 0));
     let last = tvnav::reachable(rig.ui.window()).into_iter().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
     click(&rig, (last.0 + last.2) / 2.0, (last.1 + last.3) / 2.0);
     rig.wait(200);
-    assert_eq!((polls.get().0, tvnav::reachable(rig.ui.window()).len()), (1, 1), "the code and the way back");
+    assert_eq!((asked.get().0, tvnav::reachable(rig.ui.window()).len()), (1, 1), "the code and the way back");
 }
 
 /// One tap or click on an episode opens it (the first used to do nothing but focus the row).
@@ -1530,5 +1533,53 @@ fn the_wheel_scrolls_with_a_film_in_the_mini_player() {
         assert!(rig.scroll() < -200.0, "{}", rig.scroll());
         wheel(&rig, 14, 60.0);
         assert!(rig.scroll() == 0.0 && rig.ui.global::<PageScroll>().get_at_top());
+    }
+}
+
+/// Wheel notches at a person's pace: the page only goes the way the wheel turns, every notch counts, and once at the top
+/// it stays there. The highlight waits until the page is still.
+#[test]
+fn tv_mode_leaves_the_page_alone_while_the_wheel_turns() {
+    let rig = tv_rig(60);
+    show_tv_mode(&rig.ui, true);
+    let glide = |keep: bool, page: &str| {
+        let _keep = keep.then(|| keeper(&rig));
+        if page == "home" {
+            home(&rig);
+        }
+        rig.ui.global::<PageScroll>().set_y(0.0);
+        rig.wait(600);
+        tvnav::focus_start(rig.ui.window(), false);
+        rig.wait(300);
+        let mut seen = vec![rig.scroll()];
+        let mut moved = 0;
+        for (n, dy) in [(9, -60.0), (14, 60.0)] {
+            for _ in 0..n {
+                let position = slint::LogicalPosition::new(600.0, 400.0);
+                rig.window.dispatch_event(slint::platform::WindowEvent::PointerScrolled { position, delta_x: 0.0, delta_y: dy });
+                // The focused card scrolls out of the page and is gone, as with long lists.
+                let w = i_slint_core::window::WindowInner::from_pub(rig.ui.window());
+                let had = w.focus_item.borrow().upgrade();
+                if let Some(i) = had {
+                    moved += 1;
+                    w.set_focus_item(&i, false, i_slint_core::items::FocusReason::Programmatic);
+                }
+                rig.wait(110);
+                seen.push(rig.scroll());
+            }
+        }
+        rig.wait(900);
+        seen.push(rig.scroll());
+        assert!(!keep || tvnav::has_focus(rig.ui.window()), "{page}: a remote has somewhere to go on from");
+        (seen, moved)
+    };
+    for page in ["grid", "home"] {
+        let (alone, _) = glide(false, page);
+        let (kept, moved) = glide(true, page);
+        println!("{page}: {alone:?}\n{kept:?} {moved}");
+        let off = alone.iter().zip(&kept).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+        assert!(off < 25.0, "{page}: {off} px off\n{alone:?}\n{kept:?}");
+        assert_eq!(kept.last(), Some(&0.0), "{page}");
+        assert!(moved <= 2, "{page}: the highlight jumped {moved} times");
     }
 }

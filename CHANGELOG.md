@@ -13,6 +13,7 @@ Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publis
 **TV layout** (Android TV and Google TV, and Windows and Linux with TV mode on)
 - **A "Now playing" strip under the top bar while a video is in the mini player.** Select it to go back to the player, instead of going down to the mini player's buttons. On pages with the top bar, that is Back, Down, Select from wherever you are. On a film or series page, go up to the top.
 - **TVs no longer show the screenshot button in the player** (Android TV). Phones, tablets and computers keep it, TV mode on a computer included.
+- **Scrolling with the wheel no longer fights you in TV mode** (Windows and Linux with TV mode on, and Android TV with a mouse or touchpad). The highlight jumped along while you scrolled, and at the top it pulled the page back down. It now waits until the page is still, and picks something you can see.
 - **TV mode no longer shows the pin button in the player** (Windows and Linux): it is always full screen, so there is nothing to keep it on top of.
 
 **Settings** (Windows, Android and Linux)
