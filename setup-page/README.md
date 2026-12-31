@@ -36,7 +36,7 @@ Keep the address once a release uses it: installed copies go on asking there.
 
 If you run Jellyseerr beside your media server, the page can fill in its address. Once someone enters your server, the *Requests* section goes away and Foyer signs in there too, with the same details. The addresses stay in your Cloudflare account, not in this repository.
 
-This is for a requests site that takes the media server's own login (Jellyseerr can sign people in with their Emby or Jellyfin account). If its login is different, signing in to the media server still works, and Foyer asks for the other login under *Requests*.
+List a server only if its requests site takes the same login. If the logins differ, leave it out: people open *Requests* on the page and type the address and the other login there.
 
 1. On Cloudflare, open the Worker, then **Settings > Variables and Secrets**. (Not the variables under *Builds*: the page can't see those.)
 2. Choose **Add** and set the type to **Secret**.
@@ -56,7 +56,7 @@ It works for Emby and Jellyfin servers. With Plex and Emby Connect there is no s
 ## How it keeps sign-ins private
 
 - Each code holds a new key made by that Foyer. It is in the part of the address after `#`, which browsers don't send to the server.
-- The page encrypts what is typed (ECDH P-256, HKDF-SHA-256, AES-256-GCM) before sending it. The Worker holds the encrypted message until Foyer collects it, or for 10 minutes at most. Foyer's answer goes back the same way.
+- The page encrypts what is typed (ECDH P-256, HKDF-SHA-256, AES-256-GCM) before sending it. No information is stored: the Worker passes the encrypted message on, and deletes it once Foyer has collected it, or after 10 minutes. Foyer's answer goes back the same way.
 - After the first message, Foyer only listens to that phone.
 - The page itself has to be trusted: whoever can change this Worker could change what it does. Protect the Cloudflare account and this repository with two-step sign-in.
 

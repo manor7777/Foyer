@@ -126,9 +126,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1798724617.797625,
-    "seen": 1798724643.5506518,
-    "ast_hash": "b3ce2cf55040ca85063908c7ec209f2b",
+    "mtime": 1798725029.9733076,
+    "seen": 1798725490.0034022,
+    "ast_hash": "613eb3d7d9f999127c90bb7faa930f2b",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
@@ -1860,15 +1860,15 @@
     "semantic_hash": ""
   },
   "crates/app/src/setup.rs": {
-    "mtime": 1798719510.4170747,
-    "seen": 1798720654.2084029,
-    "ast_hash": "218144391acd3191ced8b8815b19e954",
+    "mtime": 1798725029.9709811,
+    "seen": 1798725490.0032516,
+    "ast_hash": "ca44486b0f8f2a45d6ff19bb3855d1d7",
     "semantic_hash": ""
   },
   "crates/core/src/pair.rs": {
-    "mtime": 1798723985.3245559,
-    "seen": 1798724469.850098,
-    "ast_hash": "768733c9e8473e6d134f8db5075fd18f",
+    "mtime": 1798725029.9699345,
+    "seen": 1798725490.0032732,
+    "ast_hash": "82d7af83517d56a6add9a7039d8d2f30",
     "semantic_hash": ""
   },
   "setup-page/package.json": {
@@ -1878,9 +1878,9 @@
     "semantic_hash": ""
   },
   "setup-page/public/app.js": {
-    "mtime": 1798724617.79621,
-    "seen": 1798724643.550508,
-    "ast_hash": "56d77fb1182a5e6d8e9040aaaa444f09",
+    "mtime": 1798725080.812634,
+    "seen": 1798725490.0032985,
+    "ast_hash": "61cab01a731dbaf6f3b64cb1ff32e296",
     "semantic_hash": ""
   },
   "setup-page/public/crypto.js": {
@@ -1890,9 +1890,9 @@
     "semantic_hash": ""
   },
   "setup-page/public/style.css": {
-    "mtime": 1798719305.808359,
-    "seen": 1798720654.2084556,
-    "ast_hash": "e91d8a1ac6632f898b32a322cc7736ca",
+    "mtime": 1798725029.9716074,
+    "seen": 1798725490.0033016,
+    "ast_hash": "1a85cfdc9991ed4c079c117005aee965",
     "semantic_hash": ""
   },
   "setup-page/src/index.js": {
@@ -1908,15 +1908,15 @@
     "semantic_hash": ""
   },
   "setup-page/README.md": {
-    "mtime": 1798724847.2890863,
-    "seen": 1798724857.1971242,
-    "ast_hash": "2030da02de444d313cd21584ea4100c4",
+    "mtime": 1798725029.9720628,
+    "seen": 1798725490.0034063,
+    "ast_hash": "10731ad9922d12cbc50406db0871be92",
     "semantic_hash": ""
   },
   "setup-page/public/index.html": {
-    "mtime": 1798724596.0301623,
-    "seen": 1798724643.5506592,
-    "ast_hash": "4301855a94432cd1417bfbf94bcc8310",
+    "mtime": 1798725029.971394,
+    "seen": 1798725490.003408,
+    "ast_hash": "c2a95a5ab08a5d629dc611f0ee199c5d",
     "semantic_hash": ""
   },
   "crates/core/src/buffering.rs": {

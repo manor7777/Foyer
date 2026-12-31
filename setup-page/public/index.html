@@ -50,14 +50,25 @@
       <div class="field">
         <label for="seerr">Seerr address</label>
         <input id="seerr" type="url" inputmode="url" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="seerr-hint">
-        <p class="hint" id="seerr-hint">Overseerr or Jellyseerr. Signs in with the same details.</p>
+        <p class="hint" id="seerr-hint">Overseerr or Jellyseerr.</p>
+      </div>
+      <label class="tick"><input type="checkbox" id="own" aria-controls="own-fields"><span>Requests has a different login</span></label>
+      <div id="own-fields" hidden>
+        <div class="field">
+          <label for="seerr-user">Requests user name or email</label>
+          <input id="seerr-user" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="seerr-pass">Requests password</label>
+          <input id="seerr-pass" type="password" autocomplete="off" autocapitalize="none">
+        </div>
       </div>
     </details>
     <p class="hint" id="known" role="status" hidden>Requests are set up for you on this server, with the same details.</p>
 
     <p id="status" role="status" aria-live="polite"></p>
     <button type="submit" id="send">Send to Foyer</button>
-    <p class="small">Your details are locked on this phone, and only the Foyer showing the code can open them. This page can't read them and keeps nothing.</p>
+    <p class="small"><strong>No information is stored.</strong> Your details are locked on this phone, and only the Foyer showing the code can open them. They pass through here locked, and are deleted once Foyer has them, or after 10 minutes.</p>
   </form>
 
   <section id="done" hidden>

@@ -40,6 +40,11 @@ pub struct Setup {
     /// Overseerr or Jellyseerr; empty for none.
     #[serde(default)]
     pub seerr: String,
+    /// The login for requests, if it is not the same one; empty when it is.
+    #[serde(default)]
+    pub seerr_user: String,
+    #[serde(default)]
+    pub seerr_pass: String,
 }
 
 /// What Foyer answers: `state` is "ok", "choose" (carry on in Foyer) or "error" (the phone can try again).
@@ -232,6 +237,11 @@ mod tests {
         assert!(p.open(&changed).is_none());
         let got = p.open(&msg).unwrap();
         assert_eq!((got.how.as_str(), got.server.as_str(), got.pass.as_str(), got.seerr.as_str()), ("server", "nas", "pässword", ""));
+        assert!(got.seerr_user.is_empty() && got.seerr_pass.is_empty());
+        let (own, _) = phone(&other.link(), r#"{"how":"plex","seerr":"r.example","seerr_user":"sam@example.com","seerr_pass":"other"}"#);
+        let mut other = other;
+        let own = other.open(&own).unwrap();
+        assert_eq!((own.seerr_user.as_str(), own.seerr_pass.as_str()), ("sam@example.com", "other"));
         // The answer opens with the phone's key.
         let m: Sealed = serde_json::from_str(&p.seal(&Answer { state: "error", text: "Wrong password".into() }).unwrap()).unwrap();
         let mut data = unb64(&m.c).unwrap();

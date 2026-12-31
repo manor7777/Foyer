@@ -11,8 +11,30 @@ pub struct SetupState {
     shown: Option<Instant>,
     /// The phone sent details and is waiting to hear how it went.
     waiting: bool,
-    /// Seerr to sign in to once the media server has let us in: address, user name, password.
-    seerr: Option<(String, String, String)>,
+    /// Seerr to sign in to once the media server has let us in.
+    seerr: Option<SeerrLogin>,
+}
+
+struct SeerrLogin {
+    url: String,
+    user: String,
+    pass: String,
+    /// Not the media server's login, but one typed for requests alone.
+    own: bool,
+}
+
+impl SeerrLogin {
+    fn from(m: &Setup) -> Option<SeerrLogin> {
+        let url = m.seerr.trim().to_string();
+        let own = !m.seerr_user.trim().is_empty();
+        let (user, pass) = if own { (&m.seerr_user, &m.seerr_pass) } else { (&m.user, &m.pass) };
+        (!url.is_empty()).then(|| SeerrLogin { url, user: user.trim().to_string(), pass: pass.clone(), own })
+    }
+
+    /// Whether to try Seerr's own accounts (they go by email address) before the media server's.
+    fn local_first(&self) -> bool {
+        self.own && self.user.contains('@')
+    }
 }
 
 /// SetupUi.state
@@ -110,9 +132,7 @@ impl Ctx {
     fn setup_sign_in(&self, m: Setup) {
         let Some(ui) = self.ui.upgrade() else { return };
         self.cancel_plex_pick();
-        if !m.seerr.trim().is_empty() {
-            self.st.lock().unwrap().setup.seerr = Some((m.seerr.trim().to_string(), m.user.clone(), m.pass.clone()));
-        }
+        self.st.lock().unwrap().setup.seerr = SeerrLogin::from(&m);
         let kinds = emby_api::Kind::ALL.len() as i32;
         let plex = emby_api::Kind::ALL.iter().position(|k| *k == emby_api::Kind::Plex).unwrap_or(0) as i32;
         match m.how.as_str() {
@@ -184,7 +204,7 @@ impl Ctx {
         let ctx = self.clone();
         self.rt.spawn(async move {
             let text = match seerr {
-                Some((url, name, pass)) => match ctx.setup_seerr(&url, &name, &pass).await {
+                Some(login) => match ctx.setup_seerr(&login).await {
                     Ok(()) => format!("{hello} Requests are set up too."),
                     Err(e) => format!("{hello} Requests couldn't sign in ({}): open Requests in Foyer to finish that.", e.trim_end_matches('.')),
                 },
@@ -196,16 +216,22 @@ impl Ctx {
         });
     }
 
-    async fn setup_seerr(&self, url: &str, name: &str, pass: &str) -> Result<(), String> {
+    async fn setup_seerr(&self, login: &SeerrLogin) -> Result<(), String> {
         let plex = {
             let s = self.st.lock().unwrap();
-            (s.cfg.kind == emby_api::Kind::Plex).then(|| s.cfg.token.clone())
+            (s.cfg.kind == emby_api::Kind::Plex && !login.own).then(|| s.cfg.token.clone())
         };
-        let mut client = Seerr::new(url);
-        let res = match &plex {
+        let mut client = Seerr::new(&login.url);
+        let (user, pass) = (login.user.as_str(), login.pass.as_str());
+        let mut res = match &plex {
             Some(t) => client.login_plex(t).await,
-            None => client.login_media_server(name.trim(), pass).await,
+            None if login.local_first() => client.login_local(user, pass).await,
+            None => client.login_media_server(user, pass).await,
         };
+        // An email address can also be the media server's user name.
+        if login.local_first() && matches!(res, Err(seerr_api::Error::BadLogin)) {
+            res = client.login_media_server(user, pass).await;
+        }
         let base = client.base().to_string();
         let (user, err) = match res {
             Ok(u) => (Some(u), None),
@@ -228,5 +254,23 @@ impl Ctx {
             ctx.sr_apply_user(&ui);
         });
         err.map_or(Ok(()), Err)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn requests_use_the_same_login_unless_another_is_given() {
+        let m = Setup { user: "sam".into(), pass: "one".into(), ..Default::default() };
+        assert!(SeerrLogin::from(&m).is_none(), "no address, no requests");
+        let same = SeerrLogin::from(&Setup { seerr: " r.example ".into(), ..m.clone() }).unwrap();
+        assert_eq!((same.url.as_str(), same.user.as_str(), same.pass.as_str(), same.local_first()), ("r.example", "sam", "one", false));
+        // The media server's login can be an email address too, and is still the media server's.
+        let mail = SeerrLogin::from(&Setup { seerr: "r.example".into(), user: "a@b.c".into(), ..m.clone() }).unwrap();
+        assert!(!mail.own && !mail.local_first());
+        let own = SeerrLogin::from(&Setup { seerr: "r.example".into(), seerr_user: "s@b.c".into(), seerr_pass: "two".into(), ..m }).unwrap();
+        assert_eq!((own.user.as_str(), own.pass.as_str(), own.own, own.local_first()), ("s@b.c", "two", true, true));
     }
 }

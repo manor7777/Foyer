@@ -45,15 +45,23 @@ async function look() {
   fit();
 }
 $("server").addEventListener("change", look);
+// And while typing, after a short pause.
+let pause;
+$("server").addEventListener("input", () => {
+  clearTimeout(pause);
+  pause = setTimeout(look, 400);
+});
 
 function fit() {
   $("server-field").hidden = how() !== "server";
   const found = how() === "server" && !!known.site && !$("seerr").value.trim();
   $("more").hidden = how() === "connect" || found;
   $("known").hidden = !found;
+  $("own-fields").hidden = !$("own").checked;
   $("user-label").textContent = how() === "server" ? "User name" : "Email or user name";
 }
 document.querySelectorAll("input[name=how]").forEach((r) => r.addEventListener("change", fit));
+$("own").addEventListener("change", fit);
 fit();
 
 $("show").addEventListener("click", () => {
@@ -66,9 +74,12 @@ $("show").addEventListener("click", () => {
 /** What is missing, if anything: marks it and puts the cursor there. */
 function missing() {
   const need = [...(how() === "server" ? [["server", "Enter your server's address."]] : []), ["user", "Enter your user name."]];
-  for (const id of ["server", "user"]) $(id).removeAttribute("aria-invalid");
+  const own = !$("more").hidden && $("seerr").value.trim() && $("own").checked;
+  if (own) need.push(["seerr-user", "Enter your user name or email for requests."]);
+  for (const id of ["server", "user", "seerr-user"]) $(id).removeAttribute("aria-invalid");
   const gap = need.find(([id]) => !$(id).value.trim());
   if (gap) {
+    if (gap[0] === "seerr-user") $("more").open = true;
     $(gap[0]).setAttribute("aria-invalid", "true");
     $(gap[0]).focus();
   }
@@ -89,7 +100,7 @@ async function answer() {
 }
 
 function finish(title, text) {
-  $("pass").value = "";
+  $("pass").value = $("seerr-pass").value = "";
   $("form").hidden = true;
   $("done-title").textContent = title;
   $("done-text").textContent = text;
@@ -112,6 +123,7 @@ $("form").addEventListener("submit", async (e) => {
       user: $("user").value.trim(),
       pass: $("pass").value,
       seerr: how() === "connect" ? "" : typed || (how() === "server" ? known.site : ""),
+      ...(typed && $("own").checked ? { seerr_user: $("seerr-user").value.trim(), seerr_pass: $("seerr-pass").value } : {}),
     });
     // An answer to an earlier try that came too late must not be taken for this one's.
     await fetch(`/api/${line.id}/reply`, { cache: "no-store" });
