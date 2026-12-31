@@ -2,6 +2,11 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.41.4
+
+**Remote control from the server** (Windows, Android and Linux, with Emby and Jellyfin)
+- **Pause, Stop and the other buttons work on the server's dashboard again if Foyer has the server's address as http:// and the server moves it to https://**, as Caddy and other reverse proxies do. Browsing and playing followed the move, but the connection behind the buttons did not. Devices signed in with an https:// address were not affected.
+
 ## Foyer 0.41.3
 
 **Home banner** (Windows, Android and Linux)

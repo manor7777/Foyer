@@ -849,9 +849,23 @@ impl Client {
         Ok(())
     }
 
-    pub fn websocket_url(&self) -> Option<String> {
+    /// The address the server really answers on. One saved as http:// may send every request on to https:// (Caddy does
+    /// so even on the same port); ordinary requests follow that by themselves, a WebSocket does not.
+    pub(crate) async fn reached_base(&self) -> String {
+        if !self.base.starts_with("http://") {
+            return self.base.clone();
+        }
+        let path = format!("{}/System/Info/Public", self.pfx());
+        match self.http.get(format!("{}{path}", self.base)).send().await {
+            Ok(r) => r.url().as_str().strip_suffix(&path).map_or_else(|| self.base.clone(), str::to_string),
+            Err(_) => self.base.clone(),
+        }
+    }
+
+    /// `base`: from `reached_base`.
+    pub(crate) fn websocket_url(&self, base: &str) -> Option<String> {
         let token = self.token.as_deref()?;
-        let base = self.base.replacen("https://", "wss://", 1).replacen("http://", "ws://", 1);
+        let base = base.replacen("https://", "wss://", 1).replacen("http://", "ws://", 1);
         Some(format!("{base}/{}?api_key={token}&deviceId={}", if self.kind == Kind::Jellyfin { "socket" } else { "embywebsocket" }, self.device_id))
     }
 

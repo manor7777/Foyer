@@ -116,12 +116,12 @@ fn slept(last: SystemTime) -> bool {
 }
 
 async fn session(client: &Client, on_event: &Arc<dyn Fn(RemoteEvent) + Send + Sync>) -> Result<(), Box<dyn std::error::Error>> {
-    let url = client.websocket_url().ok_or("not signed in")?;
-    let to = reqwest::Url::parse(&url)?;
-    let host = to.host_str().ok_or("the server's address has no name")?.trim_matches(['[', ']']).to_string();
-    let port = to.port_or_known_default().unwrap_or(443);
     let connecting = async {
-        let addresses = tokio::net::lookup_host((host, port)).await?.collect();
+        let url = client.websocket_url(&client.reached_base().await).ok_or("not signed in")?;
+        let to = reqwest::Url::parse(&url)?;
+        let host = to.host_str().ok_or("the server's address has no name")?.trim_matches(['[', ']']).to_string();
+        let port = to.port_or_known_default().unwrap_or(443);
+        let addresses = tokio::net::lookup_host((host.as_str(), port)).await?.collect();
         let stream = dial(addresses).await?;
         Ok::<_, Box<dyn std::error::Error>>(tokio_tungstenite::client_async_tls(url, stream).await?.0)
     };
@@ -275,6 +275,35 @@ mod tests {
         let got = tokio::time::timeout(Duration::from_secs(5), dial(vec![nowhere, there])).await.expect("in time").unwrap();
         assert_eq!(got.peer_addr().unwrap(), there);
         assert!(dial(vec![]).await.is_err());
+    }
+
+    /// Answers each connection with `reply`, as a small web server would.
+    async fn answering(reply: String) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = format!("http://{}", l.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut s, _)) = l.accept().await {
+                let _ = s.read(&mut [0u8; 4096]).await;
+                let _ = s.write_all(reply.as_bytes()).await;
+            }
+        });
+        at
+    }
+
+    /// Caddy sends http:// on to https:// in an HTTP/1.0 answer, which the WebSocket gave up on: no buttons.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_connection_goes_where_the_server_sends_requests() {
+        let real = answering("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}".into()).await;
+        let old = answering(format!("HTTP/1.0 308 Permanent Redirect\r\nLocation: {real}/emby/System/Info/Public\r\nContent-Length: 0\r\n\r\n")).await;
+        let client = |at: &str| Client::new(at, "me").with_token("t");
+        assert_eq!(client(&old).reached_base().await, real);
+        assert_eq!(client(&real).reached_base().await, real);
+        // Nothing there, or already https: as it was saved.
+        for at in ["http://127.0.0.1:1", "https://127.0.0.1:1"] {
+            assert_eq!(client(at).reached_base().await, at);
+        }
+        assert_eq!(client("http://nas").websocket_url("https://nas:8096").unwrap(), "wss://nas:8096/embywebsocket?api_key=t&deviceId=me");
     }
 
     #[test]
