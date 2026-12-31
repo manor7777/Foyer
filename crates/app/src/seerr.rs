@@ -493,7 +493,7 @@ impl Ctx {
         });
     }
 
-    fn sr_apply_user(&self, ui: &AppWindow) {
+    pub(crate) fn sr_apply_user(&self, ui: &AppWindow) {
         let (user, connected) = {
             let s = self.st.lock().unwrap();
             (s.sr.user.clone(), s.sr.client.is_some())

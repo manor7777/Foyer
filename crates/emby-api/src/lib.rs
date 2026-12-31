@@ -145,6 +145,31 @@ pub async fn detect(input: &str) -> Option<(String, Kind)> {
     None
 }
 
+/// Finds the Emby or Jellyfin server behind an address typed without care: https before http when none is given, and the
+/// address it really answers on when it sends requests elsewhere. None when nothing like that answers.
+pub async fn find(input: &str) -> Option<(String, Kind)> {
+    let typed = input.trim().trim_end_matches('/');
+    let mut bases = Vec::new();
+    if !typed.contains("://") {
+        bases.push(normalize_server(&format!("https://{typed}")));
+    }
+    bases.push(normalize_server(typed));
+    let http = reqwest::Client::builder().timeout(Duration::from_secs(6)).build().ok()?;
+    let ask = |base: String| {
+        let http = http.clone();
+        async move {
+            const PATH: &str = "/System/Info/Public";
+            let r = http.get(format!("{base}{PATH}")).send().await.ok()?;
+            let at = r.url().as_str().strip_suffix(PATH).map(str::to_string).unwrap_or(base);
+            let v = r.json::<serde_json::Value>().await.ok()?;
+            (v.get("Id").is_some() || v.get("ServerName").is_some()).then_some(())?;
+            let jf = v.get("ProductName").and_then(|p| p.as_str()).is_some_and(|p| p.to_ascii_lowercase().contains("jellyfin"));
+            Some((at, if jf { Kind::Jellyfin } else { Kind::Emby }))
+        }
+    };
+    futures_util::future::join_all(bases.into_iter().map(ask)).await.into_iter().flatten().next()
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct DiscoveredServer {

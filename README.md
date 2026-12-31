@@ -76,7 +76,7 @@ Linux support is new and has had limited testing. There is no tray icon, start a
 
 - **Playback → Decoding method.** *Automatic* picks a method that draws cleanly on your graphics hardware. If a particular GPU gives a noisy picture, try another entry in the list.
 - **Playback → Skip intros automatically.** Uses the intro markers your Emby server already has.
-- **Advanced → Extensive debug logging.** Off by default. Writes `%APPDATA%\Foyer\logs` (Linux: `~/.local/share/Foyer/logs`); tokens and passwords are redacted.
+- **Advanced → Advanced logging.** Off by default. Also shows how the remote control connection to your server is doing. Writes `%APPDATA%\Foyer\logs` (Linux: `~/.local/share/Foyer/logs`); tokens and passwords are redacted.
 - **About → Updates.** Check now, or turn automatic checks and installs off.
 
 ## Build from source

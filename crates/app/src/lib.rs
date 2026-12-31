@@ -102,6 +102,7 @@ mod prefs;
 mod queue;
 mod roulette;
 mod season;
+mod setup;
 mod shuffle;
 #[doc(hidden)]
 pub use roulette::sample_art as roulette_sample;
@@ -120,6 +121,7 @@ mod media {
 }
 use hide::HideTarget;
 use notes::NoteRec;
+pub use setup::code_image;
 use seerr::SeerrState;
 use foyer_core::color::{parse_hex, rgb_to_hsv};
 use foyer_core::{
@@ -170,7 +172,7 @@ fn dlog(msg: &str) {
 
 fn debug_banner(cfg: &Config) {
     let host = |u: &str| u.split("://").last().unwrap_or("").split('/').next().unwrap_or("").to_string();
-    dlog("=== Foyer extensive debug logging is on ===");
+    dlog("=== Foyer advanced logging is on ===");
     dlog(&format!("version {} | exe {:?}", env!("CARGO_PKG_VERSION"), std::env::current_exe().ok()));
     dlog(&format!("os: {}", platform::os_version()));
     dlog(&format!(
@@ -919,6 +921,7 @@ struct State {
     pip_width: Option<u32>,
     lib: LibView,
     sr: SeerrState,
+    setup: setup::SetupState,
     /// Log of every notification Foyer has shown, newest first.
     notes: Vec<NoteRec>,
     alerts: alerts::PageState,
@@ -1069,6 +1072,7 @@ impl Ctx {
                 pip_width: None,
                 lib: LibView::default(),
                 sr: SeerrState::default(),
+                setup: Default::default(),
                 notes: notes::load_notes(),
                 alerts: Default::default(),
                 fav_items: Vec::new(),
@@ -3304,6 +3308,7 @@ impl Ctx {
         ui.set_offline(false);
         ui.global::<DownloadsUi>().set_allowed(user.can_download() && !downloads::no_downloads());
         ui.set_is_admin(user.is_admin());
+        self.setup_done(&user.name);
         ui.set_user_name(user.name.into());
         ui.set_login_error("".into());
         self.sync_servers(ui);
@@ -3315,7 +3320,7 @@ impl Ctx {
     fn connect_login(&self, user: String, pass: String) {
         let Some(ui) = self.ui.upgrade() else { return };
         if user.trim().is_empty() || pass.is_empty() {
-            ui.set_login_error("Enter your Emby Connect email or user name and password.".into());
+            self.login_failed(&ui, "Enter your Emby Connect email or user name and password.");
             return;
         }
         ui.set_busy(true);
@@ -3327,7 +3332,7 @@ impl Ctx {
                 let Some(ui) = ctx.ui.upgrade() else { return };
                 ui.set_busy(false);
                 match res {
-                    Ok(a) if a.servers.is_empty() => ui.set_login_error("No servers are linked to that Emby Connect account.".into()),
+                    Ok(a) if a.servers.is_empty() => ctx.login_failed(&ui, "No servers are linked to that Emby Connect account."),
                     Ok(a) => {
                         let names: Vec<SharedString> = a.servers.iter().map(|s| format!("{}{}", s.name, if s.user_type == "Guest" { "  (shared with you)" } else { "" }).into()).collect();
                         let only = a.servers.len() == 1;
@@ -3336,9 +3341,11 @@ impl Ctx {
                         ui.set_plex_picking(true);
                         if only {
                             ctx.pick_plex_server(0);
+                        } else {
+                            ctx.setup_choose(&ui);
                         }
                     }
-                    Err(e) => ui.set_login_error(login_error(&e).into()),
+                    Err(e) => ctx.login_failed(&ui, &login_error(&e)),
                 }
             });
         });
@@ -3362,7 +3369,7 @@ impl Ctx {
                         ctx.st.lock().unwrap().connect_pending = None;
                         ctx.after_login(&ui, client, user, "");
                     }
-                    Err(e) => ui.set_login_error(login_error(&e).into()),
+                    Err(e) => ctx.login_failed(&ui, &login_error(&e)),
                 }
             });
         });
@@ -3377,7 +3384,7 @@ impl Ctx {
         let plex = kind == emby_api::Kind::Plex;
         if (!plex && server.trim().is_empty()) || user.trim().is_empty() {
             if let Some(ui) = self.ui.upgrade() {
-                ui.set_login_error(if plex { "Enter your Plex email or user name." } else { "Enter the server address and a user name." }.into());
+                self.login_failed(&ui, if plex { "Enter your Plex email or user name." } else { "Enter the server address and a user name." });
             }
             return;
         }
@@ -3402,7 +3409,7 @@ impl Ctx {
                     ui.set_busy(false);
                     match res {
                         Ok((u, servers)) => ctx.plex_choose(&ui, acct, u, servers, &server),
-                        Err(e) => ui.set_login_error(login_error(&e).into()),
+                        Err(e) => ctx.login_failed(&ui, &login_error(&e)),
                     }
                 });
                 return;
@@ -3414,7 +3421,7 @@ impl Ctx {
                 ui.set_busy(false);
                 match res {
                     Ok(u) => ctx.after_login(&ui, client, u, &server),
-                    Err(e) => ui.set_login_error(login_error(&e).into()),
+                    Err(e) => ctx.login_failed(&ui, &login_error(&e)),
                 }
             });
         });
@@ -3426,12 +3433,13 @@ impl Ctx {
         let pre = servers.iter().find(|s| !typed.trim().is_empty() && s.matches(typed)).or(if servers.len() == 1 { servers.first() } else { None }).cloned();
         match pre {
             Some(srv) => self.plex_connect_to(acct, user, srv),
-            None if servers.is_empty() => ui.set_login_error("No Plex servers are linked to that account.".into()),
+            None if servers.is_empty() => self.login_failed(ui, "No Plex servers are linked to that account."),
             None => {
                 let names: Vec<SharedString> = servers.iter().map(|s| format!("{}{}", s.name, if s.owned { "" } else { "  (shared with you)" }).into()).collect();
                 self.st.lock().unwrap().plex_pending = Some((acct, user, servers));
                 ui.set_plex_servers(ModelRc::new(VecModel::from(names)));
                 ui.set_plex_picking(true);
+                self.setup_choose(ui);
             }
         }
     }
@@ -3460,7 +3468,7 @@ impl Ctx {
                         ctx.st.lock().unwrap().plex_pending = None;
                         ctx.after_login(&ui, client, user, "");
                     }
-                    Err(e) => ui.set_login_error(login_error(&e).into()),
+                    Err(e) => ctx.login_failed(&ui, &login_error(&e)),
                 }
             });
         });
@@ -6256,6 +6264,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         });
     }
     let c = ctx.clone();
+    setup::wire(&ui, &ctx);
     ui.on_login(move |s, u, p, k| c.login(s.to_string(), u.to_string(), p.to_string(), k));
     let c = ctx.clone();
     ui.on_detect_server(move |t| c.detect_server(t.to_string()));

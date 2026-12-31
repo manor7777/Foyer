@@ -2,14 +2,25 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
-## Foyer 0.41.5
+## Foyer 0.42.0
+
+**Sign in with your phone** (Windows, Android and Linux)
+- **The sign-in screen shows a QR code.** Scan it with your phone, type your server and sign-in there, and Foyer signs in by itself. It works for Emby, Jellyfin, Plex and Emby Connect, and can set up Seerr requests at the same time. If something is wrong, the phone says what, and you can correct it there.
+- On TVs, computers and tablets the code is beside the form. On a phone held upright, *Sign in with a QR code* shows it, for scanning with another phone.
+- What you type is encrypted on the phone and only the Foyer showing the code can open it. The web page in between can't read it. A code works for 10 minutes and for one phone.
+- The address can be typed without https:// or a port: Foyer tries the secure address first.
 
 **TV layout** (Android TV and Google TV, and Windows and Linux with TV mode on)
 - **A "Now playing" strip under the top bar while a video is in the mini player.** Select it to go back to the player, instead of going down to the mini player's buttons. On pages with the top bar, that is Back, Down, Select from wherever you are. On a film or series page, go up to the top.
 - **TVs no longer show the screenshot button in the player** (Android TV). Phones, tablets and computers keep it, TV mode on a computer included.
+- **TV mode no longer shows the pin button in the player** (Windows and Linux): it is always full screen, so there is nothing to keep it on top of.
+
+**Settings** (Windows, Android and Linux)
+- *Extensive debug logging* is now **Advanced logging**, and the remote control status is only shown while it is on.
 
 **Accessibility**
 - The strip has a label for screen readers, shows the focus ring and works with a remote, a controller, the keyboard and a mouse.
+- The QR code has a label for screen readers, and signing in without it works as before. The phone page works with a screen reader and large text, and has large buttons and clear contrast.
 
 ## Foyer 0.41.4
 

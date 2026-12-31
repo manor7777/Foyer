@@ -1,0 +1,13 @@
+{
+  // Foyer's phone set-up page. See README.md for how to put it on Cloudflare.
+  "name": "foyer-setup",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  // The page itself. Only /api/ runs the code in src/.
+  "assets": { "directory": "./public", "run_worker_first": ["/api/*"] },
+  // One small mailbox per QR code. The SQLite kind is the one the free plan includes.
+  "durable_objects": { "bindings": [{ "name": "MAILBOX", "class_name": "Mailbox" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Mailbox"] }],
+  // Per visitor address. A set-up in progress makes about 60 requests a minute (the TV and the phone at home share one).
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "4101", "simple": { "limit": 200, "period": 60 } }]
+}

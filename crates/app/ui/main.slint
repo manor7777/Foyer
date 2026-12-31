@@ -839,6 +839,17 @@ export global SettingsUi {
     callback ask-remote-status();
 }
 
+/// Signing in from a phone (setup.rs).
+export global SetupUi {
+    /// The set-up page has an address.
+    in-out property <bool> on;
+    in-out property <image> code;
+    /// 0 showing the code, 1 signing in with what the phone sent, 2 the code has run out, 3 no connection to the page.
+    in-out property <int> state;
+    callback start(fresh: bool);
+    callback poll();
+}
+
 export global Prefs {
     in-out property <bool> wifi-only;
     in-out property <int> smart-index: 0;
@@ -1790,7 +1801,8 @@ component PlayerTools inherits HorizontalLayout {
         icon: @image-url("icons/camera.svg");
         clicked => { root.screenshot(); }
     }
-    if Device.desktop: IconButton {
+    // TV mode is always full screen: nothing to stay on top of.
+    if Device.desktop && !Device.tv: IconButton {
         label: "Pin";
         icon: @image-url("icons/pin.svg");
         tint: root.on-top ? Palette.accent-text : white;
@@ -1940,6 +1952,71 @@ component PillButton inherits Rectangle {
     ta := TouchArea {
         enabled: root.enabled;
         clicked => { root.clicked(); }
+    }
+}
+
+/// The code to scan on the sign-in screen, and how it is going.
+component SetupCode inherits VerticalLayout {
+    in property <length> side: 200px;
+    spacing: 12px;
+    init => { SetupUi.start(false); }
+    Timer {
+        interval: 3s;
+        running: SetupUi.state != 2;
+        triggered => { SetupUi.poll(); }
+    }
+    Text {
+        text: "Or sign in with your phone";
+        color: white;
+        font-size: 14px * Scale.text-scale;
+        font-weight: 600;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        alignment: center;
+        Rectangle {
+            width: root.side;
+            height: root.side;
+            border-radius: 4px;
+            clip: true;
+            background: SetupUi.state == 0 || SetupUi.state == 3 ? white : #1c1a17;
+            border-width: SetupUi.state == 0 || SetupUi.state == 3 ? 0px : 1px;
+            border-color: #7d766a;
+            if SetupUi.state == 0 || SetupUi.state == 3: Image {
+                source: SetupUi.code;
+                width: 100%;
+                height: 100%;
+                image-rendering: pixelated;
+                accessible-role: image;
+                accessible-label: "QR code that opens the sign-in page on your phone";
+            }
+            if SetupUi.state == 1: Spinner {
+                indeterminate: true;
+                width: 36px;
+                height: 36px;
+            }
+            if SetupUi.state == 2: VerticalLayout {
+                alignment: center;
+                padding: 12px;
+                PillButton {
+                    height: 48px;
+                    text: "New code";
+                    clicked => { SetupUi.start(true); }
+                }
+            }
+        }
+    }
+    Text {
+        text: SetupUi.state == 1 ? "Signing in with the details from your phone…"
+            : SetupUi.state == 2 ? "This code has run out."
+            : SetupUi.state == 3 ? "Can't reach the sign-in page right now. Trying again…"
+            : "Scan it with your phone's camera and type your details there.";
+        color: white;
+        opacity: 0.75;
+        font-size: 13px * Scale.text-scale;
+        horizontal-alignment: center;
+        wrap: word-wrap;
     }
 }
 
@@ -4523,8 +4600,12 @@ export component AppWindow inherits Window {
     }
 
     // ---------------- login ----------------
-    if page == "login" && !restoring: Rectangle {
+    if page == "login" && !restoring: login-page := Rectangle {
         background: #0e0d0b;
+        // Room for the code beside the form; otherwise a button swaps the two.
+        property <bool> beside: SetupUi.on && root.width >= 740px;
+        property <bool> code-open;
+        property <bool> code-only: SetupUi.on && !self.beside && self.code-open && !root.plex-picking;
 
         // Poster wall: your own library's films and shows (cached after each sign-in); generated
         // artwork until the first sign-in.
@@ -4582,8 +4663,8 @@ export component AppWindow inherits Window {
 
         // liquid glass sign-in card
         Rectangle {
-            width: min(440px, parent.width - 32px);
-            height: min(login-col.preferred-height + 8px, parent.height - 32px);
+            width: login-page.beside ? 720px : min(440px, parent.width - 32px);
+            height: min(max(login-col.preferred-height, login-page.beside ? code-col.preferred-height : 0px) + 8px, parent.height - 32px);
             // lifted clear of the on-screen keyboard
             y: max(16px, (parent.height - root.kb - self.height) / 2);
             border-radius: 2px;
@@ -4598,7 +4679,23 @@ export component AppWindow inherits Window {
                 height: 2px;
                 background: Palette.accent-background;
             }
+            if login-page.beside: Rectangle {
+                x: 440px;
+                y: 30px;
+                width: 1px;
+                height: parent.height - 60px;
+                background: #ece0c424;
+            }
+            code-col := VerticalLayout {
+                x: 441px;
+                width: 279px;
+                alignment: center;
+                padding: 28px;
+                if login-page.beside: SetupCode { side: 222px; }
+            }
             login-col := VerticalLayout {
+                x: 0px;
+                width: login-page.beside ? 440px : parent.width;
                 padding: 30px;
                 padding-top: 26px;
                 spacing: 12px;
@@ -4618,7 +4715,13 @@ export component AppWindow inherits Window {
                     horizontal-alignment: center;
                 }
                 Rectangle { height: 6px; }
-                if !root.plex-picking: VerticalLayout {
+                if login-page.code-only: SetupCode { side: 240px; }
+                if login-page.code-only: PillButton {
+                    height: 44px;
+                    text: "Type it here instead";
+                    clicked => { login-page.code-open = false; }
+                }
+                if !root.plex-picking && !login-page.code-only: VerticalLayout {
                 spacing: 12px;
                 if root.login-kind != 3: LineEdit {
                     exact: true;
@@ -4722,6 +4825,11 @@ export component AppWindow inherits Window {
                         horizontal-stretch: 1;
                         clicked => { root.login(root.server-text, user-edit.text, pass-edit.text, root.login-kind); }
                     }
+                }
+                if SetupUi.on && !login-page.beside: PillButton {
+                    height: 44px;
+                    text: "Sign in with a QR code";
+                    clicked => { login-page.code-open = true; }
                 }
                 }
                 if root.plex-picking: VerticalLayout {
@@ -6577,7 +6685,7 @@ export component AppWindow inherits Window {
                         }
                         if Device.desktop: SettingRow {
                             title: "Keep player on top";
-                            description: "While a video is playing, keeps the window above other windows. Also a pin on the player controls.";
+                            description: "While a video is playing, keeps the window above other windows. " + (Device.tv ? "" : "Also a pin on the player controls.");
                             ToggleSwitch {
                                 checked <=> root.on-top;
                                 toggled(c) => { root.set-on-top(c); }
@@ -7052,6 +7160,15 @@ export component AppWindow inherits Window {
                             }
                         }
                         SettingRow {
+                            title: "Advanced logging";
+                            description: "Writes detailed diagnostics (network timings, player, audio and video stats, and mpv's own log) to your Foyer logs folder, and shows how the remote control connection is doing. Turn it on if you hit problems like crackly audio, then share the files. Passwords, tokens and cookies are never written.";
+                            divider: root.debug-logging;
+                            ToggleSwitch {
+                                checked <=> root.debug-logging;
+                                toggled(c) => { root.set-debug-logging(c); }
+                            }
+                        }
+                        if root.debug-logging: SettingRow {
                             title: "Remote control from the server";
                             description: SettingsUi.remote-status == "" ? "Not connected. Emby and Jellyfin only." : SettingsUi.remote-status;
                             init => { SettingsUi.ask-remote-status(); }
@@ -7059,15 +7176,6 @@ export component AppWindow inherits Window {
                                 interval: 2s;
                                 running: true;
                                 triggered => { SettingsUi.ask-remote-status(); }
-                            }
-                        }
-                        SettingRow {
-                            title: "Extensive debug logging";
-                            description: "Writes detailed diagnostics (network timings, player, audio and video stats, and mpv's own log) to your Foyer logs folder. Turn it on if you hit problems like crackly audio, then share the files. Passwords, tokens and cookies are never written.";
-                            divider: root.debug-logging;
-                            ToggleSwitch {
-                                checked <=> root.debug-logging;
-                                toggled(c) => { root.set-debug-logging(c); }
                             }
                         }
                         if root.debug-logging: SettingRow {

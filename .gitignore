@@ -8,3 +8,5 @@ Thumbs.db
 /crates/app/android/libs/
 *.keystore
 crates/app/android/mediacb.dex
+/setup-page/node_modules/
+/setup-page/.wrangler/

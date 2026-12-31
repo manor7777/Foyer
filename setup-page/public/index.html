@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark">
+<title>Set up Foyer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <p class="mark" aria-hidden="true">FOYER</p>
+
+  <section id="nocode" hidden>
+    <h1>Scan the code in Foyer</h1>
+    <p>Open Foyer on your TV or computer. The code is on its sign-in screen: scan it with this phone's camera.</p>
+  </section>
+
+  <form id="form" hidden novalidate>
+    <h1>Sign in on your other screen</h1>
+    <p class="lead">Type your details here and Foyer signs in there. Only carry on if <strong>you</strong> just opened this code in Foyer.</p>
+
+    <fieldset>
+      <legend>How do you sign in?</legend>
+      <label class="pick"><input type="radio" name="how" value="server" checked><span>Emby or Jellyfin</span></label>
+      <label class="pick"><input type="radio" name="how" value="plex"><span>Plex</span></label>
+      <label class="pick"><input type="radio" name="how" value="connect"><span>Emby Connect</span></label>
+    </fieldset>
+
+    <div class="field" id="server-field">
+      <label for="server">Server address</label>
+      <input id="server" type="url" inputmode="url" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="server-hint">
+      <p class="hint" id="server-hint">Such as emby.example.com or 192.168.1.10:8096</p>
+    </div>
+    <div class="field">
+      <label for="user" id="user-label">User name</label>
+      <input id="user" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
+    </div>
+    <div class="field">
+      <label for="pass">Password</label>
+      <div class="with-button">
+        <input id="pass" type="password" autocomplete="current-password" autocapitalize="none">
+        <button type="button" id="show" aria-pressed="false" aria-controls="pass">Show</button>
+      </div>
+    </div>
+    <details id="more">
+      <summary>Requests (optional)</summary>
+      <div class="field">
+        <label for="seerr">Seerr address</label>
+        <input id="seerr" type="url" inputmode="url" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="seerr-hint">
+        <p class="hint" id="seerr-hint">Overseerr or Jellyseerr. Signs in with the same details.</p>
+      </div>
+    </details>
+
+    <p id="status" role="status" aria-live="polite"></p>
+    <button type="submit" id="send">Send to Foyer</button>
+    <p class="small">Your details are locked on this phone, and only the Foyer showing the code can open them. This page can't read them and keeps nothing.</p>
+  </form>
+
+  <section id="done" hidden>
+    <h1 id="done-title" tabindex="-1">All set</h1>
+    <p id="done-text"></p>
+  </section>
+  <noscript><p>This page needs JavaScript to lock your details before sending them.</p></noscript>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

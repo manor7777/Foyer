@@ -339,6 +339,13 @@ fn main() {
             g.set_sheet(true);
         }
     }
+    // PREVIEW_SETUP=<state>: the code for signing in from a phone.
+    if let Some(state) = std::env::var("PREVIEW_SETUP").ok().and_then(|s| s.parse().ok()) {
+        let g = ui.global::<foyer::SetupUi>();
+        g.set_on(true);
+        g.set_state(state);
+        g.set_code(foyer::code_image(&format!("https://foyer-setup.example.workers.dev/#{}", "BqK7xZ0".repeat(12))).unwrap());
+    }
     if page == "login" && std::env::var("PREVIEW_CONNECT").is_ok() {
         ui.set_login_kind(3);
     }

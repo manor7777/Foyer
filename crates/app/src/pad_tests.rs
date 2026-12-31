@@ -1215,7 +1215,64 @@ fn a_tv_player_has_no_cast_volume_or_screenshot() {
     d.set_tv(true);
     d.set_tv_mode(true);
     rig.wait(60);
-    assert!(d.get_cast_and_volume() && tvnav::reachable(rig.ui.window()).len() >= on_tv + 2);
+    let tv_mode = tvnav::reachable(rig.ui.window()).len();
+    assert!(d.get_cast_and_volume() && tv_mode >= on_tv + 2);
+    d.set_tv_mode(false);
+    d.set_tv(false);
+    rig.wait(60);
+    assert_eq!(tvnav::reachable(rig.ui.window()).len(), tv_mode + 1, "only the window has a pin");
+}
+
+/// The code for signing in from a phone: beside the form where there is room, behind a button where there is not.
+#[test]
+fn the_sign_in_screen_offers_a_code_for_the_phone() {
+    let sign_in = |w: u32, h: u32, on: bool| {
+        let rig = Rig::new(w, h, w > 900, 0);
+        let g = rig.ui.global::<SetupUi>();
+        let polls = Rc::new(Cell::new((0, 0)));
+        let p = polls.clone();
+        g.on_start(move |fresh| p.set((p.get().0 + 1 + fresh as i32 * 10, p.get().1)));
+        let p = polls.clone();
+        g.on_poll(move || p.set((p.get().0, p.get().1 + 1)));
+        g.set_on(on);
+        rig.ui.set_page("login".into());
+        rig.wait(200);
+        (rig, polls)
+    };
+    // Without a page on the web there is nothing to show or ask.
+    let (rig, polls) = sign_in(960, 540, false);
+    rig.wait(3500);
+    assert_eq!(polls.get(), (0, 0));
+    let plain = tvnav::reachable(rig.ui.window()).len();
+    drop(rig);
+    let (rig, polls) = sign_in(960, 540, true);
+    rig.wait(3500);
+    assert_eq!(polls.get(), (1, 1));
+    // Run out: the asking stops, and the remote can reach the button for a new code.
+    rig.ui.global::<SetupUi>().set_state(2);
+    rig.wait(3500);
+    assert_eq!(polls.get(), (1, 1));
+    let all = tvnav::reachable(rig.ui.window());
+    assert_eq!(all.len(), plain + 1);
+    let new = all.iter().max_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
+    assert!(new.3 - new.1 >= 44.0);
+    click(&rig, (new.0 + new.2) / 2.0, (new.1 + new.3) / 2.0);
+    assert_eq!(polls.get().0, 12);
+    // Signed in: nothing more is asked.
+    rig.ui.global::<SetupUi>().set_state(0);
+    rig.ui.set_page("home".into());
+    let before = polls.get().1;
+    rig.wait(3500);
+    assert_eq!(polls.get().1, before);
+    drop(rig);
+    // A phone held upright: only once asked for, in place of the form.
+    let (rig, polls) = sign_in(400, 800, true);
+    rig.wait(3500);
+    assert_eq!(polls.get(), (0, 0));
+    let last = tvnav::reachable(rig.ui.window()).into_iter().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+    click(&rig, (last.0 + last.2) / 2.0, (last.1 + last.3) / 2.0);
+    rig.wait(200);
+    assert_eq!((polls.get().0, tvnav::reachable(rig.ui.window()).len()), (1, 1), "the code and the way back");
 }
 
 /// One tap or click on an episode opens it (the first used to do nothing but focus the row).

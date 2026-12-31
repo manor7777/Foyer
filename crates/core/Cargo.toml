@@ -16,6 +16,10 @@ tokio = { version = "1", features = ["rt", "net", "time", "macros", "io-util", "
 # The next episode's opening part (preload.rs); the same client the app already uses.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 mdns-sd = "0.22"
+# Setting up from a phone (pair.rs): the key agreement, the sealing (ring is already here for TLS) and the QR code.
+p256 = { version = "0.13", default-features = false, features = ["ecdh", "std"] }
+ring = "0.17"
+qrcodegen = "1.8"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 
