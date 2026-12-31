@@ -1,17 +1,17 @@
 # Graph Report - Foyer  (2026-12-31)
 
 ## Corpus Check
-- 206 files · ~421,431 words
+- 206 files · ~421,998 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 18 file(s) not represented in the graph (top: (none) 5, .ttf 3, .xml 2)
 
 ## Summary
-- 8621 nodes · 21562 edges · 319 communities (274 shown, 45 thin omitted)
-- Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 1178 edges (avg confidence: 0.64)
+- 8631 nodes · 21583 edges · 310 communities (267 shown, 43 thin omitted)
+- Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 1181 edges (avg confidence: 0.64)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `ebcba11f`
+- Built from commit: `fd13371b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -37,7 +37,7 @@
 - window.rs
 - sharedvector.rs
 - pair.rs
-- CachedRenderingData
+- items.rs
 - tvnav.rs
 - Media
 - i-slint-backend-android-activity/lib.rs
@@ -53,13 +53,13 @@
 - WindowInner
 - foyer
 - Property
-- .show_detail
+- Slot
 - Color
 - adapters.rs
 - StyledTextItem
 - Android
 - config.rs
-- i-slint-core/string.rs
+- PhysicalLength
 - Item
 - RemoteEvent
 - properties/ffi.rs
@@ -67,11 +67,11 @@
 - graphics/path.rs
 - Rgba8Pixel
 - flickable.rs
-- menus.rs
-- PhysicalLength
-- Slice
+- BoxShadowOptions
+- super
+- text.rs
 - RenderingResult
-- FlexboxLayoutItemInfo
+- core/src/airing.rs
 - DataTransfer
 - media.rs
 - TextInput
@@ -88,17 +88,17 @@
 - update_visible_instances
 - TestItemTree
 - EventLoopError
-- LogicalRect
-- component_container.rs
+- ItemRc
+- ItemRenderer
 - translations.rs
 - javahelper.rs
 - TextCursorAffinity
-- Coord
+- .get
 - appkit.rs
 - brush.rs
 - android.rs
 - .get
-- WindowProperties
+- RenderBorderRectangle
 - two_way_binding.rs
 - steps
 - IntSize
@@ -107,15 +107,15 @@
 - properties_animations.rs
 - Brush
 - pad_tests.rs
-- AndroidWindowAdapter
+- androidwindowadapter.rs
 - Any
 - Page
-- Slice
+- Coord
 - downloads.rs
 - linebreaker.rs
 - graphics/image.rs
 - ChangeTracker
-- Value
+- BackendMouseEvent
 - android.app.Activity
 - SlintInputView
 - Action
@@ -126,10 +126,10 @@
 - ItemTreeVTable
 - LengthType
 - textlayout.rs
-- Coord
+- PathData
 - ConicGradientBrush
 - relay.test.js
-- androidwindowadapter.rs
+- SelectionSpan
 - PartialRenderer<'_, T>
 - textlayout/shaping.rs
 - spring.rs
@@ -139,7 +139,7 @@
 - timers.rs
 - wgpu_29.rs
 - TextCursorDirection
-- prefs.rs
+- S
 - f
 - Renderer
 - ChangeTracker
@@ -147,13 +147,13 @@
 - graphics.rs
 - fragments.rs
 - windows_remote.rs
-- core/src/airing.rs
+- rows
 - constant_deceleration.rs
 - buffering.rs
 - item_tree.rs
 - constant_deceleration_spring_damper.rs
-- JavaHelper
-- .update_install_inner
+- Api
+- Schedule
 - OnceCell
 - AccessibleStringProperty
 - windows
@@ -162,24 +162,24 @@
 - Image
 - StyledText
 - cast.rs
-- ItemRenderer
+- RenderString
 - MouseInputState
 - release.yml
-- Property
+- items/path.rs
 - PlatformError
 - erased_bindings.rs
 - tests.rs
-- preview.rs
+- RenderImage
 - Override
 - callbacks.rs
 - queue.rs
 - platform/windows.rs
-- partial_renderer.rs
+- RepaintBufferType
 - Season
 - core/src/remote.rs
 - LogicalLength
 - User
-- Timer
+- ItemCache<T>
 - Cast
 - data_ringbuffer.rs
 - BindingCallable
@@ -187,17 +187,17 @@
 - Changelog
 - android_notify.rs
 - play_inner
-- .push_str
-- items.rs
-- .push
-- repeater.rs
+- .plex_choose
+- item_rendering.rs
+- .as_ptr
+- render_layer
 - ImageInner
 - Length
 - CheckedAdd
 - Surface
-- CallbackVariant
+- item_focus.rs
 - rendering_metrics_collector.rs
-- Params
+- render_item_children
 - WindowHandle
 - Slint Software License
 - app/src/season.rs
@@ -210,11 +210,11 @@
 - .dispatchInsets
 - mod.rs
 - steps
-- TimerListRc
+- Timer
 - RequestedGraphicsAPI
 - core/src/lib.rs
-- PartialRendererCache
-- animations.rs
+- .compute_dirty_regions
+- EasingCurve
 - CachedGraphicsData<T>
 - winit_ops.rs
 - WindowAdapterInternal
@@ -222,11 +222,11 @@
 - WGPUSettings
 - StandardShortcut
 - player/src/thumbs.rs
-- .fmt
+- FittedPathBox
 - debug_log.rs
 - screen_of
-- ItemTreeVTable
-- component_factory.rs
+- TextCursorAffinity
+- FittedPath
 - Inner
 - .roulette_art
 - rows
@@ -244,16 +244,16 @@
 - DirtyRegion
 - TextLineBreaker
 - Download
-- .evaluate
+- PlainOrStyledText
 - repeater.rs
 - core/src/season.rs
 - ModelChangeListener
 - steps
-- PlatformTray
-- TouchMap
+- PartialRenderer
+- PathDataIterator
 - env
 - engine.rs
-- ModelError
+- Data
 - with
 - Slint Royalty-free Desktop, Mobile, and Web Applications License
 - .from_iter
@@ -292,39 +292,32 @@
 - WithUserData<T>
 - Foyer's phone sign-in page
 - .compute_dirty_regions
-- install
+- VelocityRingBuffer<N>
+- TestView
 - ItemRef
 - MediaCb
-- bitmapfont.rs
+- DrawOutcome
 - android
 - with
-- TextCursorBlinker
+- .media_action
 - KeyboardModifiers
-- check
 - LyonPathEventIterator
 - Conditional<C>
-- popup.rs
 - ImageKind
 - Slint Royalty-free Desktop, Mobile, and Web Applications License
-- rows
 - VecModel<T>
 - apk
 - jobs
 - FixedTestFont
-- FormFactor
-- DummyDisplayHandle
 - system_tray.rs
 - Foyer's patch to i-slint-backend-android-activity 1.18.1
 - i-slint-backend-android-activity/README.md
 - release.yml
-- format!
+- ScaleFactor
 - SingleLinkedListPinHead<T>
 - arc
-- AnimatedBindingKind
 - Scalar
-- .add_rect
 - CloseRequestResponse
-- State
 - LineBreakIterator<'a>
 - sharedparley.rs
 
@@ -347,61 +340,61 @@
   vendor/i-slint-core/properties.rs → crates/emby-api/src/plex.rs
 - `with()` --calls--> `f()`  [INFERRED]
   vendor/i-slint-core/properties.rs → crates/emby-api/src/plex.rs
+- `with_event_loop_proxy()` --calls--> `f()`  [INFERRED]
+  vendor/i-slint-core/platform.rs → crates/emby-api/src/plex.rs
 - `with_timer()` --calls--> `f()`  [INFERRED]
   vendor/i-slint-core/timers.rs → crates/emby-api/src/plex.rs
-- `with_global_context()` --calls--> `f()`  [INFERRED]
-  vendor/i-slint-core/context.rs → crates/emby-api/src/plex.rs
 
 ## Import Cycles
-- 1-file cycle: `vendor/i-slint-core/graphics/image.rs -> vendor/i-slint-core/graphics/image.rs`
-- 1-file cycle: `vendor/i-slint-core/properties.rs -> vendor/i-slint-core/properties.rs`
-- 1-file cycle: `vendor/i-slint-core/input.rs -> vendor/i-slint-core/input.rs`
-- 1-file cycle: `vendor/i-slint-core/window.rs -> vendor/i-slint-core/window.rs`
-- 1-file cycle: `vendor/i-slint-core/platform.rs -> vendor/i-slint-core/platform.rs`
 - 1-file cycle: `crates/emby-api/src/lib.rs -> crates/emby-api/src/lib.rs`
-- 1-file cycle: `vendor/i-slint-core/animations/simulations.rs -> vendor/i-slint-core/animations/simulations.rs`
 - 1-file cycle: `vendor/i-slint-core/model.rs -> vendor/i-slint-core/model.rs`
-- 1-file cycle: `vendor/i-slint-core/translations.rs -> vendor/i-slint-core/translations.rs`
+- 1-file cycle: `vendor/i-slint-core/platform.rs -> vendor/i-slint-core/platform.rs`
+- 1-file cycle: `vendor/i-slint-core/properties.rs -> vendor/i-slint-core/properties.rs`
+- 1-file cycle: `vendor/i-slint-core/window.rs -> vendor/i-slint-core/window.rs`
+- 1-file cycle: `vendor/i-slint-core/graphics/image.rs -> vendor/i-slint-core/graphics/image.rs`
 - 1-file cycle: `vendor/i-slint-core/layout.rs -> vendor/i-slint-core/layout.rs`
-- 2-file cycle: `crates/app/src/lib.rs -> crates/app/src/seerr.rs -> crates/app/src/lib.rs`
+- 1-file cycle: `vendor/i-slint-core/input.rs -> vendor/i-slint-core/input.rs`
+- 1-file cycle: `vendor/i-slint-core/animations/simulations.rs -> vendor/i-slint-core/animations/simulations.rs`
+- 1-file cycle: `vendor/i-slint-core/translations.rs -> vendor/i-slint-core/translations.rs`
 - 2-file cycle: `crates/app/src/lib.rs -> crates/app/src/notes.rs -> crates/app/src/lib.rs`
 - 2-file cycle: `crates/app/src/lib.rs -> crates/app/src/roulette.rs -> crates/app/src/lib.rs`
-- 2-file cycle: `vendor/i-slint-core/item_tree.rs -> vendor/i-slint-core/window.rs -> vendor/i-slint-core/item_tree.rs`
-- 2-file cycle: `vendor/i-slint-core/item_tree.rs -> vendor/i-slint-core/items.rs -> vendor/i-slint-core/item_tree.rs`
-- 2-file cycle: `vendor/i-slint-core/properties.rs -> vendor/i-slint-core/properties/change_tracker.rs -> vendor/i-slint-core/properties.rs`
-- 2-file cycle: `vendor/i-slint-core/properties.rs -> vendor/i-slint-core/properties/erased_bindings.rs -> vendor/i-slint-core/properties.rs`
-- 2-file cycle: `vendor/i-slint-core/input.rs -> vendor/i-slint-core/items/text.rs -> vendor/i-slint-core/input.rs`
-- 2-file cycle: `vendor/i-slint-core/input.rs -> vendor/i-slint-core/items.rs -> vendor/i-slint-core/input.rs`
-- 2-file cycle: `vendor/i-slint-core/input.rs -> vendor/i-slint-core/window.rs -> vendor/i-slint-core/input.rs`
+- 2-file cycle: `crates/app/src/lib.rs -> crates/app/src/seerr.rs -> crates/app/src/lib.rs`
+- 2-file cycle: `crates/core/src/config.rs -> crates/core/src/lib.rs -> crates/core/src/config.rs`
+- 2-file cycle: `crates/emby-api/src/lib.rs -> crates/emby-api/src/plex.rs -> crates/emby-api/src/lib.rs`
+- 2-file cycle: `vendor/i-slint-core/model.rs -> vendor/i-slint-core/model/repeater.rs -> vendor/i-slint-core/model.rs`
+- 2-file cycle: `vendor/i-slint-backend-android-activity/androidwindowadapter.rs -> vendor/i-slint-backend-android-activity/lib.rs -> vendor/i-slint-backend-android-activity/androidwindowadapter.rs`
+- 2-file cycle: `vendor/i-slint-core/api.rs -> vendor/i-slint-core/platform.rs -> vendor/i-slint-core/api.rs`
+- 2-file cycle: `vendor/i-slint-core/api.rs -> vendor/i-slint-core/window.rs -> vendor/i-slint-core/api.rs`
+- 2-file cycle: `vendor/i-slint-core/api.rs -> vendor/i-slint-core/future.rs -> vendor/i-slint-core/api.rs`
 
 ## Hyperedges (group relationships)
 - **Foyer Cargo workspace crates** — readme_crate_app, readme_crate_emby_api, readme_crate_seerr_api, readme_crate_player [EXTRACTED 0.95]
 
-## Communities (319 total, 45 thin omitted)
+## Communities (310 total, 43 thin omitted)
 
 ### Community 0 - "preload.rs"
-Cohesion: 0.09
+Cohesion: 0.10
 Nodes (21): a_server_without_ranges_is_left_alone(), answer(), BEFORE_CREDITS, body(), client(), Data, head_bytes(), one_seamless_file_from_memory_and_server() (+13 more)
 
 ### Community 1 - "player/src/lib.rs"
-Cohesion: 0.06
-Nodes (38): Api, available(), DEFAULT_OPTIONS, destroy_core(), dll_candidates(), END_EOF, END_ERROR, engine_dir() (+30 more)
+Cohesion: 0.07
+Nodes (29): available(), DEFAULT_OPTIONS, dll_candidates(), END_EOF, END_ERROR, engine_dir(), ERR_VO, EV_END_FILE (+21 more)
 
 ### Community 2 - ".row_data"
 Cohesion: 0.11
-Nodes (9): BrokenModel, FilterModelInner<M, F>, ModelChecker<Data>, ReverseModelInner<M>, SortModel<M, S>, SortModelInner<M, S>, test_filter_model_broken_model(), test_reversed_broken_model() (+1 more)
+Nodes (9): FilterModelInner<M, F>, ModelChecker<Data>, ReverseModelInner<M>, SortModel<M, S>, SortModelInner<M, S>, test_filter_model_broken_model(), test_reversed_broken_model(), test_sorted_broken_model() (+1 more)
 
 ### Community 3 - "update.rs"
-Cohesion: 0.13
-Nodes (16): accepts_only_a_valid_signature(), Api, ApiAsset, bad_signature(), check_signature(), compares_versions(), hex(), is_newer() (+8 more)
+Cohesion: 0.07
+Nodes (38): accepts_only_a_valid_signature(), Api, ApiAsset, apply(), asset(), bad_signature(), browser_updates(), check() (+30 more)
 
 ### Community 4 - "Foyer (native Emby client)"
 Cohesion: 0.11
 Nodes (21): crates/app, crates/emby-api, crates/player, crates/seerr-api, Emby server REST API, Fluent UI with Mica/Acrylic and accent colour, Foyer (native Emby client), Customisable Home rows (+13 more)
 
 ### Community 5 - "app/src/lib.rs"
-Cohesion: 0.03
-Nodes (89): android_main(), apply_accent(), apply_image(), apply_material(), AUDIO_PICK, cached_image(), ChanData, close() (+81 more)
+Cohesion: 0.02
+Nodes (110): HideTarget, a_picked_version_carries_over_the_series(), android_main(), apply_accent(), apply_image(), apply_material(), AUDIO_PICK, auto_hw_mode() (+102 more)
 
 ### Community 6 - "seerr-api/src/lib.rs"
 Cohesion: 0.04
@@ -413,62 +406,62 @@ Nodes (25): Control, AddSubtitle, AudioDelayBy, CycleAudio, CycleSubtitles, Fini
 
 ### Community 8 - "emby-api/src/lib.rs"
 Cohesion: 0.04
-Nodes (51): application(), Auth, AuthUser, CONNECT, connect_server(), connect_sign_in(), ConnectAccount, ConnectServer (+43 more)
+Nodes (49): application(), Auth, AuthUser, CONNECT, connect_server(), connect_sign_in(), ConnectAccount, ConnectServer (+41 more)
 
 ### Community 9 - ".update_cfg"
-Cohesion: 0.08
-Nodes (20): added_since(), CHECKING, Ctx, FOLLOWED, init_tray_events(), INSTANCE_ADDR, load_notes(), MAX_NOTES (+12 more)
+Cohesion: 0.09
+Nodes (19): added_since(), CHECKING, Ctx, FOLLOWED, init_tray_events(), INSTANCE_ADDR, load_notes(), MAX_NOTES (+11 more)
 
 ### Community 10 - "Seerr"
 Cohesion: 0.11
 Nodes (9): Company, GenreSlide, log(), Person, PublicSettings, Quota, QuotaPart, Result (+1 more)
 
 ### Community 11 - "LogicalPosition"
-Cohesion: 0.09
-Nodes (13): LogicalPosition, PhysicalPosition, WindowPosition, Logical, Physical, physical_position_from_api(), physical_position_to_api(), InputMethodProperties (+5 more)
+Cohesion: 0.13
+Nodes (8): LogicalPosition, PhysicalPosition, WindowPosition, Logical, Physical, physical_position_from_api(), physical_position_to_api(), WithUserData<extern "C" fn(user_data: *mut c_void, pos: &mut LogicalPosition)>
 
 ### Community 12 - "platform.rs"
-Cohesion: 0.04
-Nodes (43): BackendMouseEvent, Exit, Moved, PinchGesture, Pressed, Released, RotationGesture, Wheel (+35 more)
+Cohesion: 0.06
+Nodes (31): logical_position_to_api(), ModelChangeListenerContainer, _ANIM_TICK_UPDATED_ON_PLATFORM_SET, EVENTLOOP_PROXY, INITIAL_INSTANT, InternalEvent, Key, Mouse (+23 more)
 
 ### Community 13 - "Client"
-Cohesion: 0.06
-Nodes (8): Client, encode_segment(), Other, MediaSource, PlayState, RemoteSubtitle, Result, Session
+Cohesion: 0.05
+Nodes (12): cached_series(), episode_row(), fresh_series(), next_up_items(), preload_next(), Chapter, Client, encode_segment() (+4 more)
 
 ### Community 14 - "play_one"
-Cohesion: 0.05
-Nodes (51): prepare(), a_picked_version_carries_over_the_series(), audio_streams(), cached_series(), chosen_index(), chosen_source(), default_audio(), default_sub() (+43 more)
+Cohesion: 0.04
+Nodes (49): prepare(), audio_streams(), chosen_source(), default_audio(), default_sub(), episode_title(), is_english(), keep_display_on() (+41 more)
 
 ### Community 15 - "Community 15"
-Cohesion: 0.07
-Nodes (26): (), AbsentRowModel, Model, model_all(), model_any(), model_find_index(), ModelIterator, ModelIterator<'a, T> (+18 more)
+Cohesion: 0.09
+Nodes (22): (), AbsentRowModel, Model, model_all(), model_any(), model_find_index(), ModelIterator, ModelIterator<'a, T> (+14 more)
 
 ### Community 16 - "seerr.rs"
-Cohesion: 0.03
-Nodes (61): hidden(), Detail, SIssue, Item, browse_keep(), collection(), day_label(), describe_eps() (+53 more)
+Cohesion: 0.04
+Nodes (53): CardData, Detail, browse_keep(), collection(), day_label(), detail_facts(), detail_links(), DetailCtx (+45 more)
 
 ### Community 17 - "gcast.rs"
-Cohesion: 0.12
-Nodes (15): device_name(), browse(), decode(), DEFAULT_RECEIVER, Device, discover(), field(), frame() (+7 more)
+Cohesion: 0.13
+Nodes (14): device_name(), browse(), decode(), DEFAULT_RECEIVER, Device, discover(), field(), frame() (+6 more)
 
 ### Community 18 - "window.rs"
-Cohesion: 0.05
-Nodes (74): Size, PropertyDirtyHandler, PropertyTracker, a_host_overrides_the_default_title(), a_program_name_is_the_bare_file_name(), accent_color(), application_name(), context_for_root() (+66 more)
+Cohesion: 0.06
+Nodes (71): Size, PropertyDirtyHandler, a_host_overrides_the_default_title(), a_program_name_is_the_bare_file_name(), accent_color(), application_name(), context_for_root(), default_window_title() (+63 more)
 
 ### Community 19 - "sharedvector.rs"
-Cohesion: 0.14
-Nodes (16): compute_inner_layout(), insert_out_of_bounds_test(), insert_test(), pop_test(), push_test(), remove_out_of_bounds_test(), remove_test(), SHARED_NULL (+8 more)
+Cohesion: 0.13
+Nodes (17): compute_inner_layout(), insert_out_of_bounds_test(), insert_test(), pop_test(), push_test(), remove_out_of_bounds_test(), remove_test(), SHARED_NULL (+9 more)
 
 ### Community 20 - "pair.rs"
-Cohesion: 0.06
-Nodes (24): code_image(), Ctx, EXPIRED, OFFLINE, requests_use_the_same_login_unless_another_is_given(), SeerrLogin, SetupState, SHOWING (+16 more)
+Cohesion: 0.07
+Nodes (21): EXPIRED, OFFLINE, requests_use_the_same_login_unless_another_is_given(), SeerrLogin, SetupState, SHOWING, SIGNING_IN, a_code_has_a_light_margin_and_fits_the_link() (+13 more)
 
-### Community 21 - "CachedRenderingData"
-Cohesion: 0.12
-Nodes (33): .cached_rendering_data_offset, .cached_rendering_data_offset, .cached_rendering_data_offset, .cached_rendering_data_offset, .cached_rendering_data_offset, .cached_rendering_data_offset, .cached_rendering_data_offset, .cached_rendering_data_offset (+25 more)
+### Community 21 - "items.rs"
+Cohesion: 0.03
+Nodes (60): RenderRectangle, BasicBorderRectangle, .cached_rendering_data_offset, BorderRectangle, .cached_rendering_data_offset, BoxShadow, .cached_rendering_data_offset, Clip (+52 more)
 
 ### Community 22 - "tvnav.rs"
-Cohesion: 0.08
+Cohesion: 0.09
 Nodes (52): ahead(), anchor(), at_first_row(), BAR, best(), candidates(), current(), DOWN (+44 more)
 
 ### Community 23 - "Media"
@@ -476,32 +469,32 @@ Cohesion: 0.18
 Nodes (6): encode(), encodes_queries_with_percent20(), Media, Page, PersonCredits, WatchItem
 
 ### Community 24 - "i-slint-backend-android-activity/lib.rs"
-Cohesion: 0.07
-Nodes (9): AndroidEventLoopProxy, AndroidPlatform, Event, Other, Quit, EventQueue, Clipboard, DefaultClipboard (+1 more)
+Cohesion: 0.05
+Nodes (17): AndroidEventLoopProxy, AndroidPlatform, Event, Other, Quit, EventQueue, set_requested_graphics_api(), EventLoopError (+9 more)
 
 ### Community 25 - "Ctx"
 Cohesion: 0.07
-Nodes (4): Ctx, Ctx, episode_summary(), nice_date()
+Nodes (7): Ctx, cards_model(), Ctx, describe_eps(), episode_summary(), look_up_titles(), nice_date()
 
 ### Community 26 - "Foyer 0.22.0"
 Cohesion: 0.17
 Nodes (12): 🛠 Admin, Foyer 0.22.0, ✨ Highlights, 🏠 Home, 🔎 Libraries & search, 🖼 Look & feel, 🔔 Notifications, 🎬 Playback (+4 more)
 
 ### Community 27 - "MouseEvent"
-Cohesion: 0.06
-Nodes (24): MouseCursorInner, BuiltIn, CustomMouseCursor, InputEventFilterResult, ForwardAndIgnore, ForwardAndInterceptGrab, ForwardAndObserve, ForwardEvent (+16 more)
+Cohesion: 0.05
+Nodes (27): MouseCursorInner, BuiltIn, CustomMouseCursor, InputEventFilterResult, ForwardAndIgnore, ForwardAndInterceptGrab, ForwardAndObserve, ForwardEvent (+19 more)
 
 ### Community 28 - "graphics/image.rs"
-Cohesion: 0.11
-Nodes (9): BoxShadowOptions, f32, fit(), fit9slice(), FitResult, RemEuclid, scalable_render_size(), IntRect (+1 more)
+Cohesion: 0.10
+Nodes (24): f32, fit(), fit9slice(), FitResult, RemEuclid, scalable_render_size(), slint_image_from_embedded_textures(), StaticTexture (+16 more)
 
 ### Community 29 - "system_tray/windows.rs"
 Cohesion: 0.03
 Nodes (5): CLASS_NAME, MAX_DEPTH, MENU_CMD_BASE, TRAY_UID, WM_TRAYICON
 
 ### Community 30 - "Instant"
-Cohesion: 0.14
-Nodes (5): animation_tick(), AnimationDriver, current_tick(), Instant, update_animations()
+Cohesion: 0.11
+Nodes (10): animation_tick(), AnimationDriver, current_tick(), ease_out_bounce_curve(), easing_curve(), Instant, SPRING_SETTLE_POSITION_EPSILON, SPRING_SETTLE_VELOCITY_EPSILON (+2 more)
 
 ### Community 31 - "BorderRadius<T, U>"
 Cohesion: 0.07
@@ -516,20 +509,16 @@ Cohesion: 0.40
 Nodes (5): RequestAction, Approve, Decline, Delete, Retry
 
 ### Community 34 - "WindowInner"
-Cohesion: 0.09
-Nodes (3): previous_focus_item(), slint_windowrc_supports_native_menu_bar(), WindowInner
+Cohesion: 0.05
+Nodes (9): LayoutConstraints, PopupWindowLocation, ChildWindow, TopLevel, previous_focus_item(), slint_windowrc_supports_native_menu_bar(), WindowAdapter, WindowInner (+1 more)
 
 ### Community 35 - "foyer"
 Cohesion: 0.33
 Nodes (7): emby-api, foyer, foyer-core, i-slint-backend-android-activity, i-slint-core, player, seerr-api
 
-### Community 36 - "Property"
+### Community 37 - "Slot"
 Cohesion: 0.07
-Nodes (7): ClippedImage, ImageItem, DrawOutcome, Occluded, Skipped, Success, Timeout
-
-### Community 37 - ".show_detail"
-Cohesion: 0.08
-Nodes (33): card_for(), CardData, cards_model(), episode_row(), episode_tag(), fav_group(), letter_of(), letter_ok() (+25 more)
+Nodes (24): letter_of(), letter_ok(), Slot, Backdrop, DetailLogo, Home, Logo, Poster (+16 more)
 
 ### Community 38 - "Color"
 Cohesion: 0.07
@@ -537,11 +526,11 @@ Nodes (26): Channel, Color, HsvaColor, linear_to_srgb(), OklabColor, OklchColor,
 
 ### Community 40 - "adapters.rs"
 Cohesion: 0.10
-Nodes (29): AscendingSortHelper, check_content(), F, FilterModel, FilterModelInner, MapModel, ReverseModel, ReverseModel<M> (+21 more)
+Nodes (30): AscendingSortHelper, check_content(), F, FilterModel, FilterModelInner, MapModel, ReverseModel, ReverseModel<M> (+22 more)
 
 ### Community 41 - "StyledTextItem"
-Cohesion: 0.05
-Nodes (8): HasFont, PlainOrStyledText, Plain, Styled, StringArg, ComplexText, SimpleText, StyledTextItem
+Cohesion: 0.06
+Nodes (4): StringArg, ComplexText, SimpleText, StyledTextItem
 
 ### Community 42 - "Android"
 Cohesion: 0.18
@@ -551,13 +540,13 @@ Nodes (10): Accessibility, Android, Every feature works on every platform, and l
 Cohesion: 0.05
 Nodes (47): background_check(), background_minutes(), name_device(), saved_client(), atomic_writes_replace_the_whole_file(), AUTOPLAY_STREAK_LIMIT, BASE, CARD_SCALES (+39 more)
 
-### Community 45 - "i-slint-core/string.rs"
-Cohesion: 0.11
-Nodes (25): format(), shared_string_from_number(), shared_string_from_number_fixed(), shared_string_from_number_precision(), shared_string_from_number_unlocalized(), shared_string_replace_all(), slint_shared_string_clone(), slint_shared_string_drop() (+17 more)
+### Community 45 - "PhysicalLength"
+Cohesion: 0.15
+Nodes (10): Glyph, GlyphRenderer, Layout, RectangleBorder, draw_text_input(), TextParagraph, visible_band(), visible_x_range() (+2 more)
 
 ### Community 46 - "Item"
-Cohesion: 0.10
-Nodes (5): Browse, Chapter, Item, Client, section_key()
+Cohesion: 0.11
+Nodes (3): Browse, Client, section_key()
 
 ### Community 47 - "RemoteEvent"
 Cohesion: 0.06
@@ -572,8 +561,8 @@ Cohesion: 0.06
 Nodes (33): FOYER_TEST_LIBMPV, arch, name, runner, jobs, package, include, name (+25 more)
 
 ### Community 50 - "graphics/path.rs"
-Cohesion: 0.08
-Nodes (36): elements_path(), events_path(), fitted_path_sample_at_adds_offset_to_position(), fitted_path_sample_at_returns_none_for_zero_length_path(), fitted_path_sample_at_wraps_percent_for_open_path(), FittedPath, line_path(), LyonPathIteratorVariant (+28 more)
+Cohesion: 0.19
+Nodes (13): PathArcTo, PathCubicTo, PathElement, ArcTo, Close, CubicTo, QuadraticTo, PathLineTo (+5 more)
 
 ### Community 51 - "Rgba8Pixel"
 Cohesion: 0.16
@@ -581,35 +570,35 @@ Nodes (13): dynamic_image_to_shared_image_buffer(), image_to_rgba8_with_target_s
 
 ### Community 52 - "flickable.rs"
 Cohesion: 0.07
-Nodes (26): abs(), CaptureEvents, MouseOrTouchScreen, MouseWheel, DECELERATION, DISTANCE_THRESHOLD, DURATION_THRESHOLD, ensure_in_bound() (+18 more)
+Nodes (28): abs(), CaptureEvents, MouseOrTouchScreen, MouseWheel, DECELERATION, DISTANCE_THRESHOLD, DURATION_THRESHOLD, ensure_in_bound() (+20 more)
 
-### Community 53 - "menus.rs"
-Cohesion: 0.08
-Nodes (7): BoxShadowCache, CacheEntry, MAX_CACHED_SHADOWS, Keys, TooltipArea, VoidArg, MenuItem
+### Community 53 - "BoxShadowOptions"
+Cohesion: 0.12
+Nodes (5): BoxShadowCache, BoxShadowCache<ImageType>, BoxShadowOptions, CacheEntry, MAX_CACHED_SHADOWS
 
-### Community 54 - "PhysicalLength"
-Cohesion: 0.05
-Nodes (35): Hide, Glyph, cached_paragraphs(), CachedParagraphs, CachedParagraphsGuard, ENTRY_LIMIT, GlyphRenderer, Layout (+27 more)
+### Community 54 - "super"
+Cohesion: 0.09
+Nodes (16): Hide, cached_paragraphs(), CachedParagraphs, CachedParagraphsGuard, ENTRY_LIMIT, ElisionCut, Layout, layout() (+8 more)
 
-### Community 55 - "Slice"
-Cohesion: 0.22
-Nodes (24): box_layout_info(), box_layout_info_ortho(), BoxLayoutData, flexbox_layout_info_cross_axis(), flexbox_layout_info_cross_axis_with_measure(), flexbox_layout_info_main_axis(), flexbox_layout_unwrapped_main(), FlexboxLayoutData (+16 more)
+### Community 55 - "text.rs"
+Cohesion: 0.10
+Nodes (17): next_paragraph_boundary(), next_word_boundary(), PASSWORD_CHARACTER, prev_paragraph_boundary(), prev_word_boundary(), slint_textinput_clear_selection(), slint_textinput_copy(), slint_textinput_cut() (+9 more)
 
 ### Community 56 - "RenderingResult"
-Cohesion: 0.17
-Nodes (5): ItemRendererRef, ItemVTable, RenderingResult, ContinueRenderingChildren, ContinueRenderingWithoutChildren
+Cohesion: 0.18
+Nodes (4): ItemRendererRef, RenderingResult, ContinueRenderingChildren, ContinueRenderingWithoutChildren
 
-### Community 57 - "FlexboxLayoutItemInfo"
-Cohesion: 0.15
-Nodes (15): agrees(), agrees_for_a_column(), assert_agrees(), assert_agrees_column(), cell(), constraints(), FlexboxLayoutItemInfo, FlexboxTaffyBuilder (+7 more)
+### Community 57 - "core/src/airing.rs"
+Cohesion: 0.16
+Nodes (18): a_day_without_a_time_is_not_converted(), Airing, an_american_evening_is_the_next_morning_in_britain(), API, at(), Channel, Country, Embedded (+10 more)
 
 ### Community 58 - "DataTransfer"
 Cohesion: 0.06
 Nodes (33): cleared_transfer_compares_equal_to_default(), DataTransfer, DataTransferError, TypeNotFound, DataTransferInner, every_payload_counts_as_native_data(), CppUserData, DataTransferOpaque (+25 more)
 
 ### Community 60 - "TextInput"
-Cohesion: 0.07
-Nodes (32): PointArg, cursor_uses_selection_color(), mask_password(), next_paragraph_boundary(), next_word_boundary(), PASSWORD_CHARACTER, PreEditSelection, prev_paragraph_boundary() (+24 more)
+Cohesion: 0.16
+Nodes (6): safe_byte_offset(), safe_grapheme_boundary_offset(), TextChangeNotify, SkipCallbacks, TriggerCallbacks, TextInput
 
 ### Community 61 - "android.yml"
 Cohesion: 0.29
@@ -620,68 +609,72 @@ Cohesion: 0.08
 Nodes (15): F, GraphicsAPI, NativeOpenGL, WebGL, WGPU29, WGPU30, RenderingNotifier, RenderingState (+7 more)
 
 ### Community 63 - "Item"
-Cohesion: 0.11
-Nodes (6): Item, FieldOffset<Item, Property<T>>, MaybeAnimatedPropertyInfoWrapper<Item, Property<T>>, PropertyInfo, TextFragmentIterator<'_, Length>, GlyphClusterIterator<'_, Length>
+Cohesion: 0.08
+Nodes (14): Value, Item, CallbackInfo, (F1, F2), FieldOffset<Item, crate::Callback<(), Ret>>, FieldOffset<Item, crate::Callback<(T,), Ret>>, FieldOffset<Item, Property<T>>, FieldOffset<Item, T> (+6 more)
 
 ### Community 64 - "drag_n_drop.rs"
-Cohesion: 0.08
-Nodes (16): ALL, AllowedDragActions, clamp_action_to_allowed(), compute_proposed_action(), compute_proposed_action_modifier_table(), COPY_AND_MOVE, COPY_ONLY, cursor_for_action() (+8 more)
+Cohesion: 0.10
+Nodes (14): ALL, AllowedDragActions, clamp_action_to_allowed(), compute_proposed_action(), compute_proposed_action_modifier_table(), COPY_AND_MOVE, COPY_ONLY, cursor_for_action() (+6 more)
 
 ### Community 65 - "input.rs"
-Cohesion: 0.07
-Nodes (34): BackendDragEvent, Drop, Leave, Move, DragData, KeyboardModifiers, keys_from_parts(), keys_from_parts_inner() (+26 more)
+Cohesion: 0.10
+Nodes (24): Keys, keys_from_parts(), keys_from_parts_inner(), KeysInner, KeysParseError, KeysParseErrorInner, IncompatibleModifiers, MultipleGraphemeClusters (+16 more)
 
 ### Community 66 - "VisitChildrenResult"
-Cohesion: 0.16
-Nodes (21): ItemTreeNode, DynamicTree, ItemTreeRc, ItemVisitorResult, Abort, Continue, SkipChildren, ItemVisitorVTable (+13 more)
+Cohesion: 0.14
+Nodes (22): ItemTreeNode, DynamicTree, ItemTreeRc, ItemVisitorRefMut, ItemVisitorResult, Abort, Continue, SkipChildren (+14 more)
 
 ### Community 67 - "ModelNotify"
-Cohesion: 0.08
-Nodes (14): TestView, DependencyListHead, ModelChangeListener, ModelChangeListenerBox, ModelChangeListenerBox<T>, ModelChangeListenerContainer, ModelChangeListenerContainer<T>, ModelNotify (+6 more)
+Cohesion: 0.09
+Nodes (12): BrokenModel, DependencyListHead, ModelChangeListenerBox<T>, ModelChangeListenerContainer<T>, ModelNotify, ModelNotifyInner, ModelPeer, TrackedRows (+4 more)
 
 ### Community 68 - "SlintAndroidJavaHelper"
 Cohesion: 0.06
 Nodes (13): SlintAndroidJavaHelper, Runnable, Callable<String>, Runnable, Runnable, Runnable, Runnable, Runnable (+5 more)
+
+### Community 69 - "system_tray.rs"
+Cohesion: 0.16
+Nodes (5): MenuDirtyHandler, MenuState, Params, SystemTrayIconData, SystemTrayIconHandle
 
 ### Community 70 - "android_media.rs"
 Cohesion: 0.10
 Nodes (33): as_class(), ASKED_PERMISSION, CB, CB_CLASS, CHANNEL, create_session(), display_modes(), draw_into_cutout() (+25 more)
 
 ### Community 71 - "update_visible_instances"
-Cohesion: 0.12
-Nodes (5): RepeaterInstanceOps, RepeaterInstanceOpsVTable, RustRepeaterOps<'_, C>, slint_repeater_ensure_updated(), update_all_instances()
+Cohesion: 0.09
+Nodes (16): ModelRc, MAX_EAGER_INSTANCE_COUNT, RepeatedInstanceState, Clean, Dirty, Repeater, RepeaterInner, RepeaterInstanceOps (+8 more)
 
 ### Community 72 - "TestItemTree"
 Cohesion: 0.07
-Nodes (5): core::ops::Range<usize>, IndexRange, ItemTreeWeak, TestItemTree, TransformTestItemTree
+Nodes (4): core::ops::Range<usize>, IndexRange, TestItemTree, TransformTestItemTree
 
 ### Community 73 - "EventLoopError"
 Cohesion: 0.09
 Nodes (9): FutureRunner, FutureRunner<T>, FutureRunnerInner, FutureState, Finished, Running, JoinHandle, JoinHandle<T> (+1 more)
 
-### Community 74 - "LogicalRect"
-Cohesion: 0.03
-Nodes (13): InternalKeyEvent, KeyEventResult, EventAccepted, EventIgnored, BasicBorderRectangle, BorderRectangle, Clip, Empty (+5 more)
+### Community 74 - "ItemRc"
+Cohesion: 0.04
+Nodes (14): FocusEvent, FocusIn, FocusOut, FocusEventResult, FocusAccepted, FocusIgnored, InternalKeyEvent, KeyEventResult (+6 more)
 
 ### Community 76 - "translations.rs"
-Cohesion: 0.10
-Nodes (28): DisplayOrInt, Display, Int, format(), FormatArgs, FormatResult, gettext_bindtextdomain(), global_translation_property() (+20 more)
+Cohesion: 0.07
+Nodes (31): DisplayOrInt, Display, Int, DisplayOrInt<T>, format(), FormatArgs, FormatResult, FormatResult<'_, T> (+23 more)
 
 ### Community 77 - "javahelper.rs"
-Cohesion: 0.11
-Nodes (10): callback_move_cursor_handle(), callback_on_back_invoked(), callback_popup_menu_action(), callback_set_font_scale(), callback_set_insets(), callback_set_night_mode(), callback_update_text(), DEX_DATA (+2 more)
+Cohesion: 0.05
+Nodes (15): main(), P, sample_still(), callback_move_cursor_handle(), callback_on_back_invoked(), callback_popup_menu_action(), callback_set_font_scale(), callback_set_insets() (+7 more)
 
 ### Community 78 - "TextCursorAffinity"
-Cohesion: 0.13
-Nodes (11): TextCursorAffinity, NextCharacter, PreviousCharacter, CachedTextInputAccessibilityState, compose_text_selection(), position_for_byte_offset(), selection_offsets(), to_actual_offset() (+3 more)
+Cohesion: 0.14
+Nodes (7): CachedTextInputAccessibilityState, compose_text_selection(), position_for_byte_offset(), selection_offsets(), to_actual_offset(), TextInputLayout<'a>, TextInputParagraph
 
-### Community 79 - "Coord"
-Cohesion: 0.08
-Nodes (6): Orientation, ItemRc, BoxShadow, Opacity, text_layout_info(), LayoutInfo
+### Community 79 - ".get"
+Cohesion: 0.12
+Nodes (5): PlayState, Session, Task, Trickplay, VirtualFolder
 
 ### Community 80 - "appkit.rs"
 Cohesion: 0.06
-Nodes (8): AppearanceObserver, build_menu(), entry_to_nsmenuitem(), image_to_nsimage(), MAX_DEPTH, MenuAction, PlatformTray, scheme_for_appearance()
+Nodes (12): ItemWeak, activate_entry(), AppearanceObserver, AppearanceObserverIvars, build_menu(), entry_to_nsmenuitem(), image_to_nsimage(), MAX_DEPTH (+4 more)
 
 ### Community 81 - "brush.rs"
 Cohesion: 0.12
@@ -689,30 +682,34 @@ Nodes (19): GradientStop, line_for_angle(), LinearGradientBrush, ResolvedBrush, 
 
 ### Community 82 - "android.rs"
 Cohesion: 0.05
-Nodes (37): AndroidCtx, bring_to_front(), CHANNEL, CTX, CUSTOM_RESIZE, drag_resize(), drag_window(), draw_into_cutout() (+29 more)
+Nodes (38): AndroidCtx, bring_to_front(), CHANNEL, CTX, CUSTOM_RESIZE, drag_resize(), drag_window(), draw_into_cutout() (+30 more)
 
 ### Community 83 - ".get"
 Cohesion: 0.09
-Nodes (7): const_sentinel(), DependencyListHead, DependencyListHead<T>, DependencyNode<T>, mark_dependencies_dirty(), Property<T>, PropertyHandle
+Nodes (10): BindingHolder, const_sentinel(), DependencyListHead, DependencyListHead<T>, DependencyNode, DependencyNode<T>, mark_dependencies_dirty(), Property<T> (+2 more)
+
+### Community 84 - "RenderBorderRectangle"
+Cohesion: 0.13
+Nodes (4): adjust_rect_and_border_for_inner_drawing(), Rect, BorderRectLayout, RenderBorderRectangle
 
 ### Community 85 - "two_way_binding.rs"
-Cohesion: 0.11
-Nodes (14): Property<T>, property_two_ways_binding_of_two_two_way_bindings(), property_two_ways_binding_of_two_way_binding_first(), property_two_ways_binding_of_two_way_binding_second(), property_two_ways_recurse_from_binding(), property_two_ways_test(), property_two_ways_test_binding(), test_two_way_with_map() (+6 more)
+Cohesion: 0.10
+Nodes (15): alloc_binding_holder(), Property<T>, property_two_ways_binding_of_two_two_way_bindings(), property_two_ways_binding_of_two_way_binding_first(), property_two_ways_binding_of_two_way_binding_second(), property_two_ways_recurse_from_binding(), property_two_ways_test(), property_two_ways_test_binding() (+7 more)
 
 ### Community 86 - "steps"
 Cohesion: 0.05
 Nodes (41): runs-on, steps, strategy, timeout-minutes, env, GH_TOKEN, IN_CI, MPV_ANDROID_REF (+33 more)
 
 ### Community 87 - "IntSize"
-Cohesion: 0.09
-Nodes (9): BorrowedOpenGLTexture, BorrowedOpenGLTextureBuilder, BorrowedOpenGLTextureOrigin, BottomLeft, TopLeft, HTMLImage, svg_intrinsic_size(), slint_image_size() (+1 more)
+Cohesion: 0.08
+Nodes (10): BorrowedOpenGLTexture, BorrowedOpenGLTextureBuilder, BorrowedOpenGLTextureOrigin, BottomLeft, TopLeft, HTMLImage, svg_intrinsic_size(), OpaqueImageVTable (+2 more)
 
 ### Community 88 - "app/src/roulette.rs"
 Cohesion: 0.06
 Nodes (39): favourites_put_watched_first_and_keep_their_order(), count_tap(), draw_wall(), draw_wheel(), HELD, mix(), peg_tick(), POSTER (+31 more)
 
 ### Community 90 - "properties_animations.rs"
-Cohesion: 0.16
+Cohesion: 0.17
 Nodes (27): AnimationDetail, Component, DELAY, DURATION, get_prop_value(), properties_test_animation_direction_triggered_by_set(), properties_test_animation_negative_delay_triggered_by_set(), properties_test_animation_triggered_by_binding() (+19 more)
 
 ### Community 91 - "Brush"
@@ -721,39 +718,39 @@ Nodes (19): Brush, ConicGradient, LinearGradient, RadialGradient, SolidColor, re
 
 ### Community 92 - "pad_tests.rs"
 Cohesion: 0.07
-Nodes (83): fit_tv_mode(), in_place(), show_tv_mode(), system_scale(), a_list_is_changed_in_place(), a_menu_closed_with_back_lets_the_controls_hide(), a_page_opened_from_the_bar_takes_the_focus(), a_page_that_hardly_scrolls_keeps_the_bar() (+75 more)
+Nodes (83): fit_tv_mode(), show_tv_mode(), system_scale(), a_list_is_changed_in_place(), a_menu_closed_with_back_lets_the_controls_hide(), a_page_opened_from_the_bar_takes_the_focus(), a_page_that_hardly_scrolls_keeps_the_bar(), a_phone_can_tap_the_offer() (+75 more)
 
-### Community 93 - "AndroidWindowAdapter"
-Cohesion: 0.11
-Nodes (4): AndroidWindowAdapter, long_press_timeout(), LongPressDetection, print_jni_error()
+### Community 93 - "androidwindowadapter.rs"
+Cohesion: 0.05
+Nodes (17): AndroidWindowAdapter, button_for_event(), DummyDisplayHandle, long_press_timeout(), LongPressDetection, map_key_code(), map_key_event(), pointer_logical_position() (+9 more)
 
 ### Community 95 - "Page"
-Cohesion: 0.06
-Nodes (29): HideTarget, goto_with(), LibView, Page, Downloads, Favorites, Genre, Library (+21 more)
+Cohesion: 0.08
+Nodes (25): Page, Downloads, Favorites, Genre, Home, Library, LiveTv, ManageAlerts (+17 more)
 
-### Community 96 - "Slice"
-Cohesion: 0.06
-Nodes (45): collect_from_organized_data(), Constraint, CrossAxisSizing, FromMeasure, Minimum, Preferred, Errors, FlexboxLayoutCacheGenerator<'a> (+37 more)
+### Community 96 - "Coord"
+Cohesion: 0.03
+Nodes (108): Orientation, ItemVTable, single_line_height(), text_layout_info(), Adjust, adjust_items(), agrees(), agrees_for_a_column() (+100 more)
 
 ### Community 97 - "downloads.rs"
-Cohesion: 0.08
-Nodes (25): ACTIVE, CANCEL, Ctx, Entry, expand(), fetch_one(), file_part(), INTERRUPTED (+17 more)
+Cohesion: 0.06
+Nodes (33): ACTIVE, CANCEL, Ctx, Entry, expand(), fetch_one(), file_part(), INTERRUPTED (+25 more)
 
 ### Community 98 - "linebreaker.rs"
 Cohesion: 0.13
 Nodes (26): char_wrap_sentences(), test_basic_line_break(), test_basic_line_break_anywhere_fallback(), test_basic_line_break_anywhere_fallback_max_lines(), test_basic_line_break_anywhere_fallback_multi_line(), test_basic_line_break_anywhere_fallback_multi_line_char_wrap(), test_basic_line_break_anywhere_fallback_multi_line_v2(), test_basic_line_break_char_wrap() (+18 more)
 
 ### Community 99 - "graphics/image.rs"
-Cohesion: 0.07
-Nodes (28): clone_from_slice_rejects_a_long_slice(), clone_from_slice_rejects_a_short_slice(), Svg, load_as_html_image(), load_image_from_data_uri(), LoadImageError, SharedPixelBuffer<Pixel>, slint_image_from_embedded_textures() (+20 more)
+Cohesion: 0.11
+Nodes (12): clone_from_slice_rejects_a_long_slice(), clone_from_slice_rejects_a_short_slice(), Svg, load_as_html_image(), load_image_from_data_uri(), LoadImageError, SharedPixelBuffer<Pixel>, slint_image_load_from_data() (+4 more)
 
 ### Community 100 - "ChangeTracker"
-Cohesion: 0.09
-Nodes (21): (), alloc_binding_holder(), BINDING_BORROWED, BINDING_POINTER_MASK, BINDING_POINTER_TO_BINDING, BindingHolder, BindingVTable, ChangeTrackerInner (+13 more)
+Cohesion: 0.08
+Nodes (25): (), BINDING_BORROWED, BINDING_POINTER_MASK, BINDING_POINTER_TO_BINDING, BindingVTable, CONSTANT_PROPERTY_SENTINEL, CURRENT_BINDING, is_currently_tracking() (+17 more)
 
-### Community 101 - "Value"
-Cohesion: 0.17
-Nodes (9): Value, CallbackInfo, common_property(), (F1, F2), FieldOffset<Item, crate::Callback<(), Ret>>, FieldOffset<Item, crate::Callback<(T,), Ret>>, FieldOffset<Item, T>, link_common_properties() (+1 more)
+### Community 101 - "BackendMouseEvent"
+Cohesion: 0.10
+Nodes (18): BackendDragEvent, Drop, Leave, Move, BackendMouseEvent, Exit, Moved, PinchGesture (+10 more)
 
 ### Community 102 - "android.app.Activity"
 Cohesion: 0.10
@@ -768,12 +765,12 @@ Cohesion: 0.12
 Nodes (17): cec_client(), set_cec(), Action, Audio, Back, Down, Forward, Left (+9 more)
 
 ### Community 105 - "dlna.rs"
-Cohesion: 0.22
+Cohesion: 0.19
 Nodes (15): AVT, describe(), Device, didl(), discover(), esc(), hms(), http() (+7 more)
 
 ### Community 106 - "KsniTray"
-Cohesion: 0.11
-Nodes (16): build_ksni_menu(), dispatch_loop(), entry_to_node(), Event, Activate, Menu, image_to_argb_icon(), KsniTray (+8 more)
+Cohesion: 0.06
+Nodes (23): PlatformTray, Error, EventLoopError, PlatformError, Rgba8, Unsupported, build_ksni_menu(), dispatch_loop() (+15 more)
 
 ### Community 107 - "vsync.rs"
 Cohesion: 0.17
@@ -781,23 +778,23 @@ Nodes (9): AChoreographer, AChoreographer_getInstance(), AChoreographer_postFram
 
 ### Community 108 - "T"
 Cohesion: 0.10
-Nodes (14): Binding, AnimatedBindingCallable, AnimatedBindingCallable<T, A>, AnimatedBindingState, Animating, NotAnimating, ShouldStart, AnimatedValueBinding (+6 more)
+Nodes (17): Binding, AnimatedBindingCallable, AnimatedBindingCallable<T, A>, AnimatedBindingState, Animating, NotAnimating, ShouldStart, AnimatedValueBinding (+9 more)
 
 ### Community 109 - "ItemTreeVTable"
-Cohesion: 0.16
-Nodes (12): default_next_in_local_focus_chain(), default_previous_in_local_focus_chain(), step_into_node(), step_out_of_node(), test_focus_chain_complex_tree(), test_focus_chain_one_child(), test_focus_chain_root_only(), test_focus_chain_three_children() (+4 more)
+Cohesion: 0.14
+Nodes (6): create_subsubtree_items_dynamic_elements(), ensure_item_tree_instantiated(), find_sibling_outside_repeater(), ItemTreeVTable, step_into_node(), test_map_to_native_window_popup_dynamic_element()
 
 ### Community 110 - "LengthType"
 Cohesion: 0.13
 Nodes (7): euclid::Point2D<T, U>, euclid::Rect<T, U>, euclid::Size2D<T, U>, euclid::Vector2D<T, U>, PointLengths, RectLengths, SizeLengths
 
 ### Community 111 - "textlayout.rs"
-Cohesion: 0.10
-Nodes (6): DEFAULT_FONT_SIZE, test_content_widths(), test_content_widths_max_lines(), test_content_widths_min_never_exceeds_max(), TextLayout, TextParagraphLayout
+Cohesion: 0.11
+Nodes (4): DEFAULT_FONT_SIZE, test_text_size_with_max_lines(), TextLayout, TextParagraphLayout
 
-### Community 112 - "Coord"
-Cohesion: 0.14
-Nodes (19): Adjust, adjust_items(), BoxLayoutOrthoData, FlexboxLayoutCacheGenerator, FlexboxMeasureFn, GridLayoutCacheGenerator, Grow, LayoutCacheGenerator (+11 more)
+### Community 112 - "PathData"
+Cohesion: 0.18
+Nodes (15): elements_path(), events_path(), fitted_path_sample_at_returns_none_for_zero_length_path(), line_path(), PathData, Commands, Elements, Events (+7 more)
 
 ### Community 113 - "ConicGradientBrush"
 Cohesion: 0.16
@@ -807,21 +804,21 @@ Nodes (8): center_or_bbox(), ConicGradientBrush, .HEADER, nan_eq(), RadialGradie
 Cohesion: 0.07
 Nodes (35): wrangler, devDependencies, wrangler@^4.177.0, name, private, scripts, deploy, dev (+27 more)
 
-### Community 115 - "androidwindowadapter.rs"
-Cohesion: 0.14
-Nodes (5): button_for_event(), map_key_code(), map_key_event(), pointer_logical_position(), position_for_event()
+### Community 115 - "SelectionSpan"
+Cohesion: 0.18
+Nodes (10): PhysicalRect, Layout, run_coverage(), RunCoverage, Full, Partial, Unselected, SelectionRendering (+2 more)
 
 ### Community 117 - "textlayout/shaping.rs"
-Cohesion: 0.11
-Nodes (12): ShapeBoundaries, ShapeBoundaries<'a>, ShapeBuffer<Length>, test_byte_offsets_are_absolute(), test_letter_spacing(), test_shape_boundaries_empty(), test_shape_boundaries_script_change(), test_shape_boundaries_simple() (+4 more)
+Cohesion: 0.10
+Nodes (14): AbstractFont, ShapeBoundaries, ShapeBoundaries<'a>, ShapeBuffer<Length>, T, test_byte_offsets_are_absolute(), test_letter_spacing(), test_shape_boundaries_empty() (+6 more)
 
 ### Community 118 - "spring.rs"
 Cohesion: 0.10
 Nodes (16): regime_decays_to_rest_over_time(), regime_matches_initial_conditions(), SpringDurationBounceParameters, SpringParameters, SpringPhysicalParameters, SpringRegime, Critical, .CRITICAL_ZETA_EPSILON (+8 more)
 
 ### Community 119 - "Length"
-Cohesion: 0.20
-Nodes (4): AbstractFont, FontMetrics, &rustybuzz::Face<'_>, T
+Cohesion: 0.18
+Nodes (4): slint_cpp_text_item_fontmetrics(), slint_text_item_fontmetrics(), FontMetrics, &rustybuzz::Face<'_>
 
 ### Community 120 - "super"
 Cohesion: 0.24
@@ -832,8 +829,8 @@ Cohesion: 0.10
 Nodes (5): SharedVectorProvider, SharedVectorSubPrinter, SliceProvider, SliceSubPrinter, SlintCorePrettyPrinter
 
 ### Community 122 - "timers.rs"
-Cohesion: 0.10
-Nodes (24): _BUG3019, _BUG6141_SET_INTERVAL_FROM_CALLBACK, _DOUBLY_REGISTER_ACTIVE_TIMER, _DOUBLY_REGISTER_ACTIVE_TIMER_2, LIST_SHIFT, _RESTART_TIMER_BEING_ACTIVATED, _SINGLESHOT_START, slint_timer_destroy() (+16 more)
+Cohesion: 0.08
+Nodes (32): _BUG3019, _BUG6141_SET_INTERVAL_FROM_CALLBACK, CallbackVariant, Empty, MultiFire, _DOUBLY_REGISTER_ACTIVE_TIMER, _DOUBLY_REGISTER_ACTIVE_TIMER_2, LIST_SHIFT (+24 more)
 
 ### Community 123 - "wgpu_29.rs"
 Cohesion: 0.22
@@ -843,25 +840,25 @@ Nodes (11): any_wgpu29_adapters_with_gpu(), async_init_instance_adapter_device_q
 Cohesion: 0.08
 Nodes (23): TextShortcut, DeleteBackward, DeleteForward, DeleteToStartOfLine, DeleteWordBackward, DeleteWordForward, Move, TextCursorDirection (+15 more)
 
-### Community 125 - "prefs.rs"
-Cohesion: 0.10
-Nodes (13): CHOSEN, Ctx, init(), next_lead(), pin_hash(), player_options(), PLAYLISTS, preload_lead() (+5 more)
+### Community 125 - "S"
+Cohesion: 0.20
+Nodes (5): CubicBezierSegment, S, Property<Length<crate::Coord, Unit>>, PropertyPhysicsAnimationData, PropertyPhysicsAnimationData<S>
 
 ### Community 126 - "f"
-Cohesion: 0.11
-Nodes (23): ActivityEntry, log(), SystemInfo, Task, VirtualFolder, arr(), converts_unix_time(), f() (+15 more)
+Cohesion: 0.12
+Nodes (23): ActivityEntry, log(), RemoteSubtitle, SystemInfo, arr(), converts_unix_time(), f(), IDENT (+15 more)
 
 ### Community 128 - "ChangeTracker"
-Cohesion: 0.23
-Nodes (4): change_multiple_dependencies(), change_tracker(), ChangeTracker, delete_from_eval_fn()
+Cohesion: 0.13
+Nodes (5): change_multiple_dependencies(), change_tracker(), ChangeTracker, ChangeTrackerInner, delete_from_eval_fn()
 
 ### Community 129 - "wgpu_30.rs"
 Cohesion: 0.23
 Nodes (11): any_wgpu30_adapters_with_gpu(), async_init_instance_adapter_device_queue_surface(), default_avoid_includes_gl(), default_backends_to_avoid(), default_device_descriptor(), device_descriptor_from_settings(), init_instance_adapter_device_queue_surface(), init_instance_adapter_device_queue_surface_then() (+3 more)
 
 ### Community 130 - "graphics.rs"
-Cohesion: 0.14
-Nodes (6): rgb_of(), create_graphics_api_wgpu_29(), create_graphics_api_wgpu_30(), physical_size_from_api(), Point, Transform
+Cohesion: 0.11
+Nodes (9): BitmapFont, BitmapGlyph, BitmapGlyphs, CharacterMapEntry, create_graphics_api_wgpu_29(), create_graphics_api_wgpu_30(), physical_size_from_api(), Point (+1 more)
 
 ### Community 131 - "fragments.rs"
 Cohesion: 0.15
@@ -871,29 +868,33 @@ Nodes (14): fragment_iterator_break_anywhere(), fragment_iterator_forced_break()
 Cohesion: 0.10
 Nodes (7): foyer_is_in_front(), RUN_KEY, RUN_VALUE, set_start_at_login(), start_at_login(), watch_controllers(), wide()
 
-### Community 133 - "core/src/airing.rs"
-Cohesion: 0.05
-Nodes (39): Ctx, KEEP, known(), KNOWN, local_time(), buffer(), make(), Maker (+31 more)
+### Community 133 - "rows"
+Cohesion: 0.08
+Nodes (17): Ctx, lists_running_then_scheduled_then_rules_then_recorded(), local_time(), rows(), when_and_where(), buffer(), make(), Maker (+9 more)
 
 ### Community 134 - "constant_deceleration.rs"
-Cohesion: 0.15
-Nodes (13): constant_deceleration_decreasing_limit_not_reached(), constant_deceleration_decreasing_limit_reached(), constant_deceleration_increasing_limit_not_reached(), constant_deceleration_increasing_limit_reached(), constant_deceleration_start_eq_limit(), ConstantDeceleration, ConstantDecelerationParameters, Direction (+5 more)
+Cohesion: 0.16
+Nodes (14): constant_deceleration_decreasing_limit_not_reached(), constant_deceleration_decreasing_limit_reached(), constant_deceleration_increasing_limit_not_reached(), constant_deceleration_increasing_limit_reached(), constant_deceleration_start_eq_limit(), ConstantDeceleration, ConstantDecelerationParameters, Direction (+6 more)
 
 ### Community 135 - "buffering.rs"
-Cohesion: 0.15
-Nodes (10): auto_then_goes_lower_whatever_the_speed_test_said(), limit_after(), run(), SETTLE, SHORT, STOPPED, STOPS, UNKNOWN_BPS (+2 more)
+Cohesion: 0.11
+Nodes (16): auto_then_goes_lower_whatever_the_speed_test_said(), limit_after(), run(), SETTLE, SHORT, STOPPED, STOPS, UNKNOWN_BPS (+8 more)
 
 ### Community 136 - "item_tree.rs"
 Cohesion: 0.10
-Nodes (30): assert_point_approx_eq(), create_empty_subtree(), create_transform_test_items(), GEOMETRY_HEIGHT, GEOMETRY_POSITION_X, GEOMETRY_POSITION_Y, GEOMETRY_WIDTH, ItemTreeNodeArray<'a> (+22 more)
+Nodes (39): assert_point_approx_eq(), create_children_nodes(), create_empty_subtree(), create_item_subtree_item(), create_nested_subtrees(), create_one_node_component(), create_subsubtree_items(), create_subtrees_item() (+31 more)
 
 ### Community 137 - "constant_deceleration_spring_damper.rs"
-Cohesion: 0.23
-Nodes (9): calculate_parameters(), constant_deceleration_decreasing_limit_not_reached(), constant_deceleration_increasing_limit_not_reached(), constant_deceleration_spring_damper_decreasing_limit_reached(), constant_deceleration_spring_damper_increasing_limit_reached(), constant_deceleration_start_eq_limit(), ConstantDecelerationSpringDamper, ConstantDecelerationSpringDamperParameters (+1 more)
+Cohesion: 0.18
+Nodes (12): calculate_parameters(), constant_deceleration_decreasing_limit_not_reached(), constant_deceleration_increasing_limit_not_reached(), constant_deceleration_spring_damper_decreasing_limit_reached(), constant_deceleration_spring_damper_increasing_limit_reached(), constant_deceleration_start_eq_limit(), ConstantDecelerationSpringDamper, ConstantDecelerationSpringDamperParameters (+4 more)
 
-### Community 139 - ".update_install_inner"
-Cohesion: 0.25
-Nodes (6): browser_updates(), cleanup(), Ctx, exe_path(), open_download(), relaunch()
+### Community 138 - "Api"
+Cohesion: 0.19
+Nodes (10): Api, destroy_core(), GetProc, gl_trampoline(), GlInitParams, MpvEvent, on_update(), plog() (+2 more)
+
+### Community 139 - "Schedule"
+Cohesion: 0.16
+Nodes (8): Ctx, KEEP, known(), KNOWN, Schedule, Ended, Next, Unannounced
 
 ### Community 140 - "OnceCell"
 Cohesion: 0.15
@@ -908,16 +909,16 @@ Cohesion: 0.22
 Nodes (9): run, windows, prerelease, tag, version, shell, defaults, outputs (+1 more)
 
 ### Community 143 - "TouchState"
-Cohesion: 0.14
-Nodes (9): GestureRecognitionState, Idle, Pinching, TwoFingersDown, send_exit_events(), TouchEventBuffer, TouchState, .PINCH_THRESHOLD (+1 more)
+Cohesion: 0.10
+Nodes (13): ClickState, GestureRecognitionState, Idle, Pinching, TwoFingersDown, TextCursorBlinker, TouchEventBuffer, TouchMap (+5 more)
 
 ### Community 144 - "desktop.rs"
 Cohesion: 0.05
-Nodes (33): can_install_package(), connect(), display_modes(), forget(), IFACE, install_args(), install_arguments_per_tool(), install_package() (+25 more)
+Nodes (35): can_install_package(), connect(), display_modes(), forget(), IFACE, install_args(), install_arguments_per_tool(), install_package() (+27 more)
 
 ### Community 145 - "Image"
-Cohesion: 0.10
-Nodes (13): &'a ImageInner, ImageCache, Image, NineSlice, load_image_from_embedded_data(), NineSliceImage, slint_image_load_from_embedded_data(), slint_image_load_from_path() (+5 more)
+Cohesion: 0.06
+Nodes (25): &'a ImageInner, ImageCache, ImageWeightInBytes, replace_cached_image(), CachedPath, Image, ImageInner, BackendStorage (+17 more)
 
 ### Community 146 - "StyledText"
 Cohesion: 0.17
@@ -927,53 +928,49 @@ Nodes (12): color_to_styled_text(), get_raw_text(), parse_markdown(), slint_styl
 Cohesion: 0.07
 Nodes (22): Active, ACTIVE, Chromecast, Session, CAST_GEN, Ctx, FALLBACK_QUALITY, IDS (+14 more)
 
-### Community 148 - "ItemRenderer"
-Cohesion: 0.03
-Nodes (22): adjust_rect_and_border_for_inner_drawing(), CachedGraphicsData, Rect, BorderRectLayout, clip_content_box(), item_children_bounding_rect(), item_children_bounding_rect_transformed(), item_with_children_bounding_rect_transformed() (+14 more)
+### Community 148 - "RenderString"
+Cohesion: 0.10
+Nodes (6): HasFont, RenderString, RenderText, (SharedString, Brush), char_size(), draw_text()
 
 ### Community 149 - "MouseInputState"
-Cohesion: 0.14
-Nodes (13): handle_mouse_grab(), DelayForwarding, MouseGrabResult, MouseInputResult, MouseInputState, offer_native_drag(), process_delayed_event(), process_mouse_input() (+5 more)
+Cohesion: 0.19
+Nodes (10): handle_mouse_grab(), DelayForwarding, MouseGrabResult, MouseInputResult, MouseInputState, offer_native_drag(), process_delayed_event(), process_mouse_input() (+2 more)
 
 ### Community 150 - "release.yml"
 Cohesion: 0.29
 Nodes (7): notes, default, description, required, on, workflow_dispatch, inputs
 
-### Community 151 - "Property"
-Cohesion: 0.10
-Nodes (7): FittedPathBox, FittedPathInner, Path, slint_path_angle_at(), slint_path_fitted_cache_free(), slint_path_fitted_cache_init(), Property
+### Community 151 - "items/path.rs"
+Cohesion: 0.06
+Nodes (10): ComponentFactory, ComponentFactoryInner, FactoryContext, ItemTreeWeak, ComponentContainer, Path, slint_path_angle_at(), slint_path_point_at() (+2 more)
 
 ### Community 152 - "PlatformError"
 Cohesion: 0.04
-Nodes (29): EventLoopError, EventLoopTerminated, NoEventLoopProvider, Global, init_ui_scale(), invoke_from_event_loop(), logical_physical_pos(), logical_physical_size() (+21 more)
+Nodes (30): ComponentHandle, Global, init_ui_scale(), logical_physical_pos(), logical_physical_size(), LogicalSize, PhysicalSize, PlatformError (+22 more)
 
 ### Community 153 - "erased_bindings.rs"
-Cohesion: 0.29
-Nodes (11): change_tracker_init_erased(), change_tracker_init_impl(), set_animated_property_binding_erased(), set_animated_property_binding_impl(), set_callback_handler_erased(), set_callback_handler_impl(), set_property_binding_erased(), set_property_binding_impl() (+3 more)
+Cohesion: 0.30
+Nodes (12): change_tracker_init_erased(), change_tracker_init_impl(), set_animated_property_binding_erased(), set_animated_property_binding_impl(), set_callback_handler_erased(), set_callback_handler_impl(), set_property_binding_erased(), set_property_binding_impl() (+4 more)
 
 ### Community 154 - "tests.rs"
 Cohesion: 0.18
 Nodes (18): paragraph_ranges(), bidi_selection_spans_are_ascending_in_x(), layout_text(), layout_text_with_builder(), layout_text_with_options(), layout_with_max_lines(), paragraphs(), test_cursor_affinity_at_soft_line_break() (+10 more)
 
-### Community 155 - "preview.rs"
-Cohesion: 0.21
-Nodes (3): main(), P, sample_still()
-
 ### Community 157 - "callbacks.rs"
 Cohesion: 0.23
-Nodes (7): Callback<Arg, Ret>, callback_simple_test(), CallbackOpaque, slint_callback_call(), slint_callback_drop(), slint_callback_init(), slint_callback_set_handler()
+Nodes (8): Callback, Callback<Arg, Ret>, callback_simple_test(), CallbackOpaque, slint_callback_call(), slint_callback_drop(), slint_callback_init(), slint_callback_set_handler()
 
 ### Community 158 - "queue.rs"
-Cohesion: 0.13
-Nodes (18): add_remote(), choosing_a_queued_title_again_takes_it_out(), clear(), film(), from_queue(), next_goes_to_the_queue_before_the_next_episode(), now_playing(), OPENING (+10 more)
+Cohesion: 0.16
+Nodes (17): add_remote(), choosing_a_queued_title_again_takes_it_out(), clear(), film(), from_queue(), next_goes_to_the_queue_before_the_next_episode(), now_playing(), OPENING (+9 more)
 
 ### Community 159 - "platform/windows.rs"
-Cohesion: 0.10
-Nodes (10): APP_ID, dpapi(), esc(), open_secret(), seal_secret(), set_material(), SUPPORTS_MATERIAL, system_notify() (+2 more)
+Cohesion: 0.07
+Nodes (17): form_factor(), form_factor(), FormFactor, Desktop, Touch, Tv, APP_ID, dpapi() (+9 more)
 
-### Community 160 - "partial_renderer.rs"
-Cohesion: 0.15
-Nodes (8): ItemRendererFeatures, .SUPPORTS_TRANSFORMATIONS, forward_rendering_call!, forward_rendering_call2!, RepaintBufferType, NewBuffer, ReusedBuffer, SwappedBuffers
+### Community 160 - "RepaintBufferType"
+Cohesion: 0.50
+Nodes (4): RepaintBufferType, NewBuffer, ReusedBuffer, SwappedBuffers
 
 ### Community 162 - "Season"
 Cohesion: 0.09
@@ -984,7 +981,7 @@ Cohesion: 0.10
 Nodes (16): A, B, DOWN, LB, LEFT, PadState, RB, REPEAT_AFTER_MS (+8 more)
 
 ### Community 164 - "LogicalLength"
-Cohesion: 0.13
+Cohesion: 0.17
 Nodes (4): LogicalLength, ListViewProperties, TypedListViewProps, update_visible_instances()
 
 ### Community 165 - "User"
@@ -992,76 +989,72 @@ Cohesion: 0.12
 Nodes (9): Comment, Error, BadLogin, Forbidden, Network, NotSignedIn, Server, Issue (+1 more)
 
 ### Community 167 - "Cast"
-Cohesion: 0.24
-Nodes (8): Cast, Cmd, Load, Pause, Play, Seek, Stop, Status
+Cohesion: 0.22
+Nodes (9): Cast, Cmd, Load, Pause, Play, Seek, Stop, start() (+1 more)
 
 ### Community 168 - "data_ringbuffer.rs"
-Cohesion: 0.22
-Nodes (8): test_empty_buffer(), test_push_beyond_capacity(), test_push_beyond_capacity_wrap_back(), test_push_single_element(), test_push_two_elements(), test_push_until_full(), VelocityRingBuffer, VelocityRingBuffer<N>
+Cohesion: 0.36
+Nodes (7): test_empty_buffer(), test_push_beyond_capacity(), test_push_beyond_capacity_wrap_back(), test_push_single_element(), test_push_two_elements(), test_push_until_full(), VelocityRingBuffer
 
 ### Community 169 - "BindingCallable"
-Cohesion: 0.09
-Nodes (14): BindingCallable, .IS_TWO_WAY_BINDING, BindingResult, KeepBinding, RemoveBinding, F, AnimationState, Animating (+6 more)
-
-### Community 170 - "SharedVector<T>"
 Cohesion: 0.14
-Nodes (6): data_ptr(), drop_inner(), IntoIter<T>, IntoIterInner<T>, SharedVector<T>, test_aligned_element_type()
+Nodes (8): BindingCallable, .IS_TWO_WAY_BINDING, BindingResult, KeepBinding, RemoveBinding, F, RefCell<PropertyPhysicsAnimationData<S>>, StateInfoBinding<F, T>
 
 ### Community 171 - "Changelog"
 Cohesion: 0.02
-Nodes (101): Changelog, Foyer 0.23.0, Foyer 0.23.1, Foyer 0.23.2, Foyer 0.26.10, Foyer 0.26.11, Foyer 0.26.12, Foyer 0.26.5 (+93 more)
+Nodes (102): Changelog, Foyer 0.23.0, Foyer 0.23.1, Foyer 0.23.2, Foyer 0.26.10, Foyer 0.26.11, Foyer 0.26.12, Foyer 0.26.5 (+94 more)
 
 ### Community 172 - "android_notify.rs"
-Cohesion: 0.13
-Nodes (12): active_ids(), EXTRA, launch_note_target(), LAUNCH_TAKEN, poll_note_tap(), POSTED, sdk(), system_notify_rich() (+4 more)
+Cohesion: 0.16
+Nodes (9): active_ids(), EXTRA, LAUNCH_TAKEN, poll_note_tap(), POSTED, sdk(), system_notify_rich(), VANISHED (+1 more)
 
 ### Community 173 - "play_inner"
 Cohesion: 0.12
 Nodes (18): yes(), audio_filter(), ended_after_loss(), ExtSub, is_text_codec(), Options, Outcome, Failed (+10 more)
 
-### Community 174 - ".push_str"
-Cohesion: 0.18
-Nodes (7): c_char, slint_shared_string_append(), slint_shared_string_bytes(), slint_shared_string_from_bytes(), test_slint_shared_string_append(), threading(), slint_translate_from_bundle_with_plural()
+### Community 174 - ".plex_choose"
+Cohesion: 0.29
+Nodes (3): code_image(), Ctx, wire()
 
-### Community 175 - "items.rs"
-Cohesion: 0.07
-Nodes (17): ContextMenu, set_pull_enabled(), set_pull_hook(), is_root_window_item(), builtin_struct_field_default!, builtin_struct_field_default_doc!, declare_builtin_structs!, declare_enums! (+9 more)
-
-### Community 176 - ".push"
+### Community 175 - "item_rendering.rs"
 Cohesion: 0.24
-Nodes (5): capacity_for_grow(), invalid_capacity_test(), test_capacity_grows_only_when_needed(), test_reserve(), test_vector_clear()
+Nodes (7): item_children_bounding_rect(), item_children_bounding_rect_transformed(), item_with_children_bounding_rect_transformed(), ItemRendererFeatures, .SUPPORTS_TRANSFORMATIONS, T, WindowAdapterRc
 
-### Community 177 - "repeater.rs"
-Cohesion: 0.16
-Nodes (12): Conditional, ItemTreeRc, MAX_EAGER_INSTANCE_COUNT, RepeatedInstanceState, Clean, Dirty, Repeater, RepeaterInner (+4 more)
+### Community 176 - ".as_ptr"
+Cohesion: 0.23
+Nodes (7): capacity_for_grow(), data_ptr(), drop_inner(), IntoIter<T>, IntoIterInner<T>, test_reserve(), test_vector_clear()
+
+### Community 177 - "render_layer"
+Cohesion: 0.25
+Nodes (4): CachedGraphicsData, ItemCache, LayerRenderer, render_layer()
 
 ### Community 178 - "ImageInner"
-Cohesion: 0.06
-Nodes (22): ImageWeightInBytes, replace_cached_image(), CachedPath, ImageCacheKey, EmbeddedData, Invalid, Path, URL (+14 more)
+Cohesion: 0.12
+Nodes (9): ImageCacheKey, EmbeddedData, Invalid, Path, URL, load_from_data(), load_from_path(), ParsedSVG (+1 more)
 
 ### Community 179 - "Length"
-Cohesion: 0.26
-Nodes (4): PositionedGlyph, test_text_size_with_max_lines(), TextLayout<'_, Font>, TextParagraphLayout<'_, Font>
+Cohesion: 0.20
+Nodes (6): PositionedGlyph, test_content_widths(), test_content_widths_max_lines(), test_content_widths_min_never_exceeds_max(), TextLayout<'_, Font>, TextParagraphLayout<'_, Font>
 
 ### Community 180 - "CheckedAdd"
 Cohesion: 0.12
 Nodes (6): CheckedAdd, DivCount, euclid::Length<i16, U>, euclid::Length<T, U>, f32, i16
 
 ### Community 181 - "Surface"
-Cohesion: 0.21
-Nodes (8): GlFns, GlLoader, GlSaved, is_software_renderer(), MiniTex, software_name(), SurfaceInner, SurfState
+Cohesion: 0.26
+Nodes (7): GlFns, GlLoader, GlSaved, is_software_renderer(), MiniTex, software_name(), SurfState
 
-### Community 182 - "CallbackVariant"
-Cohesion: 0.19
-Nodes (11): CallbackVariant, Empty, MultiFire, SingleShot, single_shot_on(), SingleShotTimerCallback, TimerCallback, TimerData (+3 more)
+### Community 182 - "item_focus.rs"
+Cohesion: 0.44
+Nodes (10): default_next_in_local_focus_chain(), default_previous_in_local_focus_chain(), step_into_node(), step_out_of_node(), test_focus_chain_complex_tree(), test_focus_chain_one_child(), test_focus_chain_root_only(), test_focus_chain_three_children() (+2 more)
 
 ### Community 183 - "rendering_metrics_collector.rs"
 Cohesion: 0.23
 Nodes (6): FrameData, RefreshMode, FullSpeed, Lazy, RenderingMetrics, RenderingMetricsCollector
 
-### Community 184 - "Params"
-Cohesion: 0.14
-Nodes (7): PlatformTray, Error, EventLoopError, PlatformError, Rgba8, Unsupported, Params
+### Community 184 - "render_item_children"
+Cohesion: 0.31
+Nodes (3): render_component_items(), render_item_children(), evaluate_no_tracking()
 
 ### Community 185 - "WindowHandle"
 Cohesion: 0.27
@@ -1076,8 +1069,8 @@ Cohesion: 0.15
 Nodes (12): every_picture_loads(), init(), Look, look(), art!, picture(), pretend(), refresh() (+4 more)
 
 ### Community 188 - "SharedString"
-Cohesion: 0.06
-Nodes (8): slint_keys_debug_string(), slint_keys_to_string(), StandardListViewItem, SharedString, simple_test(), String, test_extend_from_chars(), slint_default_window_title()
+Cohesion: 0.05
+Nodes (42): StandardListViewItem, c_char, format(), format!, shared_string_from_number(), shared_string_from_number_fixed(), shared_string_from_number_precision(), shared_string_from_number_unlocalized() (+34 more)
 
 ### Community 189 - "InterpolatedPropertyValue"
 Cohesion: 0.13
@@ -1088,7 +1081,7 @@ Cohesion: 0.47
 Nodes (3): SurfaceTarget, Drm, WindowHandle
 
 ### Community 191 - "RendererSealed"
-Cohesion: 0.15
+Cohesion: 0.14
 Nodes (3): Renderer, RendererSealed, T
 
 ### Community 193 - "lengths.rs"
@@ -1103,9 +1096,9 @@ Nodes (19): app_visible(), in_system_pip(), launch_note_target(), media_stop(), 
 Cohesion: 0.38
 Nodes (7): steps, id, name, run, shell, uses, steps
 
-### Community 197 - "TimerListRc"
-Cohesion: 0.31
-Nodes (6): list_from_handle(), list_handle(), set_owning_context(), take_pending_timers(), ThreadTimers, TimerListRc
+### Community 197 - "Timer"
+Cohesion: 0.16
+Nodes (8): list_from_handle(), list_handle(), set_owning_context(), slint_timer_interval(), take_pending_timers(), ThreadTimers, Timer, TimerListRc
 
 ### Community 198 - "RequestedGraphicsAPI"
 Cohesion: 0.19
@@ -1115,13 +1108,13 @@ Nodes (10): RequestedGraphicsAPI, Direct3D, Metal, OpenGL, Vulkan, WGPU29, WGPU3
 Cohesion: 0.24
 Nodes (9): INDEX_AT, MAGIC, picks_the_picture_at_or_before_the_time(), picture(), u32_at(), log(), LOG, LogFn (+1 more)
 
-### Community 200 - "PartialRendererCache"
-Cohesion: 0.19
-Nodes (4): PartialRenderer, PartialRenderer<'a, T>, PartialRendererCache, PartialRenderingState
+### Community 200 - ".compute_dirty_regions"
+Cohesion: 0.20
+Nodes (4): clipped_screen_rect(), PartialRenderer<'a, T>, PartialRendererCache, PartialRenderingCachedData
 
-### Community 201 - "animations.rs"
-Cohesion: 0.11
-Nodes (17): CubicBezierSegment, ease_out_bounce_curve(), easing_curve(), EasingCurve, CubicBezier, EaseInBounce, EaseInElastic, EaseInOutBounce (+9 more)
+### Community 201 - "EasingCurve"
+Cohesion: 0.20
+Nodes (10): EasingCurve, CubicBezier, EaseInBounce, EaseInElastic, EaseInOutBounce, EaseInOutElastic, EaseOutBounce, EaseOutElastic (+2 more)
 
 ### Community 203 - "winit_ops.rs"
 Cohesion: 0.11
@@ -1129,7 +1122,7 @@ Nodes (11): bring_to_front(), CUSTOM_RESIZE, drag_resize(), drag_window(), free_
 
 ### Community 204 - "WindowAdapterInternal"
 Cohesion: 0.07
-Nodes (7): ItemTreeRefPin, MenuVTable, DragRequest, has_display_handle(), NativePendingDrag, slint_windowrc_setup_menu_bar_shortcuts(), WindowAdapterInternal
+Nodes (8): DragRequest, has_display_handle(), InputMethodRequest, Disable, Enable, Update, NativePendingDrag, WindowAdapterInternal
 
 ### Community 205 - "WGPUSettings"
 Cohesion: 0.16
@@ -1147,9 +1140,9 @@ Nodes (11): StandardShortcut, Copy, Cut, Find, Paste, Print, Redo, Refresh (+3 m
 Cohesion: 0.18
 Nodes (11): api(), EV_PLAYBACK_RESTART, HEIGHT, PARAM_SW_FORMAT, PARAM_SW_POINTER, PARAM_SW_SIZE, PARAM_SW_STRIDE, stills_differ_along_a_video() (+3 more)
 
-### Community 209 - ".fmt"
-Cohesion: 0.23
-Nodes (3): DisplayOrInt<T>, FormatResult<'_, T>, WithPlural<'_, T>
+### Community 209 - "FittedPathBox"
+Cohesion: 0.31
+Nodes (4): FittedPathBox, FittedPathInner, slint_path_fitted_cache_free(), slint_path_fitted_cache_init()
 
 ### Community 210 - "debug_log.rs"
 Cohesion: 0.19
@@ -1159,25 +1152,25 @@ Nodes (10): default_log_message(), log_message(), LogMessage, LogMessage<'a>, Lo
 Cohesion: 0.60
 Nodes (3): display_modes(), screen_of(), set_display_mode()
 
-### Community 212 - "ItemTreeVTable"
-Cohesion: 0.13
-Nodes (17): create_children_nodes(), create_item_subtree_item(), create_nested_subtrees(), create_one_node_component(), create_subsubtree_items(), create_subsubtree_items_dynamic_elements(), create_subtrees_item(), ensure_item_tree_instantiated() (+9 more)
+### Community 212 - "TextCursorAffinity"
+Cohesion: 0.11
+Nodes (8): cursor_uses_selection_color(), mask_password(), PreEditSelection, TextCursorAffinity, NextCharacter, PreviousCharacter, TextInputVisualRepresentation, parley::layout::Affinity
 
-### Community 213 - "component_factory.rs"
-Cohesion: 0.31
-Nodes (3): ComponentFactory, ComponentFactoryInner, FactoryContext
+### Community 213 - "FittedPath"
+Cohesion: 0.32
+Nodes (3): fitted_path_sample_at_adds_offset_to_position(), fitted_path_sample_at_wraps_percent_for_open_path(), FittedPath
 
 ### Community 214 - "Inner"
-Cohesion: 0.21
-Nodes (4): append_menu_entry(), Inner, show_popup_menu(), wnd_proc()
+Cohesion: 0.12
+Nodes (9): append_menu_entry(), create_hicon(), ensure_class_registered(), Inner, notify_icon_data(), PlatformTray, show_popup_menu(), taskbar_created_message() (+1 more)
 
 ### Community 215 - ".roulette_art"
-Cohesion: 0.29
-Nodes (4): set_hero_row(), Ctx, init(), shown()
+Cohesion: 0.48
+Nodes (3): Ctx, init(), shown()
 
 ### Community 216 - "rows"
-Cohesion: 0.22
-Nodes (11): Ctx, a_later_watch_elsewhere_wins(), change(), FILE, flush(), Left, newer_on_server(), path() (+3 more)
+Cohesion: 0.23
+Nodes (14): dir(), logs_dir(), redacted_log_copies(), a_later_watch_elsewhere_wins(), change(), FILE, flush(), Left (+6 more)
 
 ### Community 217 - "src/color.rs"
 Cohesion: 0.36
@@ -1192,8 +1185,8 @@ Cohesion: 0.21
 Nodes (12): date_now(), format_date(), month_day_count(), month_offset(), parse_date(), slint_date_time_date_now(), slint_date_time_format_date(), slint_date_time_month_day_count() (+4 more)
 
 ### Community 222 - "pt"
-Cohesion: 0.16
-Nodes (29): classify(), Ev, Exit, Moved, PinchCancelled, PinchEnded, PinchMoved, PinchStarted (+21 more)
+Cohesion: 0.11
+Nodes (40): classify(), Ev, Exit, Moved, PinchCancelled, PinchEnded, PinchMoved, PinchStarted (+32 more)
 
 ### Community 223 - "Client"
 Cohesion: 0.20
@@ -1208,12 +1201,12 @@ Cohesion: 0.31
 Nodes (5): REFERENCE_NUMBER, RESULT_NUMBER, string_replace(), string_replace_own_character(), string_replacen()
 
 ### Community 227 - "SlintContext"
-Cohesion: 0.03
-Nodes (24): set_requested_graphics_api(), ComponentHandle, PlatformError, NoEventLoopProvider, NoPlatform, Other, OtherError, SetPlatformError (+16 more)
+Cohesion: 0.04
+Nodes (14): set_window_event_hook(), set_window_shown_hook(), SlintContext, SlintContextInner, SlintContextWeak, WindowEventHook, with_global_context(), LogMessageHandler (+6 more)
 
 ### Community 228 - "DirtyRegion"
-Cohesion: 0.31
-Nodes (4): Box2D, LogicalPx, DirtyRegion, .MAX_COUNT
+Cohesion: 0.15
+Nodes (7): Box2D, LogicalPx, dirty_region_ignores_empty_rects(), dirty_region_no_intersection(), DirtyRegion, .MAX_COUNT, PartialRenderingState
 
 ### Community 229 - "TextLineBreaker"
 Cohesion: 0.36
@@ -1223,9 +1216,9 @@ Nodes (4): TextLine, TextLine<Length>, TextLineBreaker, TextLineBreaker<'_, Font
 Cohesion: 0.24
 Nodes (8): Download, DownloadEp, downloads_fraction(), MediaInfo, ReqMedia, ReqSeason, Request, SeasonStatus
 
-### Community 231 - ".evaluate"
-Cohesion: 0.18
-Nodes (9): PropertyTracker<NEEDS_SET_DIRTY, ()>, PropertyTracker<NEEDS_SET_DIRTY, DirtyHandler>, PropertyTracker<true, DirtyHandler>, test_nested_property_tracker_dirty(), test_nested_property_tracker_evaluate_if_dirty(), test_nested_property_trackers(), test_property_dirty_handler(), test_property_listener_scope() (+1 more)
+### Community 231 - "PlainOrStyledText"
+Cohesion: 0.29
+Nodes (3): PlainOrStyledText, Plain, Styled
 
 ### Community 233 - "core/src/season.rs"
 Cohesion: 0.26
@@ -1239,25 +1232,21 @@ Nodes (5): BrokenModel<T>, FilterModel<M, F>, MapModel<M, F>, ModelChecker, Mode
 Cohesion: 0.29
 Nodes (7): steps, id, if, name, run, uses, working-directory
 
-### Community 236 - "PlatformTray"
-Cohesion: 0.22
-Nodes (5): create_hicon(), ensure_class_registered(), notify_icon_data(), PlatformTray, taskbar_created_message()
-
-### Community 237 - "TouchMap"
-Cohesion: 0.25
-Nodes (10): touch_map_capacity(), touch_map_first(), touch_map_first_two_ids(), touch_map_get_mut(), touch_map_insert_and_get(), touch_map_remove(), touch_map_remove_nonexistent(), touch_map_update_existing() (+2 more)
+### Community 237 - "PathDataIterator"
+Cohesion: 0.52
+Nodes (4): LyonPathIteratorVariant, FromEvents, FromPath, PathDataIterator
 
 ### Community 238 - "env"
 Cohesion: 0.18
 Nodes (11): ARMV7_ONLY, CARGO_PROFILE_RELEASE_DEBUG, CARGO_PROFILE_RELEASE_STRIP, FOYER_CLASSES_DEX, GH_TOKEN, KEYSTORE_B64, KEYSTORE_PASSWORD, OVERRIDE_URL (+3 more)
 
 ### Community 239 - "engine.rs"
-Cohesion: 0.17
+Cohesion: 0.13
 Nodes (10): ARCHIVE, download(), ENGINE_TAG, find_dll(), install(), real_archive_verifies(), SHA256, sources() (+2 more)
 
-### Community 240 - "ModelError"
-Cohesion: 0.29
-Nodes (4): ErrorImpl, OutOfBounds, Unsupported, ModelError
+### Community 240 - "Data"
+Cohesion: 0.08
+Nodes (6): ErrorImpl, OutOfBounds, Unsupported, ModelError, ModelRc<T>, Rc<M>
 
 ### Community 241 - "with"
 Cohesion: 0.33
@@ -1268,8 +1257,8 @@ Cohesion: 0.29
 Nodes (6): 1. Grant of Rights, 2. License Conditions - Attribution, 3. Limitations, 4. Warranty and Liability, Preamble, Slint Royalty-free Desktop, Mobile, and Web Applications License
 
 ### Community 243 - ".from_iter"
-Cohesion: 0.27
-Nodes (6): alloc_with_capacity(), IntoIter, IntoIterInner, Shared, UnShared, SharedVectorInner
+Cohesion: 0.20
+Nodes (7): alloc_with_capacity(), IntoIter, IntoIterInner, Shared, UnShared, invalid_capacity_test(), test_capacity_grows_only_when_needed()
 
 ### Community 244 - "on"
 Cohesion: 0.40
@@ -1293,7 +1282,7 @@ Nodes (4): BreakOpportunity, Allowed, Mandatory, LineBreakIterator
 
 ### Community 249 - "Ctx"
 Cohesion: 0.05
-Nodes (25): dir(), applog(), apply_ui_scale(), auto_hw_mode(), Ctx, debug_banner(), dlog(), enter_page() (+17 more)
+Nodes (22): applog(), apply_ui_scale(), card_for(), Ctx, debug_banner(), dlog(), enter_page(), episode_tag() (+14 more)
 
 ### Community 250 - "TextureImportError"
 Cohesion: 0.40
@@ -1316,8 +1305,8 @@ Cohesion: 0.25
 Nodes (7): Fling velocity (0.36.0-beta.8), Foyer's patch to i-slint-core 1.18.1, Pull to refresh (beta.12), Touch scrolling changes (0.36.0-beta.6), UI scale (0.36.4), Updating Slint, What changed
 
 ### Community 257 - "rtti.rs"
-Cohesion: 0.13
-Nodes (6): BuiltinGlobal, BuiltinItem, FieldInfo, declare_ValueType!, declare_ValueType_2!, MaybeAnimatedPropertyInfoWrapper
+Cohesion: 0.11
+Nodes (11): AnimatedBindingKind, Animation, NotAnimated, Transition, BuiltinGlobal, BuiltinItem, common_property(), FieldInfo (+3 more)
 
 ### Community 258 - "Foyer 0.26.3"
 Cohesion: 0.67
@@ -1345,15 +1334,15 @@ Nodes (11): required, required, release, workflow_call, default, description, ty
 
 ### Community 268 - "input_items.rs"
 Cohesion: 0.05
-Nodes (22): Callback, FocusEvent, FocusIn, FocusOut, FocusEventResult, FocusAccepted, FocusIgnored, FocusReasonArg (+14 more)
+Nodes (17): FocusReasonArg, FocusScope, KeyBinding, KeyBindingList, MaybeKeyBindingList, ScaleRotateGestureHandler, slint_maybe_key_binding_list_free(), slint_maybe_key_binding_list_init() (+9 more)
 
 ### Community 271 - "Motion"
 Cohesion: 0.20
 Nodes (10): Motion, Bats, Bonfire, Drizzle, Falling, Fireworks, None, Rising (+2 more)
 
 ### Community 275 - "TimerList"
-Cohesion: 0.32
-Nodes (3): ActiveTimer, current_timers(), TimerList
+Cohesion: 0.25
+Nodes (5): ActiveTimer, SingleShot, current_timers(), single_shot_on(), TimerList
 
 ### Community 276 - "MenuFromItemTree"
 Cohesion: 0.26
@@ -1364,20 +1353,16 @@ Cohesion: 0.29
 Nodes (6): Fill in the requests site for your own server (optional), Foyer's phone sign-in page, How it keeps sign-ins private, Put it on Cloudflare, Tell Foyer the address, Try it on your computer
 
 ### Community 279 - ".compute_dirty_regions"
-Cohesion: 0.22
-Nodes (5): CachedItemBoundingBoxAndTransform, ClipItem, ItemWithTransform, RegularItem, PartialRenderingCachedData
-
-### Community 280 - "install"
-Cohesion: 0.28
-Nodes (8): apply(), asset(), checks_the_file_kind(), downloading_message(), fetch(), http(), install(), right_kind()
+Cohesion: 0.19
+Nodes (5): ItemTransform, CachedItemBoundingBoxAndTransform, ClipItem, ItemWithTransform, RegularItem
 
 ### Community 282 - "ItemRef"
-Cohesion: 0.27
-Nodes (4): ItemTreeRef, slint_unregister_item_tree(), unregister_item_tree(), ItemRef
+Cohesion: 0.21
+Nodes (5): ItemTreeRef, ItemTreeRefPin, slint_unregister_item_tree(), unregister_item_tree(), ItemRef
 
-### Community 284 - "bitmapfont.rs"
-Cohesion: 0.43
-Nodes (4): BitmapFont, BitmapGlyph, BitmapGlyphs, CharacterMapEntry
+### Community 284 - "DrawOutcome"
+Cohesion: 0.40
+Nodes (5): DrawOutcome, Occluded, Skipped, Success, Timeout
 
 ### Community 285 - "android"
 Cohesion: 0.29
@@ -1387,17 +1372,17 @@ Nodes (7): secrets, uses, with, android, ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTO
 Cohesion: 0.29
 Nodes (7): with, fetch-depth, if-no-files-found, merge-multiple, name, path, pattern
 
-### Community 289 - "check"
-Cohesion: 0.28
-Nodes (8): check(), Checked, Latest, Newer, current_version(), FOUND, is_beta(), Release
+### Community 288 - "KeyboardModifiers"
+Cohesion: 0.26
+Nodes (6): InternalKeyboardModifierState, KeyboardModifiers, modifiers(), AnchorMode, KeepAnchor, MoveAnchor
 
 ### Community 290 - "LyonPathEventIterator"
-Cohesion: 0.20
-Nodes (4): LyonPathEventIterator, FromEvents, FromPath, TransformedLyonPathIterator<EventIt>
+Cohesion: 0.18
+Nodes (5): LyonPathEventIterator, FromEvents, FromPath, ToLyonPathEventIterator, TransformedLyonPathIterator<EventIt>
 
-### Community 292 - "popup.rs"
-Cohesion: 0.42
-Nodes (7): fixed_placement(), place_popup(), Placement, Fixed, r(), test_place_popup_fixed_clipped(), test_place_popup_fixed_unclipped()
+### Community 291 - "Conditional<C>"
+Cohesion: 0.17
+Nodes (3): Conditional, Conditional<C>, ItemTreeRc
 
 ### Community 293 - "ImageKind"
 Cohesion: 0.22
@@ -1407,13 +1392,9 @@ Nodes (6): ImageKind, Backdrop, Logo, Primary, Thumb, Person
 Cohesion: 0.29
 Nodes (6): 1. Grant of Rights, 2. License Conditions - Attribution, 3. Limitations, 4. Warranty and Liability, Preamble, Slint Royalty-free Desktop, Mobile, and Web Applications License
 
-### Community 295 - "rows"
-Cohesion: 0.38
-Nodes (3): lists_running_then_scheduled_then_rules_then_recorded(), rows(), when_and_where()
-
 ### Community 296 - "VecModel<T>"
-Cohesion: 0.09
-Nodes (3): ModelIterator<'_, T>, SharedVectorModel<T>, VecModel<T>
+Cohesion: 0.16
+Nodes (3): SharedVectorModel<T>, T, VecModel<T>
 
 ### Community 297 - "apk"
 Cohesion: 0.29
@@ -1423,13 +1404,9 @@ Nodes (7): runs-on, strategy, jobs, apk, variant, fail-fast, matrix
 Cohesion: 0.33
 Nodes (6): jobs, linux, publish, uses, needs, runs-on
 
-### Community 300 - "FormFactor"
-Cohesion: 0.29
-Nodes (7): form_factor(), form_factor(), FormFactor, Desktop, Touch, Tv, form_factor()
-
 ### Community 303 - "system_tray.rs"
-Cohesion: 0.11
-Nodes (7): MenuDirtyHandler, MenuState, slint_system_tray_icon_data_free(), slint_system_tray_icon_data_init(), slint_system_tray_icon_set_menu(), SystemTrayIcon, SystemTrayIconDataBox
+Cohesion: 0.13
+Nodes (5): slint_system_tray_icon_data_free(), slint_system_tray_icon_data_init(), slint_system_tray_icon_set_menu(), SystemTrayIcon, SystemTrayIconDataBox
 
 ### Community 305 - "Foyer's patch to i-slint-backend-android-activity 1.18.1"
 Cohesion: 0.50
@@ -1439,9 +1416,9 @@ Nodes (3): Foyer's patch to i-slint-backend-android-activity 1.18.1, Updating Sl
 Cohesion: 0.40
 Nodes (4): name, permissions, actions, contents
 
-### Community 309 - "format!"
-Cohesion: 0.40
-Nodes (3): format!, T, ToSharedString
+### Community 308 - "ScaleFactor"
+Cohesion: 0.13
+Nodes (15): FontRequest, ScaleFactor, font_metrics(), FontContext, Brush, content_widths_builder(), create_text_paragraphs(), INLINE_CODE_FONT_SCALE (+7 more)
 
 ### Community 310 - "SingleLinkedListPinHead<T>"
 Cohesion: 0.32
@@ -1451,49 +1428,37 @@ Nodes (3): big_list(), SingleLinkedListPinHead<T>, test_list()
 Cohesion: 0.22
 Nodes (3): ClearColor, GetFloat, ReadPixels
 
-### Community 312 - "AnimatedBindingKind"
-Cohesion: 0.33
-Nodes (4): AnimatedBindingKind, Animation, NotAnimated, Transition
-
 ### Community 313 - "Scalar"
 Cohesion: 0.25
 Nodes (7): f32, Scalar, .HALF, .NINE, .ONE, .SIX, .THREE
-
-### Community 314 - ".add_rect"
-Cohesion: 0.29
-Nodes (3): clipped_screen_rect(), dirty_region_ignores_empty_rects(), dirty_region_no_intersection()
 
 ### Community 315 - "CloseRequestResponse"
 Cohesion: 0.29
 Nodes (4): CloseRequestResponse, HideWindow, KeepWindowShown, WithUserData<extern "C" fn(user_data: *mut c_void) -> CloseRequestResponse>
 
-### Community 316 - "State"
-Cohesion: 0.50
-Nodes (4): State, Deceleration, Done, SpringDamper
-
 ### Community 322 - "sharedparley.rs"
-Cohesion: 0.06
-Nodes (38): FontRequest, RenderString, ScaleFactor, ContentWidths, InnerTextLayoutCache, TextLayoutCache, char_size(), draw_text() (+30 more)
+Cohesion: 0.09
+Nodes (19): ContentWidths, InnerTextLayoutCache, TextLayoutCache, link_in_layout(), link_under_cursor(), PhysicalPoint, PhysicalSize, text_content_widths() (+11 more)
 
 ## Knowledge Gaps
-- **516 isolated node(s):** `CachedGraphicsData<T>`, `FakeThreadStorage<T, F>`, `ShapeBuffer<Length>`, `Ctx`, `Ended` (+511 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 2249 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **45 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **516 isolated node(s):** `Home`, `Backdrop`, `Poster`, `DetailLogo`, `SRow` (+511 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 2253 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **43 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `()` connect `Community 15` to `app/src/lib.rs`, `sharedvector.rs`, `Property`, `adapters.rs`, `flickable.rs`, `menus.rs`, `PhysicalLength`, `ModelNotify`, `EventLoopError`, `RepeatedItemTree`, `Coord`, `Property`, `LogicalLength`, `repeater.rs`, `SharedString`, `debug_log.rs`, `ModelChangeListener`, `ModelError`?**
-  _High betweenness centrality (0.070) - this node is a cross-community bridge._
+- **Why does `ItemRc` connect `ItemRc` to `window.rs`, `items.rs`, `tvnav.rs`, `MouseEvent`, `WindowInner`, `Property`, `StyledTextItem`, `PhysicalLength`, `flickable.rs`, `BoxShadowOptions`, `super`, `text.rs`, `RenderingResult`, `TextInput`, `drag_n_drop.rs`, `system_tray.rs`, `TestItemTree`, `ItemRenderer`, `TextCursorAffinity`, `Coord`, `ItemTreeVTable`, `PartialRenderer<'_, T>`, `Length`, `Renderer`, `item_tree.rs`, `AccessibleStringProperty`, `RenderString`, `MouseInputState`, `items/path.rs`, `RenderImage`, `ItemCache<T>`, `item_rendering.rs`, `render_layer`, `render_item_children`, `SharedString`, `RendererSealed`, `.compute_dirty_regions`, `TextCursorAffinity`, `pt`, `SlintContext`, `PartialRenderer`, `i-slint-core/accessibility.rs`, `input_items.rs`, `MenuFromItemTree`, `.compute_dirty_regions`, `.fmt`, `system_tray.rs`, `ScaleFactor`, `sharedparley.rs`?**
+  _High betweenness centrality (0.067) - this node is a cross-community bridge._
 - **Are the 46 inferred relationships involving `ItemRc` (e.g. with `.font_request()` and `item_children_bounding_rect()`) actually correct?**
   _`ItemRc` has 46 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `CachedGraphicsData<T>`, `FakeThreadStorage<T, F>`, `ShapeBuffer<Length>` to the rest of the system?**
+- **What connects `Home`, `Backdrop`, `Poster` to the rest of the system?**
   _516 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `preload.rs` be split into smaller, more focused modules?**
-  _Cohesion score 0.09390243902439024 - nodes in this community are weakly interconnected._
-- **Why does `SharedString` connect `SharedString` to `LogicalPosition`, `platform.rs`, `Community 15`, `window.rs`, `WindowInner`, `StyledTextItem`, `i-slint-core/string.rs`, `graphics/path.rs`, `menus.rs`, `DataTransfer`, `TextInput`, `input.rs`, `TestItemTree`, `LogicalRect`, `translations.rs`, `WindowProperties`, `graphics/image.rs`, `Coord`, `androidwindowadapter.rs`, `graphics.rs`, `item_tree.rs`, `AccessibleStringProperty`, `TouchState`, `Image`, `ItemRenderer`, `PlatformError`, `.push_str`, `items.rs`, `ImageInner`, `ItemTreeVTable`, `date_time.rs`, `benches/string.rs`, `SlintContext`, `i-slint-core/accessibility.rs`, `MenuFromItemTree`, `KeyboardModifiers`, `system_tray.rs`, `format!`, `sharedparley.rs`?**
-  _High betweenness centrality (0.066) - this node is a cross-community bridge._
+  _Cohesion score 0.09743589743589744 - nodes in this community are weakly interconnected._
+- **Why does `SharedString` connect `SharedString` to `platform.rs`, `Community 15`, `window.rs`, `items.rs`, `graphics/image.rs`, `WindowInner`, `StyledTextItem`, `text.rs`, `DataTransfer`, `TextInput`, `input.rs`, `TestItemTree`, `ItemRc`, `translations.rs`, `androidwindowadapter.rs`, `Coord`, `ItemTreeVTable`, `PathData`, `graphics.rs`, `item_tree.rs`, `AccessibleStringProperty`, `Image`, `PlatformError`, `item_rendering.rs`, `ImageInner`, `TextCursorAffinity`, `date_time.rs`, `pt`, `benches/string.rs`, `SlintContext`, `PlainOrStyledText`, `i-slint-core/accessibility.rs`, `input_items.rs`, `MenuFromItemTree`, `KeyboardModifiers`, `system_tray.rs`, `ScaleFactor`?**
+  _High betweenness centrality (0.057) - this node is a cross-community bridge._
 - **Are the 4 inferred relationships involving `SharedString` (e.g. with `.set_xdg_app_id()` and `.xdg_app_id()`) actually correct?**
   _`SharedString` has 4 INFERRED edges - model-reasoned connections that need verification._
 - **Should `player/src/lib.rs` be split into smaller, more focused modules?**
-  _Cohesion score 0.06265664160401002 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.06976744186046512 - nodes in this community are weakly interconnected._

@@ -1669,3 +1669,28 @@ fn a_phone_can_tap_the_offer() {
         assert!(!rig.ui.get_auto_offer_shown());
     }
 }
+
+/// The player says when the video ends, and goes on doing so while it is paused.
+#[test]
+fn the_player_shows_when_the_video_ends() {
+    let rig = tv_rig(0);
+    player(&rig);
+    rig.ui.set_clock_24h(true);
+    let after = |secs: i64| format!("Ends at {}", prefs::time_of_day(chrono::Local::now() + chrono::Duration::seconds(secs), true));
+    let shown = |pos: f32, secs: i64| {
+        rig.ui.set_player_pos(pos);
+        // A minute can turn between the two looks at the clock.
+        let before = after(secs);
+        prefs::refresh_ends(&rig.ui);
+        let text = rig.ui.get_player_ends().to_string();
+        assert!(text == before || text == after(secs), "{text} {before}");
+    };
+    shown(0.0, 1000);
+    shown(700.0, 300);
+    rig.ui.set_clock_24h(false);
+    prefs::refresh_ends(&rig.ui);
+    assert!(rig.ui.get_player_ends().ends_with('m'), "{}", rig.ui.get_player_ends());
+    rig.ui.set_player_live(true);
+    prefs::refresh_ends(&rig.ui);
+    assert_eq!(rig.ui.get_player_ends(), "");
+}

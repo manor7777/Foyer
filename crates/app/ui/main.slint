@@ -3850,6 +3850,8 @@ export component AppWindow inherits Window {
     in property <string> clock-text;
     in property <float> player-pos;
     in property <float> player-dur;
+    /// "Ends at 9:42pm"; empty when there is no telling (live TV).
+    in-out property <string> player-ends;
     in property <[float]> player-chapters;
     in property <bool> player-paused;
     in property <float> player-volume;
@@ -10197,7 +10199,8 @@ export component AppWindow inherits Window {
                     }
                 }
                 HorizontalLayout {
-                    height: 40px;
+                    // Two lines of the time have to fit, with large text too.
+                    height: max(40px, 32px * Scale.text-scale);
                     spacing: 4px;
                     if root.player-has-prev: IconButton {
                         label: "Previous";
@@ -10301,12 +10304,38 @@ export component AppWindow inherits Window {
                             clicked => { root.player-set-volume(self.mouse-x / self.width * 100); }
                         }
                     }
-                    Text {
-                        text: root.player-live ? "LIVE" : fmt(root.player-pos) + " / " + fmt(root.player-dur);
-                        color: white;
-                        font-size: 13px * Scale.text-scale;
-                        vertical-alignment: center;
+                    time-box := Rectangle {
+                        // The end time goes beside the position, or under it where there is no room.
+                        property <bool> beside: self.width >= at-text.preferred-width + ends-text.preferred-width + 24px;
+                        min-width: max(at-text.preferred-width, ends-text.preferred-width);
                         horizontal-stretch: 1;
+                        at-text := Text {
+                            x: 0px;
+                            y: (parent.height - self.height) / 2 - (time-box.beside || root.player-ends == "" ? 0px : ends-text.height / 2);
+                            width: self.preferred-width;
+                            height: self.preferred-height;
+                            text: root.player-live ? "LIVE" : fmt(root.player-pos) + " / " + fmt(root.player-dur);
+                            color: white;
+                            font-size: 13px * Scale.text-scale;
+                        }
+                        if time-box.beside && root.player-ends != "": Text {
+                            x: at-text.width;
+                            width: 24px;
+                            text: "·";
+                            color: white;
+                            font-size: 13px * Scale.text-scale;
+                            horizontal-alignment: center;
+                            accessible-role: none;
+                        }
+                        ends-text := Text {
+                            x: time-box.beside ? at-text.width + 24px : 0px;
+                            y: time-box.beside ? (parent.height - self.height) / 2 : at-text.y + at-text.height;
+                            width: self.preferred-width;
+                            height: self.preferred-height;
+                            text: root.player-ends;
+                            color: white;
+                            font-size: 13px * Scale.text-scale;
+                        }
                     }
                     if !root.two-row-bar: PlayerTools {
                         compact: root.width < 900px;

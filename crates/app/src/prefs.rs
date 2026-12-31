@@ -2,6 +2,7 @@
 
 use super::*;
 use foyer_core::{NEXT_PROMPT_SECS, PRELOAD_SECS, SPEEDS};
+use std::cell::Cell;
 use std::sync::atomic::AtomicUsize;
 
 /// The audio menu's speed row.
@@ -13,6 +14,30 @@ static CHOSEN: Mutex<(Vec<(&'static str, String)>, usize, usize)> = Mutex::new((
 
 fn speed() -> f64 {
     SPEEDS[SPEED.load(Ordering::Relaxed) % SPEEDS.len()]
+}
+
+/// A time of day the way the clock setting shows it, such as "9:42pm" or "21:42".
+pub fn time_of_day(t: chrono::DateTime<chrono::Local>, h24: bool) -> String {
+    t.format(if h24 { "%H:%M" } else { "%-I:%M%P" }).to_string()
+}
+
+thread_local! {
+    /// The end time on screen, in seconds since 1970.
+    static ENDS: Cell<Option<f64>> = const { Cell::new(None) };
+}
+
+/// Shows when the video will end. Called with every report from the player and by the clock, which goes on while paused.
+pub fn refresh_ends(ui: &AppWindow) {
+    let now = chrono::Local::now();
+    let dur = if ui.get_playing() && !ui.get_player_live() { ui.get_player_dur() } else { 0.0 };
+    let end = foyer_core::ends_at(now.timestamp_millis() as f64 / 1000.0, ui.get_player_pos() as f64, dur as f64, speed(), ENDS.get());
+    ENDS.set(end);
+    let text = end
+        .and_then(|e| chrono::DateTime::from_timestamp(e as i64, 0))
+        .map_or(String::new(), |e| format!("Ends at {}", time_of_day(e.with_timezone(&chrono::Local), ui.get_clock_24h())));
+    if ui.get_player_ends().as_str() != text {
+        ui.set_player_ends(text.into());
+    }
 }
 
 pub fn speed_row() -> TrackRow {
@@ -221,6 +246,7 @@ impl Ctx {
         if let Some(ui) = self.ui.upgrade() {
             let rows: Vec<TrackRow> = ui.get_audio_tracks().iter().map(|r| if r.id == SPEED_ROW { speed_row() } else { r }).collect();
             ui.set_audio_tracks(ModelRc::new(VecModel::from(rows)));
+            refresh_ends(&ui);
         }
     }
 }

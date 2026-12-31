@@ -2887,6 +2887,7 @@ impl Ctx {
                 item.run_time_ticks
             ));
             // Header facts: rating, date, runtime, when it would end if started now.
+            let h24 = ctx.st.lock().unwrap().cfg.clock_24h;
             let remaining_ticks = item.run_time_ticks.map(|t| (t - if resume_secs >= 5 { resume_ticks } else { 0 }).max(0));
             let mut meta: Vec<String> = Vec::new();
             if let Some(r) = item.community_rating {
@@ -2911,7 +2912,7 @@ impl Ctx {
             if item.is_playable() {
                 if let Some(rem) = remaining_ticks.filter(|t| *t > 0) {
                     let end = chrono::Local::now() + chrono::Duration::seconds(rem / TICKS_PER_SEC);
-                    meta.push(format!("Ends at {}", end.format("%H:%M")));
+                    meta.push(format!("Ends at {}", prefs::time_of_day(end, h24)));
                 }
             }
             if item.kind == "Season" && !item.genres.is_empty() {
@@ -3984,11 +3985,12 @@ impl Ctx {
     /// Updates the player's time-of-day label (only when the text changes).
     fn refresh_clock(&self) {
         let h24 = self.st.lock().unwrap().cfg.clock_24h;
-        let now = chrono::Local::now().format(if h24 { "%H:%M" } else { "%-I:%M%P" }).to_string();
+        let now = prefs::time_of_day(chrono::Local::now(), h24);
         if let Some(ui) = self.ui.upgrade() {
             if ui.get_clock_text().as_str() != now {
                 ui.set_clock_text(now.into());
             }
+            prefs::refresh_ends(&ui);
             season::refresh(&ui);
         }
     }
@@ -4745,6 +4747,7 @@ impl PlayEnv {
             ui.set_player_started(true);
             ui.set_player_pos(t.position as f32);
             ui.set_player_dur(t.duration as f32);
+            prefs::refresh_ends(&ui);
             ui.set_player_paused(t.paused);
             ui.set_player_volume(t.volume as f32);
             ui.set_player_muted(t.muted);

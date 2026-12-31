@@ -236,6 +236,14 @@ fn main() {
         ui.set_clock_text("12:00am".into());
         ui.set_player_pos(1680.0);
         ui.set_player_dur(2849.0);
+        ui.set_player_ends("Ends at 12:19am".into());
+        // PREVIEW_FILM=1: hours on the clock, and the buttons of an episode in a series.
+        if std::env::var("PREVIEW_FILM").is_ok() {
+            ui.set_player_pos(5280.0);
+            ui.set_player_dur(8249.0);
+            ui.set_player_has_prev(true);
+            ui.set_player_has_next(true);
+        }
     }
     if page == "player" && std::env::var("PREVIEW_SUBS").is_ok() {
         let row = |t: &str, d: &str| foyer::SubResult { id: "x".into(), title: t.into(), detail: d.into() };

@@ -2,6 +2,15 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.42.1
+
+**When it ends** (Windows, Android and Linux)
+- **The player shows when the film or episode will end**, beside the time: "28:00 / 47:29 · Ends at 9:42pm". It moves later while you are paused, and changes when you skip or play at another speed. On a narrow phone it goes under the time. Live TV has no end, so it shows none.
+- The end time on film and episode pages follows the *24-hour clock* setting too. It was always 24-hour.
+
+**Accessibility**
+- The end time follows the system text size, and screen readers read it.
+
 ## Foyer 0.42.0
 
 **Sign in with your phone** (Windows, Android and Linux)
