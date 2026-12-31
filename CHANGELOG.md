@@ -10,6 +10,11 @@ Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publis
 - What you type is encrypted on the phone and only the Foyer showing the code can open it. The web page in between can't read it. A code works for 10 minutes and for one phone.
 - The address can be typed without https:// or a port: Foyer tries the secure address first.
 
+**Videos that keep stopping** (Windows, Android and Linux)
+- **Foyer offers to switch to Auto when a video keeps stopping to load** at original quality: after three stops, or 20 seconds in all, within 5 minutes. The offer is at the bottom right, with *Switch to Auto* already selected: press Enter, or Select on a remote. *No thanks* keeps things as they are, and Foyer asks again only if you stop and play it again, or play something else.
+- After switching, Auto picks a lower quality for that video even if the speed test looks fine, and is as careful with others for the next hour. The setting stays on Auto until you change it in the quality menu.
+- Loading at the start or after jumping doesn't count. Downloads and live TV never ask.
+
 **TV layout** (Android TV and Google TV, and Windows and Linux with TV mode on)
 - **A "Now playing" strip under the top bar while a video is in the mini player.** Select it to go back to the player, instead of going down to the mini player's buttons. On pages with the top bar, that is Back, Down, Select from wherever you are. On a film or series page, go up to the top.
 - **TVs no longer show the screenshot button in the player** (Android TV). Phones, tablets and computers keep it, TV mode on a computer included.
@@ -21,6 +26,7 @@ Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publis
 
 **Accessibility**
 - The strip has a label for screen readers, shows the focus ring and works with a remote, a controller, the keyboard and a mouse.
+- The offer to switch to Auto has labels for screen readers, 44 px buttons and a clear outline on the selected one, and goes away after 30 seconds without changing anything. The quality menu does the same at any time.
 - The QR code has a label for screen readers, and signing in without it works as before. The phone page works with a screen reader and large text, and has large buttons and clear contrast.
 
 ## Foyer 0.41.4

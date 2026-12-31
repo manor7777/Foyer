@@ -1583,3 +1583,89 @@ fn tv_mode_leaves_the_page_alone_while_the_wheel_turns() {
         assert!(moved <= 2, "{page}: the highlight jumped {moved} times");
     }
 }
+
+/// The player with the offer to switch to Auto over it, and what was answered.
+fn offered(w: u32, h: u32, tv: bool, touch: bool) -> (Rig, Rc<RefCell<Vec<bool>>>, Rc<RefCell<Vec<String>>>) {
+    let rig = Rig::new(w, h, tv, 0);
+    rig.ui.global::<Device>().set_touch(touch);
+    rig.ui.global::<DpadNav>().set_pad(false);
+    player(&rig);
+    let (answers, keys) = (Rc::new(RefCell::new(Vec::new())), Rc::new(RefCell::new(Vec::new())));
+    let a = answers.clone();
+    rig.ui.on_auto_answer(move |yes| a.borrow_mut().push(yes));
+    let k = keys.clone();
+    rig.ui.on_player_key(move |name| k.borrow_mut().push(name.to_string()));
+    rig.ui.set_auto_offer(true);
+    rig.wait(60);
+    assert!(rig.ui.get_auto_offer_shown());
+    (rig, answers, keys)
+}
+
+#[test]
+fn a_remote_answers_the_offer_to_switch_to_auto() {
+    use slint::platform::Key;
+    let (rig, answers, keys) = offered(960, 540, true, false);
+    // A press that was meant for the player, just as it appeared.
+    key(&rig, Key::Return);
+    assert!(rig.ui.get_auto_offer() && answers.borrow().is_empty() && keys.borrow().is_empty());
+    rig.wait(800);
+    key(&rig, Key::Return);
+    assert_eq!(*answers.borrow(), [true], "the first button is the chosen one");
+    assert!(!rig.ui.get_auto_offer_shown() && keys.borrow().is_empty());
+    // Along to "No thanks".
+    rig.ui.set_auto_offer(true);
+    rig.wait(900);
+    key(&rig, Key::RightArrow);
+    assert_eq!(rig.ui.get_auto_choice(), 1);
+    key(&rig, Key::Return);
+    // Back closes it, not the player.
+    rig.ui.set_auto_offer(true);
+    rig.wait(900);
+    assert_eq!(rig.ui.get_auto_choice(), 0);
+    key(&rig, Key::Escape);
+    assert_eq!(*answers.borrow(), [true, false, false]);
+    assert!(rig.ui.get_playing() && keys.borrow().is_empty());
+    // Not over the mini player, nor with "Play next".
+    rig.ui.set_auto_offer(true);
+    rig.ui.set_skip_kind(2);
+    rig.wait(60);
+    assert!(!rig.ui.get_auto_offer_shown());
+    rig.ui.set_skip_kind(0);
+    rig.ui.set_mini(true);
+    rig.wait(700);
+    assert!(!rig.ui.get_auto_offer_shown());
+}
+
+#[test]
+fn the_keyboard_keeps_its_keys_beside_the_offer() {
+    use slint::platform::Key;
+    let (rig, answers, keys) = offered(1200, 800, false, false);
+    rig.wait(800);
+    key(&rig, Key::Space);
+    key(&rig, Key::RightArrow);
+    assert_eq!(*keys.borrow(), ["pause", "fwd30"]);
+    assert!(rig.ui.get_auto_offer_shown() && answers.borrow().is_empty());
+    key(&rig, Key::Return);
+    assert_eq!(*answers.borrow(), [true]);
+    // Left alone, it goes by itself and nothing is changed.
+    rig.ui.set_auto_offer(true);
+    rig.wait(30_500);
+    assert!(!rig.ui.get_auto_offer() && answers.borrow().len() == 1);
+}
+
+#[test]
+fn a_phone_can_tap_the_offer() {
+    let (rig, answers, _) = offered(360, 760, false, true);
+    for (label_right, want) in [(false, true), (true, false)] {
+        rig.ui.set_auto_offer(true);
+        rig.wait(60);
+        let mut two: Vec<_> = tvnav::reachable(rig.ui.window()).into_iter().filter(|r| (r.3 - r.1 - 44.0).abs() < 0.5 && r.0 >= 24.0 && r.2 <= 336.0 && r.2 - r.0 > 90.0).collect();
+        two.sort_by(|a, b| (a.1, a.0).partial_cmp(&(b.1, b.0)).unwrap());
+        assert_eq!(two.len(), 2, "{two:?}");
+        let b = two[label_right as usize];
+        click(&rig, (b.0 + b.2) / 2.0, (b.1 + b.3) / 2.0);
+        rig.wait(60);
+        assert_eq!(answers.borrow().last(), Some(&want));
+        assert!(!rig.ui.get_auto_offer_shown());
+    }
+}

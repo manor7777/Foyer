@@ -1846,6 +1846,79 @@ component WrapText inherits Rectangle {
     }
 }
 
+/// Asks whether to switch to Auto, over the player: bottom right, with the first button chosen (Enter, or Select on a remote).
+component AutoOffer inherits Rectangle {
+    /// 0 "Switch to Auto", 1 "No thanks".
+    in-out property <int> choice: 0;
+    /// Too narrow, or the text too large, for the buttons side by side.
+    property <bool> stacked: root.width < 300px || Scale.text-scale > 1.2;
+    callback answer(bool);
+    /// Nobody chose for a while.
+    callback leave();
+    height: col.preferred-height;
+    border-radius: 4px;
+    background: #14120ff5;
+    border-width: 1px;
+    border-color: #7d766a;
+    accessible-role: groupbox;
+    accessible-label: "Video keeps stopping? Your connection may be too slow for original quality. Auto lowers the quality so it plays smoothly.";
+    Timer { interval: 30s; running: true; triggered => { root.leave(); } }
+    // The video under it must not take the tap.
+    TouchArea { }
+    col := VerticalLayout {
+        padding: 18px;
+        spacing: 8px;
+        Text {
+            text: "Video keeps stopping?";
+            color: white;
+            font-size: 17px * Scale.text-scale;
+            font-weight: 600;
+            wrap: word-wrap;
+        }
+        WrapText {
+            text: "Your connection may be too slow for original quality. Auto lowers the quality so it plays smoothly.";
+            text-color: #d8d2c6;
+            font-size: 14px * Scale.text-scale;
+        }
+        Rectangle { height: 4px; }
+        Rectangle {
+            height: root.stacked ? 98px : 44px;
+            for t[i] in ["Switch to Auto", "No thanks"]: Rectangle {
+                property <bool> chosen: root.choice == i;
+                x: root.stacked || i == 0 ? 0px : parent.width * 0.6 + 5px;
+                y: root.stacked && i == 1 ? 54px : 0px;
+                width: root.stacked ? parent.width : i == 0 ? parent.width * 0.6 - 5px : parent.width * 0.4 - 5px;
+                height: 44px;
+                border-radius: 2px;
+                background: i == 0 ? (ta.has-hover ? Palette.accent-background.brighter(0.15) : Palette.accent-background) : (ta.has-hover ? #ffffff30 : #ffffff14);
+                border-width: i == 0 ? 0px : 1px;
+                border-color: #ffffff80;
+                accessible-role: button;
+                accessible-label: t;
+                accessible-action-default => { root.answer(i == 0); }
+                Rectangle {
+                    x: -5px;
+                    y: -5px;
+                    width: parent.width + 10px;
+                    height: parent.height + 10px;
+                    border-radius: 4px;
+                    border-width: parent.chosen ? 3px : 0px;
+                    border-color: white;
+                }
+                Text {
+                    text: t;
+                    color: i == 0 ? Palette.accent-foreground : white;
+                    font-size: 14px * Scale.text-scale;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                ta := Tap { clicked => { root.answer(i == 0); } }
+            }
+        }
+    }
+}
+
 /// A long description: at most five lines, with a Read more / Show less toggle, so the header
 /// stays a sensible height however much text the server has.
 component Overview inherits Rectangle {
@@ -3821,6 +3894,29 @@ export component AppWindow inherits Window {
     // player overlay
     in property <bool> player-started: false;
     in-out property <int> skip-kind: 0;
+    /// The video keeps stopping to load: offer to switch to Auto.
+    in-out property <bool> auto-offer: false;
+    out property <bool> auto-offer-shown: root.auto-offer && root.full-player && !root.pip && root.player-started && root.skip-kind == 0 && !root.menu-hold && !root.any-modal;
+    out property <int> auto-choice: 0;
+    /// A press meant for the player just as it appeared must not count.
+    property <bool> auto-ready: false;
+    callback auto-answer(bool);
+    changed auto-offer-shown => {
+        root.auto-ready = false;
+        if root.auto-offer-shown {
+            root.auto-choice = 0;
+            root-focus.focus();
+        }
+    }
+    auto-timer := Timer {
+        interval: 700ms;
+        running: root.auto-offer-shown && !root.auto-ready;
+        triggered => { root.auto-ready = true; }
+    }
+    function answer-auto(yes: bool) {
+        root.auto-offer = false;
+        root.auto-answer(yes);
+    }
     /// The episode "Play next" will open, shown over the prompt.
     in property <string> next-title;
     in-out property <string> app-version;
@@ -4444,6 +4540,22 @@ export component AppWindow inherits Window {
                     else if (Device.tv || DpadNav.pad) && e.text == Key.DownArrow { root.dpad(2); }
                     else if (Device.tv || DpadNav.pad) && e.text == Key.LeftArrow { root.dpad(3); }
                     return accept;
+                }
+                // The offer to switch to Auto. On a computer the arrows and Space stay with the player. On a TV, so does
+                // everything while a control has the focus.
+                if root.auto-offer-shown && (root-focus.has-focus || !(Device.tv || DpadNav.pad)) {
+                    if e.text == Key.Return {
+                        if root.auto-ready { root.answer-auto(root.auto-choice == 0); }
+                        return accept;
+                    }
+                    if e.text == Key.Escape || e.text == Key.Back || e.text == Key.Backspace {
+                        root.answer-auto(false);
+                        return accept;
+                    }
+                    if (Device.tv || DpadNav.pad) && (e.text == Key.LeftArrow || e.text == Key.RightArrow) {
+                        root.auto-choice = 1 - root.auto-choice;
+                        return accept;
+                    }
                 }
                 // TV remote. With a control focused the arrows move between the controls and Back hides them;
                 // otherwise Left / Right skip, Select pauses, Up / Down bring up the controls.
@@ -9849,6 +9961,14 @@ export component AppWindow inherits Window {
             }
         }
 
+        if root.auto-offer-shown: AutoOffer {
+            width: min(400px, parent.width - 48px);
+            x: parent.width - self.width - 24px;
+            y: max(16px, parent.height - root.prompt-lift + 44px - self.height);
+            choice: root.auto-choice;
+            answer(yes) => { root.answer-auto(yes); }
+            leave => { root.auto-offer = false; }
+        }
         if root.skip-kind == 2 && root.player-started && root.next-title != "": Text {
             width: min(420px, parent.width - 48px);
             x: parent.width - self.width - 24px;

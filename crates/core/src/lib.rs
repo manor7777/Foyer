@@ -3,6 +3,7 @@
 pub mod airing;
 pub mod alerts;
 pub mod bif;
+pub mod buffering;
 mod config;
 mod format;
 mod quality;

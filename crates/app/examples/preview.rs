@@ -124,6 +124,10 @@ fn main() {
         foyer::apply_accent(&ui, rgb, exact, true);
     }
     // PREVIEW_PROMPT=1 or 2: the player's "Skip intro" or "Play next".
+    // PREVIEW_OFFER=1: the offer to switch to Auto, over the player.
+    if std::env::var("PREVIEW_OFFER").is_ok() {
+        ui.set_auto_offer(true);
+    }
     if let Some(k) = std::env::var("PREVIEW_PROMPT").ok().and_then(|k| k.parse().ok()) {
         ui.set_next_title("S1:E8 Si Vis Pacem, Para Bellum".into());
         ui.set_skip_kind(k);

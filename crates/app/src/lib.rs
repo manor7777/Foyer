@@ -4676,6 +4676,15 @@ impl Source {
     }
 }
 
+/// Set when someone switched to Auto because a video kept stopping: when, and the most to trust the connection with.
+static LINK_LIMIT: Mutex<Option<(Instant, f64)>> = Mutex::new(None);
+/// The bitrate of the video that keeps stopping, while the offer to switch to Auto is open.
+static STOPPING: Mutex<Option<i64>> = Mutex::new(None);
+
+fn link_limit() -> Option<f64> {
+    LINK_LIMIT.lock().unwrap().filter(|(at, _)| at.elapsed() < Duration::from_secs(3600)).map(|(_, l)| l)
+}
+
 struct PlayEnv {
     controls: std::sync::mpsc::Receiver<player::Control>,
     surface: player::Surface,
@@ -4700,6 +4709,13 @@ impl PlayEnv {
                 ui.set_quality_rows(ModelRc::new(VecModel::from(quality_rows(q, &resolved))));
             }
         });
+    }
+
+    /// What the connection can carry, for choosing a quality: the speed test, but no more than a video that kept stopping
+    /// lately showed (`LINK_LIMIT`).
+    fn link(&self, rt: &Handle, client: &Client) -> Option<f64> {
+        let measured = self.bandwidth(rt, client);
+        link_limit().map_or(measured, |l| Some(measured.map_or(l, |m| m.min(l))))
     }
 
     /// Link speed, cached for a few minutes. None if it can't be measured.
@@ -4906,6 +4922,7 @@ fn show_opening(ui: &AppWindow, title: SharedString) {
     ui.set_player_pos(0.0);
     ui.set_player_dur(0.0);
     ui.set_skip_kind(0);
+    ui.set_auto_offer(false);
 }
 
 /// Previous / next episode button: stop this one and let the play loop open the other.
@@ -5278,7 +5295,9 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
             let source = chosen_source(&item).map(|s| s.id.clone()).unwrap_or_else(|| item.id.clone());
             // Auto = direct play unless a speed test shows the file won't fit through the link.
             let src_bps = item.media_sources.iter().find(|m| m.id == source).or(item.media_sources.first()).and_then(|m| m.bitrate);
-            let measured = if *quality == Quality::Auto && src_bps.is_some() && local_path.is_none() { env.bandwidth(rt, client) } else { None };
+            // A bitrate the server does not know only matters once a video has kept stopping.
+            let src_bps = src_bps.filter(|b| *b > 0).or(link_limit().map(|_| foyer_core::buffering::UNKNOWN_BPS));
+            let measured = if *quality == Quality::Auto && src_bps.is_some() && local_path.is_none() { env.link(rt, client) } else { None };
             let (mut preset, mut resolved) = if local_path.is_some() { decide(Quality::Direct, src_bps, None) } else { decide(*quality, src_bps, measured) };
             // Still no usable video track after asking the server (or the picture is read as raw video, which a
             // wrongly tagged file gives: black picture, working sound): let the server transcode it.
@@ -5474,6 +5493,7 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
         s
     });
     let mpv_url = served.as_ref().map_or(url.as_str(), |s| s.url.as_str());
+    let src_bps = item.as_ref().and_then(|i| i.media_sources.iter().find(|m| m.id == source_id).or(i.media_sources.first())).and_then(|m| m.bitrate);
     let (rtx, rh) = spawn_reporter(rt, client.clone(), item_id.clone(), source_id, session, method);
 
     // Show the title in the control strip.
@@ -5518,6 +5538,9 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
     let mut preloaded: Option<String> = None;
     let mut prompted: Option<String> = None;
     let mut handed_over = false;
+    // Only the original from the server can be swapped for something lighter.
+    let mut watch = (play_quality == Quality::Direct && method == "DirectPlay" && !is_live && url.starts_with("http")).then(foyer_core::buffering::Watch::default);
+    let opened = Instant::now();
     let outcome = player::play(
         mpv_url,
         &player::Options { title, start_secs: start, external_subs: ext_subs, decoupled, audio_pos, hw_decode: env.hw_decode, hw_mode: env.hw_mode as u8, audio_level: env.audio_level, keep_open: !env.autoplay && next_ep.is_some(), picture: (picture.mode, picture.zoom), debug_log: DEBUG.load(Ordering::Relaxed).then(|| logs_dir().join("mpv.log").to_string_lossy().into_owned()), extra: prefs::player_options(is_live) },
@@ -5544,6 +5567,13 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
             }
             env.push_state(&t);
             keep_display_on(!t.paused && !t.eof);
+            // Offered once each time something is played.
+            if watch.as_mut().is_some_and(|w| w.look(opened.elapsed().as_secs_f64(), t.loading && !t.paused && !t.eof, jumped || pause_changed)) {
+                watch = None;
+                applog(&format!("play: keeps stopping to load ({src_bps:?} bps)"));
+                *STOPPING.lock().unwrap() = Some(src_bps.unwrap_or(0));
+                let _ = env.ui.upgrade_in_event_loop(|ui| ui.set_auto_offer(true));
+            }
             if !is_live {
                 let mut k = SKIP.lock().unwrap();
                 k.duration = t.duration;
@@ -5576,7 +5606,7 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
                         if preloaded.replace(n.clone()).is_some() {
                             drop(take_preload("", ""));
                         }
-                        let measured = env.bandwidth.lock().unwrap().map(|(_, v)| v);
+                        let measured = env.bandwidth.lock().unwrap().map(|(_, v)| v).into_iter().chain(link_limit()).reduce(f64::min);
                         preload_next(rt, client, uid, n.clone(), play_quality, measured);
                     }
                 }
@@ -5661,6 +5691,7 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
     let _ = slint::invoke_from_event_loop(move || {
         if let Some(ui) = weak.upgrade() {
             ui.set_skip_kind(0);
+            ui.set_auto_offer(false);
         }
     });
     let restart_pos = env.restart.lock().unwrap().take();
@@ -6586,6 +6617,15 @@ pub fn run() -> Result<(), slint::PlatformError> {
 
     let c = ctx.clone();
     ui.on_pick_quality(move |idx| c.pick_quality(idx));
+    let c = ctx.clone();
+    ui.on_auto_answer(move |yes| {
+        let Some(bps) = STOPPING.lock().unwrap().take() else { return };
+        if yes {
+            // The speed test may well say all is fine, and Auto would play the original again.
+            *LINK_LIMIT.lock().unwrap() = Some((Instant::now(), foyer_core::buffering::limit_after(Some(bps))));
+            c.pick_quality(0);
+        }
+    });
 
     // ---- Seerr
     let c = ctx.clone();

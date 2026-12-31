@@ -142,6 +142,8 @@ pub struct Tick {
     pub position: f64,
     pub duration: f64,
     pub paused: bool,
+    /// Stopped by itself to load more.
+    pub loading: bool,
     /// Sitting at the end of the file (only with `keep_open`).
     pub eof: bool,
     pub volume: f64,
@@ -1324,6 +1326,7 @@ fn play_inner(url: &str, opts: &Options, controls: &Receiver<Control>, surface: 
                     position,
                     duration,
                     paused: read_str("pause").as_deref() == Some("yes"),
+                    loading: read_str("paused-for-cache").as_deref() == Some("yes"),
                     eof: opts.keep_open && read_str("eof-reached").as_deref() == Some("yes"),
                     volume: read_str("volume").and_then(|s| s.parse().ok()).unwrap_or(100.0),
                     muted: read_str("mute").as_deref() == Some("yes"),
