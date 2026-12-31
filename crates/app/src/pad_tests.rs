@@ -1694,3 +1694,43 @@ fn the_player_shows_when_the_video_ends() {
     prefs::refresh_ends(&rig.ui);
     assert_eq!(rig.ui.get_player_ends(), "");
 }
+
+/// So does the page of a film or episode, for as long as it is open.
+#[test]
+fn a_page_keeps_its_end_time_right() {
+    let rig = Rig::new(1200, 800, false, 0);
+    rig.ui.set_clock_24h(true);
+    let after = |secs: i64| format!("Ends at {}", prefs::time_of_day(chrono::Local::now() + chrono::Duration::seconds(secs), true));
+    let before = after(3000);
+    prefs::show_detail_ends(&rig.ui, Some(3000));
+    let text = rig.ui.get_detail_ends().to_string();
+    assert!(text == before || text == after(3000), "{text} {before}");
+    // What the clock does once time has gone by.
+    rig.ui.set_detail_ends("Ends at 00:00 yesterday".into());
+    prefs::refresh_detail_ends(&rig.ui);
+    assert!(rig.ui.get_detail_ends() != "Ends at 00:00 yesterday");
+    prefs::show_detail_ends(&rig.ui, None);
+    assert_eq!(rig.ui.get_detail_ends(), "", "a series, or something else that is not played itself");
+}
+
+/// On a touch screen the big buttons make way for the offer, and still work.
+#[test]
+fn the_offer_does_not_cover_the_phones_big_buttons() {
+    let (rig, answers, keys) = offered(360, 800, false, true);
+    for (w, h, scale) in [(360, 800, 1.0), (360, 640, 1.0), (360, 800, 1.5), (412, 915, 1.0), (800, 360, 1.0), (915, 412, 1.0), (700, 800, 1.0), (1280, 800, 1.0)] {
+        rig.window.set_size(slint::PhysicalSize::new(w, h));
+        rig.ui.global::<Scale>().set_text_scale(scale);
+        rig.ui.set_auto_offer(true);
+        rig.ui.set_controls_shown(true);
+        rig.wait(400);
+        let (x, y) = (rig.ui.get_pads_x(), rig.ui.get_pads_y());
+        let (left, top) = (rig.ui.get_offer_left(), rig.ui.get_offer_top());
+        assert!(x + 40.0 <= left || y + 40.0 <= top || y - 40.0 >= top + rig.ui.get_auto_height(), "{w}x{h} {scale}: buttons at {x},{y}, offer from {left},{top}");
+        assert!(x >= 128.0 && y >= 100.0, "{w}x{h} {scale}: {x},{y}");
+        keys.borrow_mut().clear();
+        click(&rig, x, y);
+        rig.wait(60);
+        assert_eq!(*keys.borrow(), ["pause"], "{w}x{h} {scale}");
+        assert!(rig.ui.get_auto_offer_shown() && answers.borrow().is_empty());
+    }
+}

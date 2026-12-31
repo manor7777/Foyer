@@ -1848,7 +1848,12 @@ component WrapText inherits Rectangle {
 
 /// Asks whether to switch to Auto, over the player: bottom right, with the first button chosen (Enter, or Select on a remote).
 component AutoOffer inherits Rectangle {
-    /// 0 "Switch to Auto", 1 "No thanks".
+    /// On Auto already, playing the original.
+    in property <bool> lower: false;
+    property <string> why: root.lower
+        ? "Your connection may be too slow for this one at original quality. A lower quality should play smoothly."
+        : "Your connection may be too slow for original quality. Auto lowers the quality so it plays smoothly.";
+    /// 0 "Switch to Auto" or "Lower the quality", 1 "No thanks".
     in-out property <int> choice: 0;
     /// Too narrow, or the text too large, for the buttons side by side.
     property <bool> stacked: root.width < 300px || Scale.text-scale > 1.2;
@@ -1861,7 +1866,7 @@ component AutoOffer inherits Rectangle {
     border-width: 1px;
     border-color: #7d766a;
     accessible-role: groupbox;
-    accessible-label: "Video keeps stopping? Your connection may be too slow for original quality. Auto lowers the quality so it plays smoothly.";
+    accessible-label: "Video keeps stopping? " + root.why;
     Timer { interval: 30s; running: true; triggered => { root.leave(); } }
     // The video under it must not take the tap.
     TouchArea { }
@@ -1876,14 +1881,14 @@ component AutoOffer inherits Rectangle {
             wrap: word-wrap;
         }
         WrapText {
-            text: "Your connection may be too slow for original quality. Auto lowers the quality so it plays smoothly.";
+            text: root.why;
             text-color: #d8d2c6;
             font-size: 14px * Scale.text-scale;
         }
         Rectangle { height: 4px; }
         Rectangle {
             height: root.stacked ? 98px : 44px;
-            for t[i] in ["Switch to Auto", "No thanks"]: Rectangle {
+            for t[i] in [root.lower ? "Lower the quality" : "Switch to Auto", "No thanks"]: Rectangle {
                 property <bool> chosen: root.choice == i;
                 x: root.stacked || i == 0 ? 0px : parent.width * 0.6 + 5px;
                 y: root.stacked && i == 1 ? 54px : 0px;
@@ -3850,6 +3855,8 @@ export component AppWindow inherits Window {
     in property <string> clock-text;
     in property <float> player-pos;
     in property <float> player-dur;
+    /// The open page's title: when it would end if started now, or empty.
+    in-out property <string> detail-ends;
     /// "Ends at 9:42pm"; empty when there is no telling (live TV).
     in-out property <string> player-ends;
     in property <[float]> player-chapters;
@@ -3901,6 +3908,8 @@ export component AppWindow inherits Window {
     in-out property <int> skip-kind: 0;
     /// The video keeps stopping to load: offer to switch to Auto.
     in-out property <bool> auto-offer: false;
+    /// The offer is for a lower quality: it is on Auto already, which chose the original.
+    in-out property <bool> auto-offer-lower: false;
     out property <bool> auto-offer-shown: root.auto-offer && root.full-player && !root.pip && root.player-started && root.skip-kind == 0 && !root.menu-hold && !root.any-modal;
     out property <int> auto-choice: 0;
     /// A press meant for the player just as it appeared must not count.
@@ -4290,6 +4299,15 @@ export component AppWindow inherits Window {
     // How far up "Play next" and "Skip intro" start: clear of the control bar (150px + bar-extra), which takes taps
     // over its whole height even where it looks empty.
     out property <length> prompt-lift: 202px + root.bar-extra;
+    // The offer to switch to Auto, and the big -10, play and +30 of a touch screen: they make way for it, upwards, or to
+    // the left where there is no room above (a phone held sideways).
+    in-out property <length> auto-height: 170px;
+    out property <length> offer-left: max(24px, root.width - 424px);
+    out property <length> offer-top: max(16px, root.height - root.prompt-lift + 44px - root.auto-height);
+    property <bool> pads-in-way: root.auto-offer-shown && root.offer-left < root.width / 2 + 136px && root.offer-top < root.height / 2 + 48px;
+    property <bool> pads-up: root.offer-top >= 200px;
+    out property <length> pads-x: root.pads-in-way && !root.pads-up ? max(136px, root.offer-left / 2) : root.width / 2;
+    out property <length> pads-y: root.pads-in-way && root.pads-up ? root.offer-top - 52px : root.height / 2;
     callback pick-picture(int);
     callback picture-zoom-by(int);
     in-out property <length> audio-menu-x: 0px;
@@ -9014,7 +9032,7 @@ export component AppWindow inherits Window {
                                 }
                             }
                             WrapText {
-                                text: detail.meta;
+                                text: detail.meta + (detail.meta != "" && root.detail-ends != "" ? "  ·  " : "") + root.detail-ends;
                                 text-opacity: 0.75;
                             }
                             if root.next-air != "" && detail.id != "": VerticalLayout {
@@ -9807,8 +9825,8 @@ export component AppWindow inherits Window {
         if Device.touch && root.controls-op > 0 && root.player-started: Rectangle {
             width: 80px;
             height: 80px;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            x: root.pads-x - self.width / 2;
+            y: root.pads-y - self.height / 2;
             border-radius: 2px;
             background: Palette.accent-background;
             // Drawn from plain shapes rather than the icon images: on some phones the big SVG icon drew as a
@@ -9851,8 +9869,8 @@ export component AppWindow inherits Window {
         if Device.touch && root.controls-op > 0 && root.player-started: Rectangle {
             width: 54px;
             height: 54px;
-            x: parent.width / 2 + (-128px);
-            y: (parent.height - self.height) / 2;
+            x: root.pads-x - 128px;
+            y: root.pads-y - self.height / 2;
             border-radius: 2px;
             border-width: 1px;
             border-color: #ece0c438;
@@ -9877,11 +9895,11 @@ export component AppWindow inherits Window {
 
         // Touch: +30 beside the big play button. Not while "Keep watching" would lie over it (a phone held sideways):
         // a double-tap on the right still skips.
-        if Device.touch && root.controls-op > 0 && root.player-started && !(root.auto-offer-shown && root.width < 1040px) && !(root.skip-kind == 2 && root.width < 1040px && root.height / 2 + 27px > root.height - root.prompt-lift): Rectangle {
+        if Device.touch && root.controls-op > 0 && root.player-started && !(root.pads-x < root.width / 2 && root.pads-x + 132px > root.offer-left) && !(root.skip-kind == 2 && root.width < 1040px && root.height / 2 + 27px > root.height - root.prompt-lift): Rectangle {
             width: 54px;
             height: 54px;
-            x: parent.width / 2 + (74px);
-            y: (parent.height - self.height) / 2;
+            x: root.pads-x + 74px;
+            y: root.pads-y - self.height / 2;
             border-radius: 2px;
             border-width: 1px;
             border-color: #ece0c438;
@@ -9968,9 +9986,12 @@ export component AppWindow inherits Window {
 
         if root.auto-offer-shown: AutoOffer {
             width: min(400px, parent.width - 48px);
-            x: parent.width - self.width - 24px;
-            y: max(16px, parent.height - root.prompt-lift + 44px - self.height);
+            x: root.offer-left;
+            y: root.offer-top;
+            init => { root.auto-height = self.height; }
+            changed height => { root.auto-height = self.height; }
             choice: root.auto-choice;
+            lower: root.auto-offer-lower;
             answer(yes) => { root.answer-auto(yes); }
             leave => { root.auto-offer = false; }
         }

@@ -2820,6 +2820,7 @@ impl Ctx {
         let my = self.begin();
         if let Some(ui) = self.ui.upgrade() {
             ui.set_detail(Detail::default());
+            prefs::show_detail_ends(&ui, None);
             ui.set_next_air("".into());
             ui.set_next_air_note("".into());
             ui.set_seasons(ModelRc::new(VecModel::<SharedString>::default()));
@@ -2887,7 +2888,6 @@ impl Ctx {
                 item.run_time_ticks
             ));
             // Header facts: rating, date, runtime, when it would end if started now.
-            let h24 = ctx.st.lock().unwrap().cfg.clock_24h;
             let remaining_ticks = item.run_time_ticks.map(|t| (t - if resume_secs >= 5 { resume_ticks } else { 0 }).max(0));
             let mut meta: Vec<String> = Vec::new();
             if let Some(r) = item.community_rating {
@@ -2909,12 +2909,7 @@ impl Ctx {
             if let Some(r) = &item.official_rating {
                 meta.push(r.clone());
             }
-            if item.is_playable() {
-                if let Some(rem) = remaining_ticks.filter(|t| *t > 0) {
-                    let end = chrono::Local::now() + chrono::Duration::seconds(rem / TICKS_PER_SEC);
-                    meta.push(format!("Ends at {}", prefs::time_of_day(end, h24)));
-                }
-            }
+            let left_secs = remaining_ticks.filter(|t| *t > 0 && item.is_playable()).map(|t| t / TICKS_PER_SEC);
             if item.kind == "Season" && !item.genres.is_empty() {
                 meta.push(item.genres.join(", "));
             }
@@ -3184,6 +3179,7 @@ impl Ctx {
                     summary: d_summary.into(),
                     series_id: d_series_id.into(),
                 });
+                prefs::show_detail_ends(&ui, left_secs);
                 ui.set_following(following);
                 tracks.show(&ui);
                 ui.set_version_options(ModelRc::new(VecModel::from(versions)));
@@ -3991,6 +3987,7 @@ impl Ctx {
                 ui.set_clock_text(now.into());
             }
             prefs::refresh_ends(&ui);
+            prefs::refresh_detail_ends(&ui);
             season::refresh(&ui);
         }
     }
@@ -5541,8 +5538,10 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
     let mut preloaded: Option<String> = None;
     let mut prompted: Option<String> = None;
     let mut handed_over = false;
-    // Only the original from the server can be swapped for something lighter.
-    let mut watch = (play_quality == Quality::Direct && method == "DirectPlay" && !is_live && url.starts_with("http")).then(foyer_core::buffering::Watch::default);
+    // Only the original from the server can be swapped for something lighter, whether it was asked for or Auto chose it.
+    let on_auto = play_quality == Quality::Auto;
+    let mut watch = ((on_auto || play_quality == Quality::Direct) && method == "DirectPlay" && !is_live && url.starts_with("http") && foyer_core::buffering::can_go_lower(src_bps))
+        .then(foyer_core::buffering::Watch::default);
     let opened = Instant::now();
     let outcome = player::play(
         mpv_url,
@@ -5575,7 +5574,10 @@ fn play_one(rt: &Handle, client: &Client, uid: &str, src: &Source, env: &PlayEnv
                 watch = None;
                 applog(&format!("play: keeps stopping to load ({src_bps:?} bps)"));
                 *STOPPING.lock().unwrap() = Some(src_bps.unwrap_or(0));
-                let _ = env.ui.upgrade_in_event_loop(|ui| ui.set_auto_offer(true));
+                let _ = env.ui.upgrade_in_event_loop(move |ui| {
+                    ui.set_auto_offer_lower(on_auto);
+                    ui.set_auto_offer(true);
+                });
             }
             if !is_live {
                 let mut k = SKIP.lock().unwrap();

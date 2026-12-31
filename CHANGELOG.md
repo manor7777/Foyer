@@ -6,7 +6,12 @@ Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publis
 
 **When it ends** (Windows, Android and Linux)
 - **The player shows when the film or episode will end**, beside the time: "28:00 / 47:29 · Ends at 9:42pm". It moves later while you are paused, and changes when you skip or play at another speed. On a narrow phone it goes under the time. Live TV has no end, so it shows none.
-- The end time on film and episode pages follows the *24-hour clock* setting too. It was always 24-hour.
+- The end time on film and episode pages stays right while the page is open, and follows the *24-hour clock* setting too. It was always 24-hour.
+
+**Videos that keep stopping** (Windows, Android and Linux)
+- **Foyer now also notices this on Auto**, when Auto is playing the original. It offers *Lower the quality*. After that, Auto stays careful for an hour, as after switching from original quality.
+- **On phones and tablets the offer no longer covers the big −10 and pause buttons** (Android). They move out of its way and go on working.
+- Nothing is offered for a video that is already smaller than the lowest quality, as that would change nothing.
 
 **Accessibility**
 - The end time follows the system text size, and screen readers read it.

@@ -126,6 +126,7 @@ fn main() {
     // PREVIEW_PROMPT=1 or 2: the player's "Skip intro" or "Play next".
     // PREVIEW_OFFER=1: the offer to switch to Auto, over the player.
     if std::env::var("PREVIEW_OFFER").is_ok() {
+        ui.set_auto_offer_lower(std::env::var("PREVIEW_OFFER").is_ok_and(|v| v == "lower"));
         ui.set_auto_offer(true);
     }
     if let Some(k) = std::env::var("PREVIEW_PROMPT").ok().and_then(|k| k.parse().ok()) {
@@ -139,7 +140,7 @@ fn main() {
             kind: "Episode".into(),
             title: "Lethe".into(),
             subtitle: "Star Trek: Discovery S1:E6".into(),
-            meta: "7.3 · 21 Oct 2017 · 44m · Ends at 15:29".into(),
+            meta: "7.3 · 21 Oct 2017 · 44m".into(),
             summary: "1080p H264 · English EAC3 5.1 (Default) · 2 subtitle tracks".into(),
             overview: "Burnham and Sarek are stranded after a mission goes wrong; Lorca discovers a connection with a stranger who knows far more about the ship than he lets on, and tensions across the crew boil over as the Discovery races to reach them in time.".repeat(if std::env::var("PREVIEW_LONG").is_ok() { 5 } else { 1 }).into(),
             playable: true,
@@ -226,6 +227,9 @@ fn main() {
     }
     if std::env::var("PREVIEW_ACCENT").is_ok() {
         ui.set_accent_mode(1);
+    }
+    if page == "detail" {
+        ui.set_detail_ends("Ends at 3:29pm".into());
     }
     if page == "player" {
         ui.set_playing(true);

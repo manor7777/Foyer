@@ -55,6 +55,12 @@ pub fn limit_after(src_bps: Option<i64>) -> f64 {
     src_bps.filter(|b| *b > 0).unwrap_or(UNKNOWN_BPS) as f64 * 0.9
 }
 
+/// Whether Auto has something lighter than this video once it keeps stopping. Without that there is nothing to offer.
+pub fn can_go_lower(src_bps: Option<i64>) -> bool {
+    let src = src_bps.filter(|b| *b > 0).unwrap_or(UNKNOWN_BPS);
+    crate::decide(crate::Quality::Auto, Some(src), Some(limit_after(Some(src)))).0.is_some()
+}
+
 /// Stands in for a file whose bitrate the server does not know.
 pub const UNKNOWN_BPS: i64 = 20_000_000;
 
@@ -67,6 +73,13 @@ mod tests {
     fn run(stops: &[(f64, f64)], jumps: &[f64], until: f64) -> Option<f64> {
         let mut w = Watch::default();
         (0..(until * 4.0) as i32).map(|i| i as f64 / 4.0).find(|t| w.look(*t, stops.iter().any(|(a, l)| t >= a && *t < a + l), jumps.contains(t)))
+    }
+
+    #[test]
+    fn nothing_is_offered_below_the_lowest_quality() {
+        let lowest = PRESETS[PRESETS.len() - 1].bps as i64;
+        assert!(can_go_lower(Some(15_000_000)) && can_go_lower(None) && can_go_lower(Some(0)) && can_go_lower(Some(lowest * 2)));
+        assert!(!can_go_lower(Some(lowest)) && !can_go_lower(Some(lowest / 2)));
     }
 
     #[test]

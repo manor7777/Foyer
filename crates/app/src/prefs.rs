@@ -24,6 +24,8 @@ pub fn time_of_day(t: chrono::DateTime<chrono::Local>, h24: bool) -> String {
 thread_local! {
     /// The end time on screen, in seconds since 1970.
     static ENDS: Cell<Option<f64>> = const { Cell::new(None) };
+    /// Seconds left of the film or episode whose page is open.
+    static DETAIL_LEFT: Cell<Option<i64>> = const { Cell::new(None) };
 }
 
 /// Shows when the video will end. Called with every report from the player and by the clock, which goes on while paused.
@@ -37,6 +39,22 @@ pub fn refresh_ends(ui: &AppWindow) {
         .map_or(String::new(), |e| format!("Ends at {}", time_of_day(e.with_timezone(&chrono::Local), ui.get_clock_24h())));
     if ui.get_player_ends().as_str() != text {
         ui.set_player_ends(text.into());
+    }
+}
+
+/// On a film's or episode's page: when it would end if started now, `left` seconds before its end.
+pub fn show_detail_ends(ui: &AppWindow, left: Option<i64>) {
+    DETAIL_LEFT.set(left);
+    refresh_detail_ends(ui);
+}
+
+/// Called by the clock, so the time stays right while the page is open.
+pub fn refresh_detail_ends(ui: &AppWindow) {
+    let text = DETAIL_LEFT.get().map_or(String::new(), |left| {
+        format!("Ends at {}", time_of_day(chrono::Local::now() + chrono::Duration::seconds(left), ui.get_clock_24h()))
+    });
+    if ui.get_detail_ends().as_str() != text {
+        ui.set_detail_ends(text.into());
     }
 }
 

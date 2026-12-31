@@ -126,9 +126,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1798730862.8205798,
-    "seen": 1798731606.6239815,
-    "ast_hash": "347b98a585b2ee51c5cc5886e760fda6",
+    "mtime": 1798741644.3610587,
+    "seen": 1798742084.9123948,
+    "ast_hash": "12908dcbcef56e53a32087cb36244805",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
@@ -450,9 +450,9 @@
     "semantic_hash": ""
   },
   "crates/app/examples/preview.rs": {
-    "mtime": 1798730862.8192394,
-    "seen": 1798731606.623763,
-    "ast_hash": "67c69f9e9e5b801faa69a073db177078",
+    "mtime": 1798740950.4491165,
+    "seen": 1798741442.7507532,
+    "ast_hash": "7dfddf1ed98b281ccf493356c74eb6f6",
     "semantic_hash": ""
   },
   "crates/app/src/cardmenu.rs": {
@@ -462,9 +462,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/lib.rs": {
-    "mtime": 1798730862.7914817,
-    "seen": 1798731606.6237776,
-    "ast_hash": "8ddd52ec0719933844be3d5fa3c0c998",
+    "mtime": 1798740950.4424696,
+    "seen": 1798741442.750767,
+    "ast_hash": "615e0510a2f43beafd7fbbe5b1de1910",
     "semantic_hash": ""
   },
   "crates/app/src/platform/android.rs": {
@@ -1428,9 +1428,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/prefs.rs": {
-    "mtime": 1798731043.1794052,
-    "seen": 1798731606.6237955,
-    "ast_hash": "0978732a916e3e316985e157fbb71095",
+    "mtime": 1798740950.4431632,
+    "seen": 1798741442.7507854,
+    "ast_hash": "5ccf10503d0aa25cd3934305e070d3eb",
     "semantic_hash": ""
   },
   "crates/app/src/thumbs.rs": {
@@ -1476,9 +1476,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/pad_tests.rs": {
-    "mtime": 1798730862.8345594,
-    "seen": 1798731606.6237845,
-    "ast_hash": "16e9258247435256f7b3aac562989937",
+    "mtime": 1798741651.9640346,
+    "seen": 1798742084.9122398,
+    "ast_hash": "c412c01a26a38bbcb1fba33f20cce35c",
     "semantic_hash": ""
   },
   "crates/core/src/preload.rs": {
@@ -1920,9 +1920,9 @@
     "semantic_hash": ""
   },
   "crates/core/src/buffering.rs": {
-    "mtime": 1798722040.3712752,
-    "seen": 1798722579.3972237,
-    "ast_hash": "bda9a1e5a2a08fa3baeca85057dbd51d",
+    "mtime": 1798740950.4398453,
+    "seen": 1798741442.7508044,
+    "ast_hash": "bf44c36a0d315862ca39c73edbbf6c03",
     "semantic_hash": ""
   },
   "setup-page/public/known.js": {
