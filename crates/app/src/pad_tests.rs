@@ -1235,7 +1235,9 @@ fn one_press_opens_an_episode(touch: bool) {
         rig.wait(200);
         assert_eq!(*rig.opened.borrow(), format!("e{}", i + 1), "one press opens it");
     }
-    // The keyboard and a remote still reach the rows.
+    // The keyboard and a remote still reach the rows. (Not as a phone: that takes the focus back every 300 ms, for Back.)
+    rig.ui.global::<Device>().set_touch(false);
+    rig.wait(60);
     rig.focus_at((rows[1].0, rows[1].1));
     assert_eq!(rig.film(), "e2");
 }
