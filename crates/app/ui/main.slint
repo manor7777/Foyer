@@ -2058,8 +2058,11 @@ component SetupCode inherits VerticalLayout {
             border-color: #7d766a;
             if SetupUi.state == 0 || SetupUi.state == 3: Image {
                 source: SetupUi.code;
-                width: 100%;
-                height: 100%;
+                // Every square a whole number of the screen's pixels, or a camera has a harder time.
+                width: max(1, floor(root.side / 1phx / max(1, SetupUi.code.width))) * SetupUi.code.width * 1phx;
+                height: self.width;
+                x: round((parent.width - self.width) / 2 / 1phx) * 1phx;
+                y: round((parent.height - self.height) / 2 / 1phx) * 1phx;
                 image-rendering: pixelated;
                 accessible-role: image;
                 accessible-label: "QR code that opens the sign-in page on your phone";
@@ -9872,7 +9875,7 @@ export component AppWindow inherits Window {
 
         // Touch: +30 beside the big play button. Not while "Keep watching" would lie over it (a phone held sideways):
         // a double-tap on the right still skips.
-        if Device.touch && root.controls-op > 0 && root.player-started && !(root.skip-kind == 2 && root.width < 1040px && root.height / 2 + 27px > root.height - root.prompt-lift): Rectangle {
+        if Device.touch && root.controls-op > 0 && root.player-started && !(root.auto-offer-shown && root.width < 1040px) && !(root.skip-kind == 2 && root.width < 1040px && root.height / 2 + 27px > root.height - root.prompt-lift): Rectangle {
             width: 54px;
             height: 54px;
             x: parent.width / 2 + (74px);
