@@ -34,7 +34,9 @@ Keep the address once a release uses it: installed copies go on asking there.
 
 ## Fill in the requests site for your own server (optional)
 
-If you run an Overseerr or Jellyseerr beside your media server, the page can fill in its address. Once someone enters your server, the *Requests* section goes away and Foyer signs in there too, with the same details. The addresses stay in your Cloudflare account, not in this repository.
+If you run Jellyseerr beside your media server, the page can fill in its address. Once someone enters your server, the *Requests* section goes away and Foyer signs in there too, with the same details. The addresses stay in your Cloudflare account, not in this repository.
+
+This is for a requests site that takes the media server's own login (Jellyseerr can sign people in with their Emby or Jellyfin account). If its login is different, signing in to the media server still works, and Foyer asks for the other login under *Requests*.
 
 1. On Cloudflare, open the Worker, then **Settings > Variables and Secrets**. (Not the variables under *Builds*: the page can't see those.)
 2. Choose **Add** and set the type to **Secret**.
