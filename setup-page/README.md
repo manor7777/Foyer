@@ -32,6 +32,25 @@ Set `SETUP_URL` in `crates/core/src/pair.rs`. While it is empty, Foyer shows no 
 
 Keep the address once a release uses it: installed copies go on asking there.
 
+## Fill in the requests site for your own server (optional)
+
+If you run an Overseerr or Jellyseerr beside your media server, the page can fill in its address. Once someone enters your server, the *Requests* section goes away and Foyer signs in there too, with the same details. The addresses stay in your Cloudflare account, not in this repository.
+
+1. On Cloudflare, open the Worker, then **Settings > Variables and Secrets**. (Not the variables under *Builds*: the page can't see those.)
+2. Choose **Add** and set the type to **Secret**.
+3. Name it `REQUESTS`. For the value, put your server, `=` and your requests site:
+
+   ```
+   emby.example.com = https://requests.example.com
+   ```
+
+   For more than one server, put a comma or a new line between them. A port on the server's name is ignored.
+4. Choose **Deploy**.
+
+Nobody can ask for the list. The page sends a scrambled form (SHA-256) of the server's name, and the Worker answers only if that server is listed. Someone who already knows your server's name can find out its requests site this way, and people who sign in see it in Foyer's settings.
+
+It works for Emby and Jellyfin servers. With Plex and Emby Connect there is no server address to go by, so nothing is filled in.
+
 ## How it keeps sign-ins private
 
 - Each code holds a new key made by that Foyer. It is in the part of the address after `#`, which browsers don't send to the server.

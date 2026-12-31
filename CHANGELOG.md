@@ -7,6 +7,7 @@ Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publis
 **Sign in with your phone** (Windows, Android and Linux)
 - **The sign-in screen shows a QR code.** Scan it with your phone, type your server and sign-in there, and Foyer signs in by itself. It works for Emby, Jellyfin, Plex and Emby Connect, and can set up Seerr requests at the same time. If something is wrong, the phone says what, and you can correct it there.
 - On TVs, computers and tablets the code is beside the form. On a phone held upright, *Sign in with a QR code* shows it, for scanning with another phone.
+- If you run the web page yourself, it can fill in your server's requests site, so people only enter the server (see `setup-page/README.md`).
 - What you type is encrypted on the phone and only the Foyer showing the code can open it. The web page in between can't read it. A code works for 10 minutes and for one phone.
 - The address can be typed without https:// or a port: Foyer tries the secure address first.
 

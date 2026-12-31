@@ -2,6 +2,7 @@
 // Everything here is encrypted between those two (see crates/core/src/pair.rs and public/app.js); the key is only in the
 // QR code, in the part of the address after "#", which browsers never send. Messages are deleted once collected.
 import { DurableObject } from "cloudflare:workers";
+import { host, mark } from "../public/known.js";
 
 const LIFE = 10 * 60 * 1000;
 const MOST = 4096; // bytes in a message
@@ -60,16 +61,35 @@ function sealed(text) {
   }
 }
 
+/** The requests site listed for a server in REQUESTS ("server = requests site", one per line or with commas between), or null. */
+async function requestsFor(list, wanted) {
+  for (const line of (list ?? "").split(/[\n,]/)) {
+    const at = line.indexOf("=");
+    const name = at > 0 ? host(line.slice(0, at)) : "";
+    const site = line.slice(at + 1).trim();
+    if (name && site && (await mark(name)) === wanted) return site;
+  }
+  return null;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     // config: from the phone to Foyer. reply: from Foyer to the phone.
     const m = url.pathname.match(/^\/api\/([A-Za-z0-9_-]{22})\/(config|reply)$/);
-    if (!m) return reply(404);
+    const asking = url.pathname === "/api/requests";
+    if (!m && !asking) return reply(404);
     const origin = request.headers.get("Origin");
     if (origin && origin !== url.origin) return reply(403);
     const who = request.headers.get("CF-Connecting-IP") ?? "local";
     if (env.LIMIT && !(await env.LIMIT.limit({ key: who })).success) return reply(429);
+
+    // Which requests site goes with a server? Only answers someone who already knows the server's name.
+    if (asking) {
+      if (request.method !== "POST") return reply(405);
+      const site = await requestsFor(env.REQUESTS, await read(request, 100));
+      return site ? reply(200, JSON.stringify({ site })) : reply(204);
+    }
 
     const [, id, slot] = m;
     const box = env.MAILBOX.get(env.MAILBOX.idFromName(id));

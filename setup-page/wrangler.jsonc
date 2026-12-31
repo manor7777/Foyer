@@ -3,6 +3,8 @@
   "name": "foyer-setup",
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
+  // Settings made on Cloudflare's website (REQUESTS, see README.md) stay when a new version goes up.
+  "keep_vars": true,
   // The page itself. Only /api/ runs the code in src/.
   "assets": { "directory": "./public", "run_worker_first": ["/api/*"] },
   // One small mailbox per QR code. The SQLite kind is the one the free plan includes.

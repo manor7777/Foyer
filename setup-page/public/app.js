@@ -1,4 +1,5 @@
 import { open } from "./crypto.js";
+import { host, mark } from "./known.js";
 
 const $ = (id) => document.getElementById(id);
 const how = () => document.querySelector("input[name=how]:checked").value;
@@ -19,9 +20,37 @@ function say(text, bad = false) {
   $("status").classList.toggle("bad", bad);
 }
 
+/** The server last asked about, and its requests site if the page's owner listed one. */
+let known = { name: "", site: "" };
+let asked = Promise.resolve();
+
+async function ask(now) {
+  try {
+    const r = await fetch("/api/requests", { method: "POST", body: await mark(now.name), signal: AbortSignal.timeout(5000) });
+    if (r.status === 200) now.site = (await r.json()).site;
+  } catch {
+    // Not found out: the address can still be typed, and Send asks again.
+    now.name = "";
+  }
+}
+
+/** Finds out whether the server's requests site is known, so nobody has to type it. */
+async function look() {
+  const name = how() === "server" ? host($("server").value) : "";
+  if (name !== known.name) {
+    known = { name, site: "" };
+    asked = name ? ask(known) : Promise.resolve();
+  }
+  await asked;
+  fit();
+}
+$("server").addEventListener("change", look);
+
 function fit() {
   $("server-field").hidden = how() !== "server";
-  $("more").hidden = how() === "connect";
+  const found = how() === "server" && !!known.site && !$("seerr").value.trim();
+  $("more").hidden = how() === "connect" || found;
+  $("known").hidden = !found;
   $("user-label").textContent = how() === "server" ? "User name" : "Email or user name";
 }
 document.querySelectorAll("input[name=how]").forEach((r) => r.addEventListener("change", fit));
@@ -75,12 +104,14 @@ $("form").addEventListener("submit", async (e) => {
   $("send").disabled = true;
   say("Sending…");
   try {
+    await look();
+    const typed = $("seerr").value.trim();
     const body = await line.seal({
       how: how(),
       server: how() === "server" ? $("server").value.trim() : "",
       user: $("user").value.trim(),
       pass: $("pass").value,
-      seerr: how() === "connect" ? "" : $("seerr").value.trim(),
+      seerr: how() === "connect" ? "" : typed || (how() === "server" ? known.site : ""),
     });
     // An answer to an earlier try that came too late must not be taken for this one's.
     await fetch(`/api/${line.id}/reply`, { cache: "no-store" });

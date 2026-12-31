@@ -126,9 +126,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1798722040.3723867,
-    "seen": 1798722579.3974607,
-    "ast_hash": "43d0b12b3529818b85bed39ad2733d6e",
+    "mtime": 1798724617.797625,
+    "seen": 1798724643.5506518,
+    "ast_hash": "b3ce2cf55040ca85063908c7ec209f2b",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
@@ -1878,9 +1878,9 @@
     "semantic_hash": ""
   },
   "setup-page/public/app.js": {
-    "mtime": 1798719305.8117423,
-    "seen": 1798720654.2084532,
-    "ast_hash": "258f571321c35d306c8595f0e0c30063",
+    "mtime": 1798724617.79621,
+    "seen": 1798724643.550508,
+    "ast_hash": "56d77fb1182a5e6d8e9040aaaa444f09",
     "semantic_hash": ""
   },
   "setup-page/public/crypto.js": {
@@ -1896,33 +1896,39 @@
     "semantic_hash": ""
   },
   "setup-page/src/index.js": {
-    "mtime": 1798719305.801163,
-    "seen": 1798720654.208457,
-    "ast_hash": "1b77c658ea10130f6333add4142e4591",
+    "mtime": 1798724596.0296268,
+    "seen": 1798724643.5505164,
+    "ast_hash": "74b4839094939dd1cdedc4e4ecb2d939",
     "semantic_hash": ""
   },
   "setup-page/test/relay.test.js": {
-    "mtime": 1798719519.1228504,
-    "seen": 1798720654.208458,
-    "ast_hash": "5b6b59c70b643503dd0031518104bdc7",
+    "mtime": 1798724596.0309582,
+    "seen": 1798724643.5505178,
+    "ast_hash": "c771f2e5a7664008e84280332807656f",
     "semantic_hash": ""
   },
   "setup-page/README.md": {
-    "mtime": 1798720066.8050945,
-    "seen": 1798720654.208595,
-    "ast_hash": "01bc43572074b88331f05ea39ca16bfe",
+    "mtime": 1798724617.7965508,
+    "seen": 1798724643.5506577,
+    "ast_hash": "78034c2d3693c1ac81b1941b45f4af92",
     "semantic_hash": ""
   },
   "setup-page/public/index.html": {
-    "mtime": 1798719529.3877912,
-    "seen": 1798720654.2085962,
-    "ast_hash": "7bc9480c20488458c63a43611a45a02e",
+    "mtime": 1798724596.0301623,
+    "seen": 1798724643.5506592,
+    "ast_hash": "4301855a94432cd1417bfbf94bcc8310",
     "semantic_hash": ""
   },
   "crates/core/src/buffering.rs": {
     "mtime": 1798722040.3712752,
     "seen": 1798722579.3972237,
     "ast_hash": "bda9a1e5a2a08fa3baeca85057dbd51d",
+    "semantic_hash": ""
+  },
+  "setup-page/public/known.js": {
+    "mtime": 1798724596.0062861,
+    "seen": 1798724643.5505123,
+    "ast_hash": "fdc21efbc52465a03d299a3265bfb14d",
     "semantic_hash": ""
   },
   "setup-page/package-lock.json": {

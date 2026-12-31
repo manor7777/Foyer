@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { unstable_startWorker } from "wrangler";
 import { b64, open, unb64 } from "../public/crypto.js";
+import { host, mark } from "../public/known.js";
 
+const LIST = "https://Media.example.com:8096 = https://ask.example.com/?a=b, nonsense\n192.168.1.10=http://192.168.1.10:5055\nempty.example =";
 let worker, base;
 before(async () => {
-  worker = await unstable_startWorker({ config: "wrangler.jsonc", dev: { server: { port: 0 }, inspector: false, logLevel: "error", persist: false } });
+  worker = await unstable_startWorker({ config: "wrangler.jsonc", bindings: { REQUESTS: { type: "plain_text", value: LIST } }, dev: { server: { port: 0 }, inspector: false, logLevel: "error", persist: false } });
   base = (await worker.url).origin;
 });
 after(() => worker?.dispose());
@@ -56,4 +58,24 @@ test("the page comes with its protections", async () => {
 test("a key that is not one is not accepted", async () => {
   for (const bad of ["", "abc", "!!"]) await assert.rejects(open(bad));
   assert.deepEqual([...unb64(b64(new Uint8Array([251, 255, 254])))], [251, 255, 254]);
+});
+
+test("a listed server's requests site is found, however the server is typed", async () => {
+  const ask = async (text) => {
+    const r = await post("/api/requests", await mark(host(text)));
+    return r.status === 200 ? (await r.json()).site : r.status;
+  };
+  for (const typed of ["media.example.com", " https://MEDIA.example.com/web/ ", "media.example.com:443", "http://media.example.com.:8096"])
+    assert.equal(await ask(typed), "https://ask.example.com/?a=b", typed);
+  assert.equal(await ask("192.168.1.10:8096"), "http://192.168.1.10:5055");
+  for (const other of ["example.com", "xmedia.example.com", "nonsense", "empty.example", ""]) assert.equal(await ask(other), 204, other);
+});
+
+test("the list is not given away", async () => {
+  for (const body of ["media.example.com", "", "=", "x".repeat(500)]) {
+    const r = await post("/api/requests", body);
+    assert.deepEqual([r.status, await r.text()], [204, ""]);
+  }
+  assert.equal((await fetch(`${base}/api/requests`)).status, 405);
+  assert.equal((await post("/api/requests", await mark("media.example.com"), { Origin: "https://elsewhere.example" })).status, 403);
 });
