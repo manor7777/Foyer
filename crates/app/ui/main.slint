@@ -17,7 +17,8 @@ export global Device {
     out property <bool> desktop: !touch && (!tv || tv-mode);
     /// A TV or streaming stick has no room for downloads.
     out property <bool> downloads: !tv || tv-mode;
-    /// A TV is where things are cast to, and its own remote does the volume. A computer in TV mode keeps both.
+    /// Cast, volume and screenshots. A TV is where things are cast to, its own remote does the volume, and its pictures
+    /// have nowhere to go. A computer in TV mode keeps them all.
     out property <bool> cast-and-volume: !tv || tv-mode;
     /// Linux, set from Rust: no tray, backdrops, refresh-rate switching or self-installing updates.
     in property <bool> linux: false;
@@ -43,7 +44,7 @@ export global DpadNav {
     in-out property <length> mark-x: -1px;
     in-out property <length> mark-y: -1px;
     /// Where Settings' content starts in the window: under the bar, which shows only at the top of the page.
-    out property <length> content-top: PageScroll.y + (PageScroll.at-top ? 64px : 0px);
+    out property <length> content-top: PageScroll.y + (PageScroll.at-top ? 64px + PageScroll.now-room : 0px);
 }
 
 /// Hovering a poster fades the window background to that title's banner art (Settings > Appearance).
@@ -62,6 +63,8 @@ export global PageScroll {
     /// TV: the page is at its top, so the bar shows. A plain value, updated after the page has scrolled: the bar changes
     /// the page's height, and scrolling works from that height, so a formula on `y` here goes round in a circle (a crash).
     in-out property <bool> at-top: true;
+    /// TV: the height of the "Now playing" strip under the bar, 0 without one. It comes and goes with the bar.
+    in-out property <length> now-room;
 }
 
 /// A light vibration on touch phones (Android); the other platforms ignore it. 0 tick, 1 confirm, 2 heavy,
@@ -1782,7 +1785,7 @@ component PlayerTools inherits HorizontalLayout {
         tint: root.picture-changed ? Palette.accent-text : white;
         clicked => { root.open-picture(self.absolute-position.x); }
     }
-    IconButton {
+    if Device.cast-and-volume: IconButton {
         label: "Take screenshot";
         icon: @image-url("icons/camera.svg");
         clicked => { root.screenshot(); }
@@ -3098,6 +3101,76 @@ component TvTab inherits Rectangle {
     ta := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
 }
 
+/// TV: under the top bar while a video plays in the mini player, so that the way back to it is one press from the bar.
+component NowPlaying inherits Rectangle {
+    in property <string> title;
+    in property <bool> paused;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: "Back to the player: " + root.title;
+    accessible-action-default => { root.clicked(); }
+    height: 44px;
+    border-radius: 2px;
+    border-width: 1px;
+    border-color: Palette.border;
+    background: ta.has-hover || fs.has-focus ? Palette.control-background : Palette.alternate-background;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+        Image {
+            source: root.paused ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
+            colorize: Palette.accent-text;
+            width: 18px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.paused ? "PAUSED" : "NOW PLAYING";
+            color: Palette.accent-text;
+            font-size: 11px * Scale.bar;
+            letter-spacing: 1.5px;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.title;
+            color: Palette.foreground;
+            font-size: 14px * Scale.bar;
+            font-weight: 500;
+            overflow: elide;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+        }
+        Text {
+            text: "Back to the player";
+            color: Palette.foreground;
+            font-size: 13px * Scale.bar;
+            vertical-alignment: center;
+        }
+        Image {
+            source: @image-url("icons/expand.svg");
+            colorize: Palette.foreground;
+            width: 18px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    fs := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if e.text == Key.Return || e.text == " " { root.clicked(); return accept; }
+            return reject;
+        }
+    }
+    Rectangle {
+        border-radius: 2px;
+        border-width: fs.has-focus ? 3px : 0px;
+        border-color: Palette.accent-text;
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
 /// The end of the TV layout's top bar: the other libraries, the server, and downloads on a computer.
 component TvMore inherits Rectangle {
     in property <[Card]> libs;
@@ -3436,6 +3509,10 @@ export component AppWindow inherits Window {
     property <bool> tv-title: root.can-go-back && (root.page == "detail" || root.page == "sr-detail" || root.page == "sr-person" || root.page == "sr-issue" || root.page == "sr-user");
     out property <bool> tv-bar: Device.tv && !root.full-player && root.page != "login" && !root.tv-title;
     property <length> tv-bar-h: root.tv-bar && PageScroll.at-top ? 64px : 0px;
+    /// TV: a video is in the mini player, whose buttons are far from the top of a page: a strip there leads back to it.
+    property <bool> tv-now: Device.tv && root.mini-shown && root.mini-t > 0.95 && root.page != "login";
+    out property <length> tv-now-room: root.tv-now ? 52px : 0px;
+    changed tv-now-room => { PageScroll.now-room = root.tv-now-room; }
     property <length> page-y: PageScroll.y;
     // A page that hardly scrolls keeps the bar: without it everything would fit, and the page would jump back.
     changed page-y => { PageScroll.at-top = root.page-y > -1px || (PageScroll.at-top && PageScroll.range < 140px); }
@@ -4811,6 +4888,18 @@ export component AppWindow inherits Window {
                         selected: root.page == "settings";
                         clicked => { if root.tv-open(self.selected) { root.open-settings(); } }
                     }
+                }
+            }
+            if Device.tv: Rectangle {
+                height: PageScroll.at-top ? root.tv-now-room : 0px;
+                clip: true;
+                if root.tv-now: NowPlaying {
+                    x: root.gutter;
+                    y: 4px;
+                    width: parent.width - 2 * root.gutter;
+                    title: root.player-title;
+                    paused: root.player-paused;
+                    clicked => { root.mini = false; }
                 }
             }
             // Back appears only where there is somewhere to go back to

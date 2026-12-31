@@ -5871,7 +5871,7 @@ fn enter_page() {
 /// Tells the focus code which layout is on screen. Dialogs and the player have no bar.
 fn nav_layout(ui: &AppWindow) {
     let bar = ui.get_tv_bar() && !ui.get_any_modal();
-    tvnav::set_layout(ui.global::<Device>().get_tv(), bar.then(|| ui.get_tv_tab().max(0) as usize));
+    tvnav::set_layout(ui.global::<Device>().get_tv(), bar.then(|| ui.get_tv_tab().max(0) as usize), if ui.get_any_modal() { 0.0 } else { ui.get_tv_now_room() });
 }
 
 /// After the focus may have moved: whether it is in the navigation, and which settings row it is on.

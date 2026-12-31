@@ -2,6 +2,15 @@
 
 Each release gets a section headed `## Foyer X.Y.Z`. The Release workflow publishes that section as the GitHub release notes, so write it before you run the workflow.
 
+## Foyer 0.41.5
+
+**TV layout** (Android TV and Google TV, and Windows and Linux with TV mode on)
+- **A "Now playing" strip under the top bar while a video is in the mini player.** Select it to go back to the player, instead of going down to the mini player's buttons. From anywhere on a page: Back, Down, Select.
+- **TVs no longer show the screenshot button in the player** (Android TV). Phones, tablets and computers keep it, TV mode on a computer included.
+
+**Accessibility**
+- The strip has a label for screen readers, shows the focus ring and works with a remote, a controller, the keyboard and a mouse.
+
 ## Foyer 0.41.4
 
 **Remote control from the server** (Windows, Android and Linux, with Emby and Jellyfin)

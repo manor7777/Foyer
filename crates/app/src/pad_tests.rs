@@ -1197,9 +1197,10 @@ fn a_menu_closed_with_back_lets_the_controls_hide() {
     assert!(release_menu_hold(&rig.ui) && !rig.ui.get_menu_hold(), "and the controls may hide");
 }
 
-/// A TV's own remote does the volume, and a TV is what others cast to. A computer in TV mode keeps both.
+/// A TV's own remote does the volume, a TV is what others cast to, and screenshots have nowhere to go from it. A
+/// computer in TV mode keeps them.
 #[test]
-fn a_tv_player_has_no_cast_or_volume() {
+fn a_tv_player_has_no_cast_volume_or_screenshot() {
     let rig = tv_rig(0);
     player(&rig);
     rig.press(Action::Up);
@@ -1401,4 +1402,76 @@ fn the_banner_fades_between_slides() {
     rig.wait(16);
     let red = look();
     assert!(red.0 > 150 && red.1 < 10, "at once: {red:?}");
+}
+
+/// A film in the mini player: a strip under the bar leads back to it, without a trip to the bottom of the page.
+#[test]
+fn a_tv_shows_the_way_back_to_the_player() {
+    let (rig, _) = mini_rig(960, 540, false);
+    rig.ui.set_player_title("Metropolis".into());
+    home(&rig);
+    let _keep = keeper(&rig);
+    rig.wait(300);
+    let strip = |rig: &Rig| tvnav::reachable(rig.ui.window()).into_iter().find(|r| r.1 >= tvnav::BAR && r.3 <= tvnav::BAR + 52.0 && r.2 - r.0 > 700.0);
+    assert!(strip(&rig).is_some_and(|r| r.3 - r.1 >= 44.0));
+    // A page that opens starts in the page, not on the strip.
+    tvnav::focus_start(rig.ui.window(), false);
+    rig.wait(60);
+    assert!(!strip(&rig).unwrap().4);
+    // From the page: up to the strip, then the bar; down from the bar stops at the strip, then goes on.
+    for _ in 0..6 {
+        if strip(&rig).is_some_and(|r| r.4) {
+            break;
+        }
+        rig.press(Action::Up);
+    }
+    assert!(strip(&rig).unwrap().4, "Up reaches it");
+    rig.press(Action::Up);
+    assert!(in_bar(&rig));
+    rig.press(Action::Down);
+    assert!(strip(&rig).unwrap().4, "Down from the bar stops at it");
+    rig.press(Action::Down);
+    assert!(!strip(&rig).unwrap().4 && !in_bar(&rig), "and carries on into the page");
+    // Down the page it goes with the bar, and comes back with it.
+    for _ in 0..4 {
+        rig.press(Action::Down);
+    }
+    assert!(rig.scroll() < -100.0 && strip(&rig).is_none(), "{}", rig.scroll());
+    for _ in 0..12 {
+        rig.press(Action::Up);
+    }
+    assert!(rig.scroll() == 0.0 && in_bar(&rig));
+    // From anywhere: Back, Down, Select.
+    rig.press(Action::Down);
+    rig.press(Action::Down);
+    rig.press(Action::Down);
+    key(&rig, slint::platform::Key::Back);
+    rig.wait(60);
+    assert!(in_bar(&rig));
+    rig.press(Action::Down);
+    rig.press(Action::Select);
+    assert!(!rig.ui.get_mini() && rig.ui.get_playing(), "Select opens the player");
+    // Gone once nothing plays; never on a phone.
+    rig.wait(400);
+    rig.ui.set_mini(true);
+    rig.wait(700);
+    assert!(strip(&rig).is_some());
+    rig.ui.set_playing(false);
+    rig.wait(300);
+    assert!(strip(&rig).is_none() && rig.ui.get_tv_now_room() == 0.0);
+}
+
+/// The strip changes the page's height as it comes and goes with the bar, like the bar itself.
+#[test]
+fn the_wheel_scrolls_with_a_film_in_the_mini_player() {
+    let (rig, _) = mini_rig(960, 540, false);
+    show_tv_mode(&rig.ui, true);
+    let _keep = keeper(&rig);
+    home(&rig);
+    for _ in 0..2 {
+        wheel(&rig, 5, -60.0);
+        assert!(rig.scroll() < -200.0, "{}", rig.scroll());
+        wheel(&rig, 14, 60.0);
+        assert!(rig.scroll() == 0.0 && rig.ui.global::<PageScroll>().get_at_top());
+    }
 }

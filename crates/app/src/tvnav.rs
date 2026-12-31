@@ -25,12 +25,15 @@ pub const BAR: f32 = 64.0;
 thread_local! {
     /// The TV layout is showing, and which button of its bar (from the left) belongs to the open page (None: no bar).
     static LAYOUT: Cell<(bool, Option<usize>)> = const { Cell::new((false, None)) };
+    /// The height of the "Now playing" strip under the bar; 0 without one.
+    static STRIP: Cell<f32> = const { Cell::new(0.0) };
     /// Controls that had the focus, the latest last: Down and Up go back to where you were in a row.
     static RECENT: RefCell<Vec<ItemWeak>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Call before anything else here when the layout or the page may have changed.
-pub fn set_layout(tv: bool, tab: Option<usize>) {
+pub fn set_layout(tv: bool, tab: Option<usize>, strip: f32) {
+    STRIP.set(strip);
     LAYOUT.with(|l| l.set((tv, tab)));
 }
 
@@ -86,6 +89,11 @@ impl R {
 /// In the navigation: the rail at the left, or the TV layout's bar along the top.
 fn in_nav(item: &ItemRc, r: &R) -> bool {
     if tv() { LAYOUT.with(|l| l.get().1.is_some()) && r.y1 <= BAR && scrollers(item).is_empty() } else { r.x0 < NAV_EDGE }
+}
+
+/// The "Now playing" strip: neither in the bar nor part of the page.
+fn in_strip(item: &ItemRc, r: &R) -> bool {
+    STRIP.get() > 0.0 && r.y1 <= BAR + STRIP.get() && !in_nav(item, r) && scrollers(item).is_empty()
 }
 
 fn rect(item: &ItemRc) -> R {
@@ -214,7 +222,7 @@ fn keep_clear(item: &ItemRc, window_h: f32) {
             if tv() && tall && page {
                 let top = r.y0 - area.y0 - y.get().0;
                 let head = if around.len() > 1 { 48.0 } else { 14.0 };
-                let shown = window_h - BAR - 8.0;
+                let shown = window_h - BAR - STRIP.get() - 8.0;
                 let ny = if top + r.y1 - r.y0 <= shown { 0.0 } else { (head - top).clamp((area.y1 - area.y0 - h).min(0.0), 0.0) };
                 y.set(i_slint_core::lengths::LogicalLength::new(ny));
             } else if let Some(ny) = fit(y.get().0, r.y0, r.y1, area.y0, area.y1, ABOVE, BELOW, h) {
@@ -251,7 +259,7 @@ pub fn at_first_row(window: &slint::Window, scroll: f32) -> bool {
     let Some(page) = scrollers(&item).pop() else { return false };
     let size = window_size(window);
     let above = candidates(win, size).iter().any(|(i, c)| ahead(&r, c, UP) && scrollers(i).last() == Some(&page));
-    !above && r.y1 - scroll <= size.1 - BAR
+    !above && r.y1 - scroll <= size.1 - BAR - STRIP.get()
 }
 
 /// True when the focused control sits in the navigation (the rail, or the bar of the TV layout).
@@ -423,11 +431,15 @@ fn focus_nav(window: &slint::Window) -> bool {
 }
 
 /// Into the page (not the navigation). From the bar (`down`) that is the nearest control, or where you were if it is
-/// still on screen; a page that just opened starts at its first card or button on the left, past the Filter button.
+/// still on screen; a page that just opened starts at its first card or button on the left, past the Filter button (and
+/// past the "Now playing" strip, which Down from the bar does stop at).
 pub fn focus_page(window: &slint::Window, down: bool) -> bool {
     let size = window_size(window);
     let all = candidates(WindowInner::from_pub(window), size);
-    let page: Vec<_> = all.iter().filter(|(i, r)| !in_nav(i, r)).collect();
+    let mut page: Vec<_> = all.iter().filter(|(i, r)| !in_nav(i, r)).collect();
+    if !down && page.iter().any(|(i, r)| !in_strip(i, r)) {
+        page.retain(|(i, r)| !in_strip(i, r));
+    }
     let Some(mut first) = page.iter().copied().min_by(|a, b| order(&a.1).total_cmp(&order(&b.1))) else { return false };
     if down {
         let list = scrollers(&first.0);
